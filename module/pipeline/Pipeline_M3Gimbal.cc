@@ -54,8 +54,56 @@ int64_t PipelineM3Gimbal::Init(void) {
   // 视觉(拉流+检测+画框): 必须在 StartApplication 之后, 且失败不阻止启动。
   // 只加载模型不自动拉流 —— 拉流会占图传带宽, 由 MOP 指令按需开启。
   InitVision();
-  // 把视觉服务交给 MOP, 使上位机可按需启停(VIS 指令)
+
+  // 把视觉服务交给 MOP, 否则 VIS 指令找不到对象会回 ERR,novision。
   if (mopCmd_ && vision_) mopCmd_->SetVision(vision_.get());
+
+  // Optional diagnostic mode: start the stream at boot to verify the camera path
+  // without requiring an external MOP client. It is disabled by default.
+  if (vision_ && conf_->GetIntPara("Vision Info", "auto_start_stream", 0) != 0) {
+    int streamRc = vision_->Start(vision_->DefaultPosition(),
+                                  DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT);
+    if (streamRc != 0) {
+      MAICRO_ERROR("vision: diagnostic auto-start failed");
+    } else {
+      MAICRO_INFO("vision: diagnostic auto-start accepted pos=%d source=%d",
+                  (int)vision_->DefaultPosition(),
+                  (int)DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT);
+    }
+  }
+
+  // 把检测结果经 MOP 送到 App 自绘叠加层。
+  // 走 DET 前缀的独立事件行, 与 TRK/UPG/VIS 互不干扰。
+  // 格式: DET,<frameId>,<w>,<h>,<n>[,<type>,<cx>,<cy>,<bw>,<bh>,<conf>]...
+  // 坐标一律归一化到 0~10000(与 PSDK 约定一致), App 侧再按控件尺寸换算,
+  // 这样载荷不需要知道 App 的显示分辨率。
+  if (vision_ && mopCmd_) {
+    MopCommandServer *mop = mopCmd_.get();
+    vision_->SetResultCallback([mop](const VisionFrameResult &r) {
+      if (r.imageWidth <= 0 || r.imageHeight <= 0) return;
+      auto norm = [](float v, int span) -> int {
+        if (span <= 0) return 0;
+        int t = (int)(v / (float)span * 10000.0f);
+        if (t < 0) t = 0;
+        if (t > 10000) t = 10000;
+        return t;
+      };
+      std::string s = "DET," + std::to_string(r.frameId) + "," +
+                      std::to_string(r.imageWidth) + "," +
+                      std::to_string(r.imageHeight) + "," +
+                      std::to_string(r.detections.size());
+      for (const auto &d : r.detections) {
+        char buf[96];
+        snprintf(buf, sizeof(buf), ",%u,%d,%d,%d,%d,%d",
+                 (unsigned)d.djiType, norm(d.cx, r.imageWidth),
+                 norm(d.cy, r.imageHeight), norm(d.width, r.imageWidth),
+                 norm(d.height, r.imageHeight), (int)(d.confidence * 100));
+        s += buf;
+      }
+      s += "\n";
+      mop->QueueEvent(s);
+    });
+  }
 
   MAICRO_INFO(
       "pipeline init ok, waiting for Pilot widget input / MOP commands");
@@ -73,28 +121,38 @@ int64_t PipelineM3Gimbal::Init(void) {
  */
 int64_t PipelineM3Gimbal::InitVision(void) {
   vision_ = std::make_unique<VisionService>();
-  vision_->SetDetector(
-      std::unique_ptr<VisionDetectorBase>(new YoloTrtDetector()));
+  auto yolo = std::unique_ptr<YoloTrtDetector>(new YoloTrtDetector());
 
   VisionConfig vc;
-  // 模型路径走配置, 缺省指向应用目录下的 models/。
-  // 用绝对路径: 相对路径会随工作目录变化而找不到模型。
+  vc.defaultCameraPosition = static_cast<E_DjiLiveViewCameraPosition>(
+      vehicle_->QueryGimbalMountPos());
+  // 默认用**本机重建的 COCO 引擎**(80 类, person=0)。
+  // 原 visdrone.engine 是别处构建的, 且类别号与 COCO 完全不同;
+  // 换模型必须同步改 YoloTrtDetector.cc 的 kClassMap。
   vc.enginePath = conf_->GetStringPara(
-      "Vision Info", "engine_path",
-      "/open_app/m3_widget_gimbal_v2/models/visdrone.engine");
+      "Vision Info", "engine_path", "/open_app/yolov5s_coco.engine");
   vc.labelsPath = conf_->GetStringPara(
-      "Vision Info", "labels_path",
-      "/open_app/m3_widget_gimbal_v2/models/visdrone.names");
+      "Vision Info", "labels_path", "/open_app/yolo_verify/coco.names");
   // GetFloatPara 的默认值形参是 int, 小数会被截断, 故传 0 后再兜底。
   vc.confThreshold =
       (float)conf_->GetFloatPara("Vision Info", "conf_threshold", 0);
-  if (vc.confThreshold <= 0.0f) vc.confThreshold = 0.35f;
+  if (vc.confThreshold <= 0.0f) vc.confThreshold = 0.25f;
   vc.nmsThreshold =
       (float)conf_->GetFloatPara("Vision Info", "nms_threshold", 0);
   if (vc.nmsThreshold <= 0.0f) vc.nmsThreshold = 0.45f;
   vc.metaEveryNFrames = conf_->GetIntPara("Vision Info", "meta_every_n", 1);
   vc.perfLogEveryNFrames =
       conf_->GetIntPara("Vision Info", "perf_log_every_n", 60);
+
+  // 官方 Pilot 渲染通道默认关闭: 需 DPK 方式启动, 且实测相关 Liveview 调用
+  // 会阻塞初始化。改由 MOP 把框坐标送到 App 自绘(见下面的结果回调)。
+  vc.sendPilotMeta =
+      conf_->GetIntPara("Vision Info", "send_pilot_meta", 0) != 0;
+  vc.registerPilotLabels =
+      conf_->GetIntPara("Vision Info", "register_pilot_labels", 0) != 0;
+  yolo->SetRegisterPilotLabels(vc.registerPilotLabels);
+
+  vision_->SetDetector(std::unique_ptr<VisionDetectorBase>(yolo.release()));
 
   int rc = vision_->Init(vc);
   if (rc != 0) {

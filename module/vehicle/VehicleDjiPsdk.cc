@@ -2,6 +2,7 @@
 #include <cmath>
 #include "VehicleDjiPsdk.h"
 
+#include <unistd.h>
 #include <math.h>
 #include <string.h>
 
@@ -15,6 +16,8 @@
 #include "dji_core.h"
 #include "dji_fc_subscription.h"
 #include "dji_gimbal_manager.h"
+#include "dji_liveview.h"
+#include "dji_high_speed_data_channel.h"
 #include "dji_psdk/dji_psdk_api.h"
 
 #define RAD2DEG(x) ((x) * 180.0 / M_PI)
@@ -582,7 +585,7 @@ int64_t VehicleDjiPsdk::InitVehiclePsdk(const ConfM3Gimbal *conf) {
   // 控件配置变更后必须递增固件版本, 否则 Pilot 2 按版本号命中缓存不重新下载
   // v4: 新增喊话器 speaker 配置(语音指令 TTS 通道)
   // v5: 语音模块移出项目, 移除 speaker 配置
-  T_DjiFirmwareVersion firmwareVersion = {5, 0, 0, 0};
+  T_DjiFirmwareVersion firmwareVersion = {5, 0, 0, 1};
   DjiCore_SetFirmwareVersion(firmwareVersion);
   DjiCore_SetSerialNumber(conf->serialNumber.c_str());
 
@@ -602,6 +605,30 @@ int64_t VehicleDjiPsdk::InitVehiclePsdk(const ConfM3Gimbal *conf) {
 
 int64_t VehicleDjiPsdk::InitVehicleModule(void) {
   T_DjiReturnCode returnCode;
+  // 图传(Liveview)初始化。**顺序照官方 sample_c++/module_sample/liveview/
+  // dji_liveview_object_detection.cpp**:
+  //   1) 先给高速通道分配带宽比例 {data, video, download} = {10, 60, 30}
+  //   2) 再 DjiLiveview_Init()
+  // 之前只调 Init 不调带宽分配, 实测 Init 阻塞不返回(主线程 hrtimer_nanosleep),
+  // 换到 StartApplication 之前也一样 —— 图传要占高速通道带宽, 未分配则拿不到。
+  {
+    T_DjiDataChannelBandwidthProportionOfHighspeedChannel bw = {10, 60, 30};
+    T_DjiReturnCode bwRc = DjiHighSpeedDataChannel_SetBandwidthProportion(bw);
+    if (bwRc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+      MAICRO_WARN("highspeed bandwidth set failed: 0x%08llX", bwRc);
+    } else {
+      MAICRO_INFO("highspeed bandwidth set {10,60,30} ok");
+    }
+  }
+
+  ::write(2, "[LV] before DjiLiveview_Init\n", 29);
+  returnCode = DjiLiveview_Init();
+  ::write(2, "[LV] after DjiLiveview_Init\n", 28);
+  if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    MAICRO_WARN("liveview init failed, error code: 0x%08llX", returnCode);
+  } else {
+    MAICRO_INFO("liveview init success");
+  }
 
   // 初始化云台管理模块
   returnCode = DjiGimbalManager_Init();

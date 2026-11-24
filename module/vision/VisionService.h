@@ -44,8 +44,24 @@ struct VisionConfig {
   int metaEveryNFrames = 1;
   /// 每 N 帧打一条性能日志, 0=不打
   int perfLogEveryNFrames = 60;
-  /// 是否把结果回调出去(仅画框时可关, 省一次拷贝)
+  /// 是否把结果回调出去(MOP 推框依赖它, 必须开)
   bool enableResultCallback = true;
+  /**
+   * 是否调用 DjiLiveview_SendAiMetaToPilot 让 Pilot 官方渲染框。
+   * **默认关闭**: 官方文档说明该能力需 DPK 方式启动才生效, 我们直接跑 bin;
+   * 且实测相关 Liveview 调用会阻塞初始化。改由 MOP 把坐标送到 App 自绘。
+   */
+  bool sendPilotMeta = false;
+  /// 是否注册 Pilot AI 标签(同上, 默认关闭)
+  bool registerPilotLabels = false;
+  /**
+   * 是否显式调用 DjiLiveview_Init。
+   * **默认关闭**: 实测该调用会阻塞主线程(hrtimer_nanosleep), 导致整个
+   * pipeline 起不来。PSDK 核心启动时已完成 Liveview 初始化
+   * (日志 "Agent stream init success"), 无需重复调用。
+   */
+  bool callLiveviewInit = false;
+  E_DjiLiveViewCameraPosition defaultCameraPosition = DJI_LIVEVIEW_CAMERA_POSITION_NO_1;
 };
 
 class VisionService {
@@ -83,6 +99,7 @@ class VisionService {
 
   VisionState State() const { return state_.load(); }
   bool IsRunning() const { return state_.load() == VisionState::RUNNING; }
+  E_DjiLiveViewCameraPosition DefaultPosition() const { return conf_.defaultCameraPosition; }
 
   void SetResultCallback(VisionResultCallback cb);
 
@@ -100,6 +117,18 @@ class VisionService {
   static void OnImageFrame(E_DjiLiveViewCameraPosition position,
                            const uint8_t *buf, uint32_t len,
                            T_DjiLiveviewImageInfo imageInfo);
+
+  /**
+   * H264 裸流回调(回退路径)。本机不支持 PSDK 代解码图像流时走这里。
+   * 当前先统计码流是否真的到达, 解码另行接入 —— 先证明链路通, 再堆解码。
+   */
+  static void OnH264Frame(E_DjiLiveViewCameraPosition position,
+                          const uint8_t *buf, uint32_t len);
+
+  /// 是否走 H264 回退路径
+  bool UsingH264() const { return useH264_; }
+  uint64_t H264Bytes() const { return h264Bytes_.load(); }
+  uint64_t H264Callbacks() const { return h264Frames_.load(); }
 
  private:
   void WorkerLoop();
@@ -137,6 +166,11 @@ class VisionService {
   std::atomic<uint64_t> framesDetected_{0};
   std::atomic<uint64_t> framesDropped_{0};
   std::atomic<uint64_t> boxesSent_{0};
+
+  // ---- H264 回退路径 ----
+  bool useH264_ = false;
+  std::atomic<uint64_t> h264Bytes_{0};
+  std::atomic<uint64_t> h264Frames_{0};
 
   static VisionService *s_instance;
 };

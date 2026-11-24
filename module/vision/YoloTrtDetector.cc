@@ -1,7 +1,9 @@
 #include "vision/YoloTrtDetector.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <map>
 
 #include "MaicroLogger.inl"
@@ -19,18 +21,23 @@ namespace maicro {
 namespace {
 
 /**
- * VisDrone 类别号 -> DJI 目标类型映射。
+ * COCO 类别号 -> 上报类型映射。
  *
- * VisDrone 10 类: 0 pedestrian, 1 people, 2 bicycle, 3 car, 4 van,
- *                 5 truck, 6 tricycle, 7 awning-tricycle, 8 bus, 9 motor
- * 只保留当前关心的类别; 未列入的检测结果直接丢弃(避免 Pilot 上出现无意义框)。
- * 参考实现同样做了这层过滤(kVisDroneToDjiType)。
+ * **模型已从 VisDrone 换成 COCO 预训练 YOLOv5s**(80 类), 类别号完全不同:
+ *   COCO: 0 person, 1 bicycle, 2 car, 3 motorcycle, 5 bus, 7 truck ...
+ *   VisDrone(旧): 0 pedestrian, 3 car, 5 truck, 8 bus ...
+ * 换模型必须同步改这张表, 否则会把 person 当成别的类别。
+ *
+ * 当前需求是**把人框出来**, 故 person 放首位; 同时保留车辆便于观察。
+ * 未列入的类别直接丢弃, 避免画面上出现大量无关框。
  */
 const std::map<int, uint8_t> kClassMap = {
-    {0, VisionLabels::TYPE_PERSON},   {1, VisionLabels::TYPE_PERSON},
-    {2, VisionLabels::TYPE_BICYCLE},  {3, VisionLabels::TYPE_CAR},
-    {4, VisionLabels::TYPE_CAR},      {5, VisionLabels::TYPE_TRUCK},
-    {8, VisionLabels::TYPE_BUS},      {9, VisionLabels::TYPE_BICYCLE},
+    {0, VisionLabels::TYPE_PERSON},    // person  <- 本次目标
+    {1, VisionLabels::TYPE_BICYCLE},   // bicycle
+    {2, VisionLabels::TYPE_CAR},       // car
+    {3, VisionLabels::TYPE_BICYCLE},   // motorcycle
+    {5, VisionLabels::TYPE_BUS},       // bus
+    {7, VisionLabels::TYPE_TRUCK},     // truck
 };
 
 /**
@@ -63,18 +70,34 @@ bool YoloTrtDetector::HasInference() const {
 
 int YoloTrtDetector::Init(const std::string &enginePath,
                           const std::string &labelsPath) {
+  // 分步计时: 初始化涉及两个可能长耗时/阻塞的外部调用(PSDK 标签注册、
+  // TensorRT 反序列化), 必须能区分是哪一步慢, 否则只能看到"卡住"而无从定位。
+  auto t0 = std::chrono::steady_clock::now();
+  auto ms = [&t0]() -> long long {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now() - t0)
+        .count();
+  };
+  MAICRO_INFO("yolo: init begin, engine=%s", enginePath.c_str());
+
   // 标签注册与推理能力无关: 即使没有 TensorRT, 也先注册, 这样画框通路可联调。
-  if (!impl_->labelsRegistered) {
+  // 注意: 官方文档指出 AI 标签推送需以 DPK 应用方式启动才生效; 直接跑 bin 时
+  // 此调用可能失败或耗时, 故失败只告警, 绝不阻塞后续初始化。
+  // 默认不注册: 该调用在非 DPK 运行时实测会阻塞(见头文件说明)。
+  if (registerLabels_ && !impl_->labelsRegistered) {
+    MAICRO_INFO("yolo: registering pilot labels...");
     T_DjiReturnCode rc =
         DjiLiveview_RegUserAiTargetLableList(kPilotLabelCount, kPilotLabels);
     if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-      // 不致命: 标签没注册上, Pilot 可能显示默认名, 但框仍能画
-      MAICRO_WARN("yolo: RegUserAiTargetLableList rc=0x%08llX",
-                  (unsigned long long)rc);
+      MAICRO_WARN("yolo: RegUserAiTargetLableList rc=0x%08llX (%lldms)",
+                  (unsigned long long)rc, ms());
     } else {
       impl_->labelsRegistered = true;
-      MAICRO_INFO("yolo: pilot labels registered (%d)", (int)kPilotLabelCount);
+      MAICRO_INFO("yolo: pilot labels registered (%d) %lldms",
+                  (int)kPilotLabelCount, ms());
     }
+  } else {
+    MAICRO_INFO("yolo: pilot label registration skipped (MOP self-draw path)");
   }
 
 #if defined(MAICRO_HAS_TENSORRT)
@@ -82,25 +105,40 @@ int YoloTrtDetector::Init(const std::string &enginePath,
     MAICRO_ERROR("yolo: engine path empty");
     return -1;
   }
+  // 先查文件可读性: yolo::Detector::init 内部若 deserialize 失败会返回 null
+  // 并紧接着解引用(空指针崩溃), 这里提前挡掉最常见的"文件不存在/不可读"。
+  {
+    std::ifstream probe(enginePath.c_str(), std::ios::binary);
+    if (!probe.good()) {
+      MAICRO_ERROR("yolo: engine not readable: %s", enginePath.c_str());
+      return -1;
+    }
+  }
   impl_->det.reset(new yolo::Detector());
   yolo::Config cfg;
   cfg.engine_path = enginePath;
   cfg.labels_path = labelsPath;
   cfg.conf_threshold = conf_;
   cfg.nms_threshold = nms_;
+  MAICRO_INFO("yolo: deserializing engine (may take seconds)...");
+  long long tBefore = ms();
   if (!impl_->det->init(cfg)) {
-    MAICRO_ERROR("yolo: engine init failed: %s", enginePath.c_str());
+    MAICRO_ERROR("yolo: engine init failed: %s (%lldms)", enginePath.c_str(),
+                 ms() - tBefore);
     impl_->det.reset();
     return -1;
   }
+  MAICRO_INFO("yolo: engine loaded %lldms, warming up...", ms() - tBefore);
   // 预热: 首帧推理含 kernel 编译/显存分配, 会明显慢, 先用空图跑一次
   {
+    long long tWarm = ms();
     cv::Mat dummy = cv::Mat::zeros(640, 640, CV_8UC3);
     impl_->det->detect(dummy);
+    MAICRO_INFO("yolo: warmup done %lldms", ms() - tWarm);
   }
   ready_ = true;
-  MAICRO_INFO("yolo: ready, engine=%s conf=%.2f nms=%.2f", enginePath.c_str(),
-              conf_, nms_);
+  MAICRO_INFO("yolo: ready, engine=%s conf=%.2f nms=%.2f total=%lldms",
+              enginePath.c_str(), conf_, nms_, ms());
   return 0;
 #else
   (void)enginePath;

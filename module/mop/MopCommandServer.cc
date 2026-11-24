@@ -1082,7 +1082,7 @@ void MopCommandServer::HandleUpgradeCommand(const std::string &cmd) {
 
 /**
  * 视觉控制: VIS,<VERB>
- *   VIS,START[,pos[,source]]  开始拉流+检测+画框(pos 默认 3=E3口, source 默认 0)
+ *   VIS,START[,pos[,source]]  开始拉流+检测+画框(pos 默认探测相机口, source 默认 0)
  *   VIS,STOP                  停流并释放模型
  *   VIS,PAUSE                 停流保留模型(取证等独占带宽时用)
  *   VIS,RESUME                从暂停恢复
@@ -1104,8 +1104,14 @@ void MopCommandServer::HandleVisionCommand(const std::string &cmd) {
   const std::string verb = f[1];
 
   if (verb == "START") {
-    int pos = (f.size() > 2) ? atoi(f[2].c_str()) : 3;
+    int pos = (f.size() > 2) ? atoi(f[2].c_str()) : (int)vision_->DefaultPosition();
     int src = (f.size() > 3) ? atoi(f[3].c_str()) : 0;
+    if ((pos != 1 && pos != 2 && pos != 3 && pos != 7) ||
+        (src != 0 && src != 1 && src != 2 && src != 3 && src != 7)) {
+      QueueResponse("VIS,ERR,position_or_source\n");
+      return;
+    }
+    MAICRO_INFO("vision: MOP start request pos=%d source=%d", pos, src);
     int rc = vision_->Start((E_DjiLiveViewCameraPosition)pos,
                             (E_DjiLiveViewCameraSource)src);
     if (rc != 0) {
@@ -1146,11 +1152,15 @@ void MopCommandServer::HandleVisionCommand(const std::string &cmd) {
       case VisionState::PAUSED:        st = "paused"; break;
       case VisionState::STOPPED:       st = "stopped"; break;
     }
+    // Appends stream type and H264 receive counters while preserving old fields.
     QueueResponse(std::string("VIS,OK,STAT,") + st + "," +
                   std::to_string(vision_->FramesReceived()) + "," +
                   std::to_string(vision_->FramesDetected()) + "," +
                   std::to_string(vision_->FramesDropped()) + "," +
-                  std::to_string(vision_->BoxesSent()) + "\n");
+                  std::to_string(vision_->BoxesSent()) + "," +
+                  (vision_->UsingH264() ? "h264" : "image") + "," +
+                  std::to_string(vision_->H264Callbacks()) + "," +
+                  std::to_string(vision_->H264Bytes()) + "\n");
     return;
   }
   QueueResponse("VIS,ERR,verb\n");

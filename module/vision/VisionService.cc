@@ -1,5 +1,7 @@
 #include "vision/VisionService.h"
 
+#include <unistd.h>
+
 #include <chrono>
 #include <cstring>
 
@@ -29,16 +31,35 @@ int VisionService::Init(const VisionConfig &conf) {
     return -1;
   }
   conf_ = conf;
+  pos_ = conf_.defaultCameraPosition;
   if (conf_.metaEveryNFrames < 1) conf_.metaEveryNFrames = 1;
 
-  // 图传模块初始化。重复初始化 PSDK 会返回已初始化错误, 视为可用。
-  T_DjiReturnCode rc = DjiLiveview_Init();
-  if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_WARN("vision: DjiLiveview_Init rc=0x%08llX (may be already inited)",
-                (unsigned long long)rc);
+  // 用 write(2) 直写 stderr 打点: 实测卡死时 spdlog 一条都出不来,
+  // 只有绕过 logger 才能确认执行到哪一步。定位完可移除。
+  ::write(2, "[VIS] Init enter\n", 17);
+
+  // 图传模块初始化。**实测此调用会阻塞**(主线程停在 hrtimer_nanosleep,
+  // 整个 pipeline 起不来), 故默认跳过: PSDK 核心启动时已初始化过 Liveview
+  // (日志可见 "Agent stream init success"), 这里无需再调。
+  if (conf_.callLiveviewInit) {
+    ::write(2, "[VIS] calling DjiLiveview_Init\n", 31);
+    T_DjiReturnCode rc = DjiLiveview_Init();
+    ::write(2, "[VIS] DjiLiveview_Init returned\n", 32);
+    if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+      MAICRO_WARN("vision: DjiLiveview_Init rc=0x%08llX (may be already inited)",
+                  (unsigned long long)rc);
+    }
+  } else {
+    ::write(2, "[VIS] skip DjiLiveview_Init\n", 28);
   }
 
+  // Register before detector initialization: in no-TensorRT builds the detector
+  // reports unavailable but H264 receive callbacks must still update link stats.
+  s_instance = this;
+
+  ::write(2, "[VIS] calling detector Init\n", 28);
   int ret = detector_->Init(conf_.enginePath, conf_.labelsPath);
+  ::write(2, "[VIS] detector Init returned\n", 29);
   if (ret != 0) {
     // 检测不可用不算致命: 飞行/云台功能必须照常。这里只降级, 不返回失败给上层。
     MAICRO_WARN("vision: detector init failed(%d), running without inference",
@@ -50,7 +71,6 @@ int VisionService::Init(const VisionConfig &conf) {
   detector_->SetNmsThreshold(conf_.nmsThreshold);
 
   // 本服务是进程内单例(静态回调靠 s_instance 找实例)
-  s_instance = this;
   state_.store(VisionState::READY);
   MAICRO_INFO("vision: init ok, inference=%s conf=%.2f nms=%.2f",
               detector_->HasInference() ? "yes" : "no", conf_.confThreshold,
@@ -60,24 +80,52 @@ int VisionService::Init(const VisionConfig &conf) {
 
 int VisionService::StartStreamLocked() {
   if (streamOn_.load()) return 0;
+
+  // 优先尝试 PSDK 解码后的图像流(最省事: 直接拿 RGB)。
+  // **本机(M4E + 妙算3)实测不支持**: dji_liveview.c 报
+  // "start YUV stream failed, platform not support", rc=0xE0。
   T_DjiReturnCode rc = DjiLiveview_StartImageStream(
       pos_, source_, PIXFMT_RGB_PACKED, &VisionService::OnImageFrame);
+  if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    streamOn_.store(true);
+    useH264_ = false;
+    MAICRO_INFO("vision: image stream started pos=%d source=%d", (int)pos_,
+                (int)source_);
+    return 0;
+  }
+
+  // 回退到 H264 裸流 + 自行解码。参考 fangxian-M4 工程的做法:
+  // 它全程用 StartH264Stream + 自己的解码器, 不用 StartImageStream。
+  // 裸流是更基础的能力, 支持面比"PSDK 代解码"广。
+  // Preserve the requested camera source on the H264 fallback path.
+  MAICRO_WARN("vision: StartImageStream rc=0x%08llX, fallback to H264 pos=%d source=%d",
+              (unsigned long long)rc, (int)pos_, (int)source_);
+  rc = DjiLiveview_StartH264Stream(pos_, source_,
+                                   &VisionService::OnH264Frame);
   if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_ERROR("vision: StartImageStream failed rc=0x%08llX",
+    MAICRO_ERROR("vision: StartH264Stream also failed rc=0x%08llX",
                  (unsigned long long)rc);
     return -1;
   }
   streamOn_.store(true);
-  MAICRO_INFO("vision: image stream started pos=%d source=%d", (int)pos_,
-              (int)source_);
+  useH264_ = true;
+  h264Bytes_ = 0;
+  h264Frames_ = 0;
+  MAICRO_INFO("vision: H264 stream started pos=%d source=%d (need decoder)",
+              (int)pos_, (int)source_);
   return 0;
 }
 
 void VisionService::StopStreamLocked() {
   if (!streamOn_.load()) return;
-  T_DjiReturnCode rc = DjiLiveview_StopImageStream(pos_, source_);
+  T_DjiReturnCode rc;
+  if (useH264_) {
+    rc = DjiLiveview_StopH264Stream(pos_, source_);
+  } else {
+    rc = DjiLiveview_StopImageStream(pos_, source_);
+  }
   if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_WARN("vision: StopImageStream rc=0x%08llX", (unsigned long long)rc);
+    MAICRO_WARN("vision: StopStream rc=0x%08llX", (unsigned long long)rc);
   }
   streamOn_.store(false);
 }
@@ -166,6 +214,27 @@ void VisionService::Shutdown() {
 }
 
 /**
+ * H264 裸流回调。**必须尽快返回**, 这里只统计, 不做解码。
+ *
+ * 分阶段验证: 先确认码流真的到达(本机 StartImageStream 被平台拒绝,
+ * 需要证明 StartH264Stream 这条路可行), 再引入解码器。
+ * 一次堆入解码会让"没出框"无法区分是链路问题还是解码问题。
+ */
+void VisionService::OnH264Frame(E_DjiLiveViewCameraPosition position,
+                                const uint8_t *buf, uint32_t len) {
+  VisionService *self = s_instance;
+  if (!self || !buf || len == 0) return;
+  uint64_t n = self->h264Frames_.fetch_add(1) + 1;
+  self->h264Bytes_.fetch_add(len);
+  // 前几次与每 200 次打一条, 避免刷屏(码流回调频率很高)
+  if (n <= 3 || n % 200 == 0) {
+    MAICRO_INFO("vision: h264 cb #%llu len=%u total=%llu bytes",
+                (unsigned long long)n, len,
+                (unsigned long long)self->h264Bytes_.load());
+  }
+}
+
+/**
  * 图传回调。**必须尽快返回**: 这里只做 RGB->BGR 与单槽覆盖, 不做推理。
  *
  * 不用 OpenCV 做色彩转换: 交叉工具链无 OpenCV, 而 RGB888->BGR888 只是交换
@@ -189,7 +258,11 @@ void VisionService::OnImageFrame(E_DjiLiveViewCameraPosition position,
     return;
   }
 
-  self->framesReceived_.fetch_add(1);
+  uint64_t frameCount = self->framesReceived_.fetch_add(1) + 1;
+  if (frameCount <= 3 || frameCount % 120 == 0) {
+    MAICRO_INFO("vision: image cb #%llu pos=%d size=%dx%d len=%u",
+                (unsigned long long)frameCount, (int)position, w, h, len);
+  }
   std::lock_guard<std::mutex> lk(self->frameMutex_);
   if (self->frameFresh_) {
     // 上一帧还没被取走 -> 覆盖即丢帧。宁可丢也不能积压。
@@ -249,21 +322,26 @@ void VisionService::WorkerLoop() {
     // 参考实现只在非空时推, 那会留残影; 这里空结果也推(boxCount=0)。
     metaTick++;
     if ((int)(metaTick % (uint64_t)conf_.metaEveryNFrames) == 0) {
-      void *meta = detector_->BuildPilotMeta(r);
-      if (meta) {
-        T_DjiReturnCode rc = DjiLiveview_SendAiMetaToPilot(
-            (T_DjiLiveViewStandardMetaData *)meta);
-        if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-          boxesSent_.fetch_add(r.detections.size());
-        } else {
-          MAICRO_WARN("vision: SendAiMetaToPilot rc=0x%08llX",
-                      (unsigned long long)rc);
+      // 官方 Pilot 渲染通道: 默认关闭(需 DPK 且实测会阻塞)。
+      if (conf_.sendPilotMeta) {
+        void *meta = detector_->BuildPilotMeta(r);
+        if (meta) {
+          T_DjiReturnCode rc = DjiLiveview_SendAiMetaToPilot(
+              (T_DjiLiveViewStandardMetaData *)meta);
+          if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+            boxesSent_.fetch_add(r.detections.size());
+          } else {
+            MAICRO_WARN("vision: SendAiMetaToPilot rc=0x%08llX",
+                        (unsigned long long)rc);
+          }
+          free(meta);  // BuildPilotMeta 用 malloc 分配, 约定由调用方释放
         }
-        free(meta);  // BuildPilotMeta 用 malloc 分配, 约定由调用方释放
       }
     }
 
-    if (conf_.enableResultCallback && !r.detections.empty()) {
+    // MOP 自绘路线: 无论有无检测都回调, 让 App 能清掉上一帧的框。
+    // 只在非空时回调会导致框残留在画面上(与官方通道同样的坑)。
+    if (conf_.enableResultCallback) {
       std::lock_guard<std::mutex> lk(cbMutex_);
       if (resultCb_) resultCb_(r);
     }

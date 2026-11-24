@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <signal.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -15,14 +16,33 @@ using namespace maicro;
 
 static void raiseFdLimit() {
   struct rlimit rl;
-  if (getrlimit(RLIMIT_NOFILE, &rl) == 0) {
-    int old_cur = rl.rlim_cur;
-    rl.rlim_cur = rl.rlim_max = 8192;
-    if (setrlimit(RLIMIT_NOFILE, &rl) == 0) {
-      MAICRO_INFO("fd limit: %d -> %d", old_cur, (int)rl.rlim_cur);
-    } else {
-      MAICRO_ERROR("fd limit setrlimit failed errno=%d", errno);
-    }
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0) {
+    ::write(2, "[FD] getrlimit failed\n", 22);
+    return;
+  }
+  int old_cur = (int)rl.rlim_cur;
+  // **只提软限制, 不动硬限制**: 原实现把 rlim_max 也写成 8192, 而普通用户
+  // 降低硬限制不可逆, 且当硬限制本就低于目标值时 setrlimit 会整体失败。
+  // PSDK 的 USB bulk + 图传解码要开大量 fd, 默认软限制 1024 会耗尽,
+  // 表现为 hal_usb_bulk.c "Too many open files"(errno 24),
+  // 进而 DjiLiveview_Init 一直等不到端点而阻塞。
+  rlim_t want = 65536;
+  if (rl.rlim_max != RLIM_INFINITY && rl.rlim_max < want) {
+    want = rl.rlim_max;  // 不得超过硬限制
+  }
+  rl.rlim_cur = want;
+  if (setrlimit(RLIMIT_NOFILE, &rl) == 0) {
+    char buf[96];
+    int n = snprintf(buf, sizeof(buf), "[FD] limit %d -> %d (max=%ld)\n",
+                     old_cur, (int)want,
+                     rl.rlim_max == RLIM_INFINITY ? -1L : (long)rl.rlim_max);
+    if (n > 0) ::write(2, buf, (size_t)n);
+    MAICRO_INFO("fd limit: %d -> %d", old_cur, (int)want);
+  } else {
+    char buf[96];
+    int n = snprintf(buf, sizeof(buf), "[FD] setrlimit failed errno=%d\n", errno);
+    if (n > 0) ::write(2, buf, (size_t)n);
+    MAICRO_ERROR("fd limit setrlimit failed errno=%d", errno);
   }
 }
 
