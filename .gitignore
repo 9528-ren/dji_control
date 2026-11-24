@@ -20,3 +20,6 @@ run.pid
 *.bak.*
 3rd_party/Payload-SDK-*/
 .m3_upgrade/
+# TensorRT engine: device-bound binary (16MB), rebuild on target.
+# See models/README.md. Small text labels (*.names) ARE tracked.
+*.engine

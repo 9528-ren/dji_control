@@ -1,6 +1,7 @@
 #include "Pipeline_M3Gimbal.h"
 
 #include "MaicroLogger.inl"
+#include "vision/YoloTrtDetector.h"
 
 namespace maicro {
 PipelineM3Gimbal::PipelineM3Gimbal(const std::string &cfgPath)
@@ -50,8 +51,59 @@ int64_t PipelineM3Gimbal::Init(void) {
     // 不阻止启动, widget 仍可用
   }
 
+  // 视觉(拉流+检测+画框): 必须在 StartApplication 之后, 且失败不阻止启动。
+  // 只加载模型不自动拉流 —— 拉流会占图传带宽, 由 MOP 指令按需开启。
+  InitVision();
+  // 把视觉服务交给 MOP, 使上位机可按需启停(VIS 指令)
+  if (mopCmd_ && vision_) mopCmd_->SetVision(vision_.get());
+
   MAICRO_INFO(
       "pipeline init ok, waiting for Pilot widget input / MOP commands");
+  return 0;
+}
+
+/**
+ * 初始化视觉服务。
+ *
+ * 只 Init(加载模型/注册 Pilot 标签), **不自动 Start**:
+ * 拉流会持续占用图传带宽与 CPU, 应由上位机按需开启(MOP VIS 指令),
+ * 避免在地面待机或取证阶段无谓消耗。
+ *
+ * 任何失败都只告警: 视觉是增量能力, 不得影响飞行/云台/控件。
+ */
+int64_t PipelineM3Gimbal::InitVision(void) {
+  vision_ = std::make_unique<VisionService>();
+  vision_->SetDetector(
+      std::unique_ptr<VisionDetectorBase>(new YoloTrtDetector()));
+
+  VisionConfig vc;
+  // 模型路径走配置, 缺省指向应用目录下的 models/。
+  // 用绝对路径: 相对路径会随工作目录变化而找不到模型。
+  vc.enginePath = conf_->GetStringPara(
+      "Vision Info", "engine_path",
+      "/open_app/m3_widget_gimbal_v2/models/visdrone.engine");
+  vc.labelsPath = conf_->GetStringPara(
+      "Vision Info", "labels_path",
+      "/open_app/m3_widget_gimbal_v2/models/visdrone.names");
+  // GetFloatPara 的默认值形参是 int, 小数会被截断, 故传 0 后再兜底。
+  vc.confThreshold =
+      (float)conf_->GetFloatPara("Vision Info", "conf_threshold", 0);
+  if (vc.confThreshold <= 0.0f) vc.confThreshold = 0.35f;
+  vc.nmsThreshold =
+      (float)conf_->GetFloatPara("Vision Info", "nms_threshold", 0);
+  if (vc.nmsThreshold <= 0.0f) vc.nmsThreshold = 0.45f;
+  vc.metaEveryNFrames = conf_->GetIntPara("Vision Info", "meta_every_n", 1);
+  vc.perfLogEveryNFrames =
+      conf_->GetIntPara("Vision Info", "perf_log_every_n", 60);
+
+  int rc = vision_->Init(vc);
+  if (rc != 0) {
+    MAICRO_WARN(
+        "vision init failed(%d), detection unavailable; flight/gimbal unaffected",
+        rc);
+    return -1;
+  }
+  MAICRO_INFO("vision ready (stream not started; use MOP VIS,START to begin)");
   return 0;
 }
 
@@ -66,6 +118,12 @@ void PipelineM3Gimbal::DeInit(void) {
   // 这里只做**必须在析构前显式完成**的事: 停掉会回调进这些对象的线程。
   // 顺序仍是先切断命令来源, 再停被引用的执行器 —— 否则工作线程可能在
   // 对象析构后仍调用 PostCmd(悬空指针)。
+  // 视觉最先停: 它的图传回调由 PSDK 线程触发并依赖 vehicle 仍存活,
+  // 必须先停流+join 推理线程, 再往下释放硬件层, 否则回调会访问已析构对象。
+  if (vision_) {
+    vision_->Shutdown();
+    vision_.reset();
+  }
   if (widget_) {
     // WidgetHandler 无独立线程, 其回调由 SDK 收发线程触发;
     // 置空即可断开后续投递(实际注销随 PSDK 反初始化完成)。

@@ -2,6 +2,7 @@
 #include "controller/FlightController.h"
 #include "controller/GimbalController.h"
 #include "controller/TrackStore.h"
+#include "vision/VisionService.h"
 #include "dji_mop_channel.h"
 #include <atomic>
 #include <condition_variable>
@@ -26,6 +27,9 @@ public:
    */
   int Init(GimbalController *gimbal, FlightController *flight,
            TrackStore *track);
+
+  /// 注入视觉服务(可选)。必须在 Init 之后、开始收包前调用。
+  void SetVision(VisionService *v) { vision_ = v; }
   void DeInit(void);
 
   /**
@@ -55,11 +59,16 @@ private:
    * upgrade::CommitPending 落成 pending, 下次启动自动替换并 exec。
    */
   void HandleUpgradeCommand(const std::string &cmd);
+
+  /** VIS,<VERB>[,args] 视觉控制: START/STOP/PAUSE/RESUME/STAT */
+  void HandleVisionCommand(const std::string &cmd);
   void CloseUpgradeFile();
 
   GimbalController *gimbal_ = nullptr;
   FlightController *flight_ = nullptr;
   TrackStore *track_ = nullptr;
+  /// 视觉服务, 可为 nullptr(未启用/初始化失败)。生命周期由 Pipeline 持有。
+  VisionService *vision_ = nullptr;
   T_DjiMopChannelHandle listenCn_ = nullptr;
   std::atomic<bool> running_{false};
   std::shared_ptr<std::thread> acceptThread_ = nullptr;

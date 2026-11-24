@@ -8,6 +8,7 @@
 #include "vehicle/VehicleDjiPsdk.h"
 #include "widget/WidgetHandler.h"
 #include "mop/MopCommandServer.h"
+#include "vision/VisionService.h"
 
 namespace maicro {
 class PipelineM3Gimbal {
@@ -39,8 +40,18 @@ class PipelineM3Gimbal {
   // 初始化控件
   int64_t InitWidget(void);
 
+  /**
+   * 初始化视觉(拉流+检测+画框)。**必须在 StartApplication 之后调用**:
+   * PSDK 应用未启动时 DjiLiveview_* 会失败。
+   * 失败不阻止启动 —— 飞行/云台/控件必须照常可用。
+   */
+  int64_t InitVision(void);
+
  public:
   std::string cfgPath_;
+
+  /// 供 MOP 侧控制视觉(启停/暂停/查状态)。可能为 nullptr(初始化失败时)。
+  VisionService *Vision() { return vision_.get(); }
 
  private:
   // **声明顺序即依赖顺序, 不可随意重排。**
@@ -51,8 +62,10 @@ class PipelineM3Gimbal {
   //   -> 最后释放被它们引用的 track -> 最后 vehicle/conf
   // 改由类型系统保证后, 重排声明会直接改变析构顺序, 比注释约定可靠。
   //
-  // 析构实际顺序: mopCmd_ -> widget_ -> flight_ -> gimbal_ -> track_
-  //              -> vehicle_ -> conf_
+  // 析构实际顺序: vision_ -> mopCmd_ -> widget_ -> flight_ -> gimbal_
+  //              -> track_ -> vehicle_ -> conf_
+  // vision_ 放最后(最先析构): 它的图传回调依赖 PSDK/vehicle 仍存活,
+  // 必须先把拉流线程停掉, 再释放硬件层。
   std::unique_ptr<ConfM3Gimbal> conf_;
   std::unique_ptr<VehicleBase> vehicle_;
   std::unique_ptr<TrackStore> track_;
@@ -60,5 +73,6 @@ class PipelineM3Gimbal {
   std::unique_ptr<FlightController> flight_;
   std::unique_ptr<WidgetHandler> widget_;
   std::unique_ptr<MopCommandServer> mopCmd_;
+  std::unique_ptr<VisionService> vision_;
 };
 }  // namespace maicro

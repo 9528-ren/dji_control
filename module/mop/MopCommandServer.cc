@@ -508,6 +508,12 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
     return;
   }
 
+  // 视觉控制走独立前缀, 同样不影响飞行指令 ACK 语义
+  if (cmd.compare(0, 4, "VIS,") == 0) {
+    HandleVisionCommand(cmd);
+    return;
+  }
+
   if (cmd == "HEARTBEAT") {
     QueueResponse("OK\n");
     return;
@@ -1073,4 +1079,81 @@ void MopCommandServer::HandleUpgradeCommand(const std::string &cmd) {
 
   QueueResponse("UPG,ERR,verb\n");
 }
+
+/**
+ * 视觉控制: VIS,<VERB>
+ *   VIS,START[,pos[,source]]  开始拉流+检测+画框(pos 默认 3=E3口, source 默认 0)
+ *   VIS,STOP                  停流并释放模型
+ *   VIS,PAUSE                 停流保留模型(取证等独占带宽时用)
+ *   VIS,RESUME                从暂停恢复
+ *   VIS,STAT                  查询状态与统计
+ *
+ * 响应统一 "VIS," 前缀, 与飞行指令的 OK/ERROR: 判定完全隔离。
+ * 所有调用都是非阻塞或短耗时: Start/Pause 只改状态与订阅, 推理在工作线程。
+ */
+void MopCommandServer::HandleVisionCommand(const std::string &cmd) {
+  if (!vision_) {
+    QueueResponse("VIS,ERR,novision\n");
+    return;
+  }
+  std::vector<std::string> f = SplitComma(cmd);
+  if (f.size() < 2) {
+    QueueResponse("VIS,ERR,args\n");
+    return;
+  }
+  const std::string verb = f[1];
+
+  if (verb == "START") {
+    int pos = (f.size() > 2) ? atoi(f[2].c_str()) : 3;
+    int src = (f.size() > 3) ? atoi(f[3].c_str()) : 0;
+    int rc = vision_->Start((E_DjiLiveViewCameraPosition)pos,
+                            (E_DjiLiveViewCameraSource)src);
+    if (rc != 0) {
+      QueueResponse("VIS,ERR,start\n");
+      return;
+    }
+    QueueResponse("VIS,OK,START\n");
+    return;
+  }
+  if (verb == "STOP") {
+    vision_->Shutdown();
+    QueueResponse("VIS,OK,STOP\n");
+    return;
+  }
+  if (verb == "PAUSE") {
+    if (vision_->Pause() != 0) {
+      QueueResponse("VIS,ERR,pause\n");
+      return;
+    }
+    QueueResponse("VIS,OK,PAUSE\n");
+    return;
+  }
+  if (verb == "RESUME") {
+    if (vision_->Resume() != 0) {
+      QueueResponse("VIS,ERR,resume\n");
+      return;
+    }
+    QueueResponse("VIS,OK,RESUME\n");
+    return;
+  }
+  if (verb == "STAT") {
+    // VIS,OK,STAT,<state>,<recv>,<detected>,<dropped>,<boxes>,<inference>
+    const char *st = "unknown";
+    switch (vision_->State()) {
+      case VisionState::UNINITIALIZED: st = "uninit"; break;
+      case VisionState::READY:         st = "ready"; break;
+      case VisionState::RUNNING:       st = "running"; break;
+      case VisionState::PAUSED:        st = "paused"; break;
+      case VisionState::STOPPED:       st = "stopped"; break;
+    }
+    QueueResponse(std::string("VIS,OK,STAT,") + st + "," +
+                  std::to_string(vision_->FramesReceived()) + "," +
+                  std::to_string(vision_->FramesDetected()) + "," +
+                  std::to_string(vision_->FramesDropped()) + "," +
+                  std::to_string(vision_->BoxesSent()) + "\n");
+    return;
+  }
+  QueueResponse("VIS,ERR,verb\n");
+}
+
 } // namespace maicro
