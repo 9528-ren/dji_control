@@ -70,7 +70,11 @@ set(MAICRO_RECON_LIBS "")
 set(PM3D_SRC "")
 if(MAICRO_ENABLE_RECON)
     find_package(OpenCV REQUIRED)
-    find_package(Eigen3 REQUIRED)
+    # 设备无系统 Eigen 时可传 -DEIGEN3_INCLUDE_DIR=<vendored 路径> 覆盖。
+    set(EIGEN3_INCLUDE_DIR "" CACHE PATH "Override Eigen3 include dir (vendored fallback)")
+    if(NOT EIGEN3_INCLUDE_DIR)
+        find_package(Eigen3 REQUIRED)
+    endif()
     include_directories(${OpenCV_INCLUDE_DIRS})
     include_directories(${EIGEN3_INCLUDE_DIR})
     include_directories(module/pm3d)          # pm3d/... 头
