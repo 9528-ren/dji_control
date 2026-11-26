@@ -5,6 +5,7 @@
 #include "vision/VisionService.h"
 #include "dji_mop_channel.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -38,6 +39,19 @@ public:
    * DeInit 竞态窗口内产生; 队列在连接关闭时会被清空, 不会泄漏到下一个客户端。
    */
   void QueueEvent(const std::string &line);
+
+  /**
+   * P2 高频可丢事件专用入口(检测框 DET / 星数 RTK)。
+   *
+   * 与 QueueEvent 的本质区别: **覆盖式单槽, 不排队**。
+   * 新值直接覆盖旧值 —— 高频数据只有最新一帧有意义, 排队只会让 App
+   * 收到越来越旧的框, 还把 1024 的公共队列挤满导致 TRK/UPG 回包被丢。
+   * 发送侧仅在 P0(飞行 ACK) 与 P1(可靠业务) 都空闲时才取用此槽,
+   * 链路一忙立即让行, 保证控制指令永不被高频数据挤占。
+   *
+   * 与 QueueEvent 同样**不阻塞**: 调用方可能是飞行/视觉工作线程。
+   */
+  void QueueDetection(const std::string &line);
 
 private:
   void InitAndAccept(void);
@@ -78,6 +92,16 @@ private:
   // sendQueue_ 放 TRK/UPG/EVT 等批量回包。二者分开的理由见 QueueResponse。
   std::deque<std::string> urgent_;
   std::deque<std::string> sendQueue_;
+  // P2 覆盖式单槽: DET 检测框 / RTK 星数等高频可丢数据。
+  // 只保留最新一条, 空串表示无待发。与上面两个队列共用 sendMutex_。
+  // **DET 与 RTK 各自独立槽**: 共用会互相覆盖 —— 30fps 的框会把 1Hz 的
+  // 星数冲掉, 导致星数几乎发不出去。
+  std::string detSlot_;
+  std::string rtkSlot_;
+  // 上次 1Hz RTK 上报时刻(SendLoop 局部即可, 但放成员便于将来其他路径复用)。
+  std::chrono::steady_clock::time_point lastRtkPush_{};
+  // 上次发送 P0/P1 的时刻, 用于 P2 空闲门控(距上次业务发送足够久才发高频)。
+  std::chrono::steady_clock::time_point lastBusySend_{};
   std::mutex sendMutex_;
   std::condition_variable sendCond_;
 

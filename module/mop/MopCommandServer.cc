@@ -14,7 +14,11 @@
 
 namespace maicro {
 namespace {
-const uint64_t kHeartbeatIntervalMs = 15000;
+// 心跳周期。App 侧判死阈值 RX_DEAD_MS = SERVER_HB_MS*2+5000 = 35s
+// (M3WidgetController.kt:81)。15s 改 5s 后留 7 倍余量: 即使个别心跳
+// 被单条 SendData(实测 20~76ms) 或队列调度推迟, 也远够不到判死线。
+// App 侧常量本轮不改: 它按 15s 推导仍得 35s 阈值, 收到更密的 HB 只会更安全。
+const uint64_t kHeartbeatIntervalMs = 5000;
 const char kHeartbeatText[] = "HB\n";
 
 const uint32_t kMaxConsecutiveRecvErr = 100;
@@ -29,6 +33,11 @@ const size_t kMaxCommandBytes = 4096;
 // 每轮最多连续排空多少条回包。原先这个常量声明了却没用上, SendLoop 每轮只发一条,
 // 升级传 4000+ 分片时逐条往返锁与条件变量, 吞吐被白白拖低。
 const size_t kSendDrainBatch = 16;
+
+// P2(DET/RTK 高频可丢)空闲门控: 距上次 P0/P1 业务发送至少这么久才发一条高频。
+// 单条 SendData 实测 20~76ms, 120ms 约等于"让出 2~6 个业务发送窗口",
+// 保证控制指令与可靠回包始终优先; 链路空闲时高频仍可达约 8Hz, 足够画框。
+const uint64_t kIdleGapMs = 120;
 
 // 收包连续出错的退避间隔。原实现只是累加计数不睡眠, 瞬时错误会在毫秒级
 // 空转满 100 次直接放弃 —— "容忍"名存实亡, 还白烧 CPU。
@@ -170,6 +179,9 @@ void MopCommandServer::AcceptLoop(void) {
         std::lock_guard<std::mutex> qlk(sendMutex_);
         urgent_.clear();
         sendQueue_.clear();
+        detSlot_.clear();  // P2 槽同样清: 旧会话的框不得串到新客户端
+        rtkSlot_.clear();
+        lastBusySend_ = std::chrono::steady_clock::time_point{};
       }
       if (evicted) {
         MAICRO_WARN("mop cmd server: new client arrived while old session "
@@ -289,6 +301,9 @@ void MopCommandServer::HandleClient(T_DjiMopChannelHandle clientCn,
     std::lock_guard<std::mutex> qlk(sendMutex_);
     urgent_.clear();
     sendQueue_.clear();
+    detSlot_.clear();  // 同上: 会话结束清 P2 槽
+    rtkSlot_.clear();
+    lastBusySend_ = std::chrono::steady_clock::time_point{};
   }
 
   DjiMopChannel_Close(clientCn);
@@ -320,34 +335,56 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
   // 因此每条待发数据都必须在**取出它的那个临界区内**连带校验会话号 ——
   // 见下面 takeNext(): 取条目与校验共用 sendMutex_, 接管方推进会话号后
   // 再抢 txMutex_, 于是旧会话要么已发完在途那一条, 要么取不到新条目。
-  auto sendOne = [&](const std::string &data) -> bool {
-    std::lock_guard<std::mutex> tlk(txMutex_);
-    if (sessionSeq_.load() != session || !alive->load() || !running_) {
-      return false;
-    }
-    uint32_t sentLen = 0;
-    auto s0 = std::chrono::steady_clock::now();
-    T_DjiReturnCode sret = DjiMopChannel_SendData(
-        clientCn, (uint8_t *)data.c_str(), data.size(), &sentLen);
-    auto s1 = std::chrono::steady_clock::now();
-    auto sendCostMs =
-        std::chrono::duration_cast<std::chrono::milliseconds>(s1 - s0).count();
-    if (sendCostMs > 10 || data != "HB\n")
-      MAICRO_INFO("mop SendData cost=%lldms ret=0x%08X sent=%u",
-                  (long long)sendCostMs, sret, sentLen);
-    if (sret == DJI_ERROR_MOP_CHANNEL_MODULE_CODE_CONNECTION_CLOSE) {
-      MAICRO_INFO("mop sendLoop: connection close detected");
-      alive->store(false);
-      return false;
-    }
-    if (sret == DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT) {
-      MAICRO_WARN("mop sendLoop: send timeout ret=0x%08X", sret);
-      usleep(50 * 1000);
-      return true;
-    }
-    if (sret != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-      MAICRO_WARN("mop sendLoop: send err ret=0x%08X", sret);
-      usleep(50 * 1000);
+  // retryable: **按来源队列判定, 不按字符串前缀**。
+  // 飞行 ACK 与部分业务应答都是 "OK"/"ERROR:" 前缀, 无法从内容区分;
+  // 只有 urgent_ 取出的才是飞行 ACK(严禁重发), sendQueue_ 取出的才可重试。
+  // 返回值仍表示"会话是否存活"(false=退出 SendLoop), 与原语义一致。
+  auto sendOne = [&](const std::string &data, bool retryable) -> bool {
+    // P1 可靠业务失败后就地限次重试(3 次, 50/100/200ms 退避)。
+    // 就地重试而非回队首: 避免打乱顺序与重复入队的竞态。
+    const int kMaxTry = retryable ? 3 : 1;
+    for (int attempt = 0; attempt < kMaxTry; ++attempt) {
+      std::lock_guard<std::mutex> tlk(txMutex_);
+      if (sessionSeq_.load() != session || !alive->load() || !running_) {
+        return false;
+      }
+      uint32_t sentLen = 0;
+      auto s0 = std::chrono::steady_clock::now();
+      T_DjiReturnCode sret = DjiMopChannel_SendData(
+          clientCn, (uint8_t *)data.c_str(), data.size(), &sentLen);
+      auto s1 = std::chrono::steady_clock::now();
+      auto sendCostMs =
+          std::chrono::duration_cast<std::chrono::milliseconds>(s1 - s0)
+              .count();
+      if (sendCostMs > 10 || data != "HB\n")
+        MAICRO_INFO("mop SendData cost=%lldms ret=0x%08X sent=%u",
+                    (long long)sendCostMs, sret, sentLen);
+      if (sret == DJI_ERROR_MOP_CHANNEL_MODULE_CODE_CONNECTION_CLOSE) {
+        MAICRO_INFO("mop sendLoop: connection close detected");
+        alive->store(false);
+        return false;
+      }
+      if (sret == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+        return true;
+      }
+      // 失败: 可重试且还有次数则退避后再试; 否则丢弃并计数。
+      const bool lastTry = (attempt + 1 >= kMaxTry);
+      if (sret == DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT) {
+        MAICRO_WARN("mop sendLoop: send timeout ret=0x%08X try=%d/%d", sret,
+                    attempt + 1, kMaxTry);
+      } else {
+        MAICRO_WARN("mop sendLoop: send err ret=0x%08X try=%d/%d", sret,
+                    attempt + 1, kMaxTry);
+      }
+      if (lastTry) {
+        if (retryable) {
+          MAICRO_ERROR("mop sendLoop: reliable packet dropped after %d tries",
+                       kMaxTry);
+        }
+        // 不可重试类(飞行 ACK / 心跳 / P2)失败即弃: 严禁重发飞行指令。
+        return true;
+      }
+      usleep((useconds_t)(50 * 1000) << attempt);  // 50/100/200ms
     }
     return true;
   };
@@ -359,33 +396,87 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
 
   while (sessionValid()) {
     std::string item;
+    // 本条是否来自 P1 可靠业务队列(只有它可重试; P0 飞行 ACK 严禁重发)。
+    bool itemRetryable = false;
     {
       std::unique_lock<std::mutex> lk(sendMutex_);
       auto nextHb = lastHb + std::chrono::milliseconds(kHeartbeatIntervalMs);
       sendCond_.wait_until(lk, nextHb, [&] {
-        return !urgent_.empty() || !sendQueue_.empty() || !sessionValid();
+        return !urgent_.empty() || !sendQueue_.empty() || !detSlot_.empty() ||
+               !rtkSlot_.empty() || !sessionValid();
       });
       if (!sessionValid())
         return;
-      if (urgent_.empty() && sendQueue_.empty()) {
+      // **心跳按时间独立判定, 不再要求队列为空**。
+      // 原实现只在 urgent_ 与 sendQueue_ 皆空时才发 HB: 队列一旦持续非空
+      // (DET 30fps / TRK LIST 几百行 / 升级分片数千条), 心跳就永远发不出去,
+      // App 侧 RX_DEAD_MS=35s 看门狗判死并重连 —— 这就是"PSDK 又断了"的真因。
+      // 改为到期即先发 HB, 与队列长度无关。
+      if (std::chrono::steady_clock::now() >= nextHb) {
         lastHb = std::chrono::steady_clock::now();
         lk.unlock();
-        if (!sendOne(std::string(kHeartbeatText)))
+        if (!sendOne(std::string(kHeartbeatText), false))
           return;
         continue;
       }
-      // 飞行 ACK 插队; 其余按到达顺序。
+      // **1Hz 主动上报 RTK 星数与解状态**。
+      // 原先只有被动查询 TRK,<rid>,RTK(App 问才答), 所以状态栏看不到星数。
+      // 数据载荷侧早就有: FlightController::QueryRtkStatus 一次给出
+      // 解状态/是否固定/星数/网络状态(VehicleDjiPsdk 订阅 POSITION_FUSED
+      // 的 visibleSatelliteNumber)。这里写 P2 覆盖槽, 与 DET 同级让行,
+      // 1Hz 约 20B, 带宽可忽略。
+      if (flight_ && std::chrono::steady_clock::now() - lastRtkPush_ >=
+                         std::chrono::seconds(1)) {
+        lastRtkPush_ = std::chrono::steady_clock::now();
+        uint8_t sol = 0, net = 0;
+        bool fixed = false;
+        uint16_t sat = 0;
+        flight_->QueryRtkStatus(sol, fixed, sat, net);
+        char rbuf[64];
+        snprintf(rbuf, sizeof(rbuf), "RTK,%u,%d,%u,%u\n", (unsigned)sol,
+                 fixed ? 1 : 0, (unsigned)sat, (unsigned)net);
+        rtkSlot_ = rbuf;  // 独立 P2 槽, 不与 DET 互相覆盖
+        sendCond_.notify_one();
+      }
       // **取条目时必须连带复核会话号**: 条件等待醒来与真正取出之间可能已被接管,
       // 此时条目属于新会话, 旧会话不得取走。
       if (sessionSeq_.load() != session) {
         return;
       }
+      // ---- 三级优先级取序 ----
+      // P0 飞行/云台 ACK: 永远最先, 语义零改动。
+      // P1 可靠业务(TRK/UPG/VIS 应答): 次之。
+      // P2 高频可丢(DET/RTK): **仅当 P0/P1 皆空且距上次业务发送 >= kIdleGapMs**
+      //    才发一条 —— 链路一忙立即让行, 控制指令永不被高频挤占。
+      const auto nowTp = std::chrono::steady_clock::now();
       if (!urgent_.empty()) {
         item = std::move(urgent_.front());
         urgent_.pop_front();
-      } else {
+        lastBusySend_ = nowTp;
+      } else if (!sendQueue_.empty()) {
         item = std::move(sendQueue_.front());
         sendQueue_.pop_front();
+        lastBusySend_ = nowTp;
+        itemRetryable = true;  // P1: TRK/UPG/VIS 应答, 失败可限次重试
+      } else if (!rtkSlot_.empty() &&
+                 nowTp - lastBusySend_ >=
+                     std::chrono::milliseconds(kIdleGapMs)) {
+        // RTK 优先于 DET: 1Hz 低频且是用户要看的状态, 不能被 30fps 框饿死。
+        item = std::move(rtkSlot_);
+        rtkSlot_.clear();
+      } else if (!detSlot_.empty() &&
+                 nowTp - lastBusySend_ >=
+                     std::chrono::milliseconds(kIdleGapMs)) {
+        item = std::move(detSlot_);
+        detSlot_.clear();
+        // 不更新 lastBusySend_: P2 不算"业务忙", 否则连续高频会自我抑制。
+      } else {
+        // 无可发或 P2 尚未到空闲窗口: 回到条件等待。
+        // 若槽非空只是在等空闲窗口, 需定时醒来复查, 否则会睡到下次心跳。
+        if (!detSlot_.empty() || !rtkSlot_.empty()) {
+          sendCond_.wait_for(lk, std::chrono::milliseconds(kIdleGapMs));
+        }
+        continue;
       }
     }
     {
@@ -399,33 +490,46 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
                     (unsigned long long)ms0);
       }
     }
-    if (!sendOne(item))
+    if (!sendOne(item, itemRetryable))
       return;
 
     // 批量排空: 一轮内继续发, 直到两个队列都空或达到批量上限。
     // 每发一条都重新检查会话有效性, 避免被接管后仍继续发。
     for (size_t n = 1; n < kSendDrainBatch && sessionValid(); ++n) {
       std::string next;
+      bool nextRetryable = false;
       {
         std::lock_guard<std::mutex> lk(sendMutex_);
         // 同上: 取出与复核在同一临界区, 杜绝接管后继续取走新会话的回包。
         if (sessionSeq_.load() != session) {
           return;
         }
-        if (!urgent_.empty()) {
+        // 批量排空期间也要保心跳: 单条 SendData 实测 20~76ms,
+        // 16 条批量最坏约 1.2s, 虽远小于 35s 判死, 但仍按到期优先发 HB,
+        // 避免长队列下批量循环连续多轮把心跳一直往后推。
+        if (std::chrono::steady_clock::now() - lastHb >=
+            std::chrono::milliseconds(kHeartbeatIntervalMs)) {
+          lastHb = std::chrono::steady_clock::now();
+          next = kHeartbeatText;
+        } else if (!urgent_.empty()) {
           next = std::move(urgent_.front());
           urgent_.pop_front();
+          lastBusySend_ = std::chrono::steady_clock::now();
         } else if (!sendQueue_.empty()) {
           next = std::move(sendQueue_.front());
           sendQueue_.pop_front();
+          lastBusySend_ = std::chrono::steady_clock::now();
+          nextRetryable = true;  // P1 可重试
         } else {
+          // 批量排空只服务 P0/P1。P2 留给外层循环做空闲门控,
+          // 否则批量里连发高频会绕过 kIdleGapMs 让行策略。
           break;
         }
       }
       if (next.compare(0, 6, "UPG,D,") != 0) {
         MAICRO_INFO("mop [send] data=%s", next.c_str());
       }
-      if (!sendOne(next))
+      if (!sendOne(next, nextRetryable))
         return;
     }
   }
@@ -479,6 +583,18 @@ void MopCommandServer::QueueEvent(const std::string &line) {
     return;
   }
   sendQueue_.push_back(line);
+  sendCond_.notify_one();
+}
+
+/**
+ * P2 高频可丢事件: 覆盖式单槽, 永不排队、永不占用公共队列容量。
+ * 只加锁赋值, 不阻塞 —— 调用方可能是视觉/飞行工作线程。
+ */
+void MopCommandServer::QueueDetection(const std::string &line) {
+  {
+    std::lock_guard<std::mutex> lk(sendMutex_);
+    detSlot_ = line;  // 覆盖: 旧帧直接丢, 只有最新一帧有意义
+  }
   sendCond_.notify_one();
 }
 
@@ -1122,7 +1238,15 @@ void MopCommandServer::HandleVisionCommand(const std::string &cmd) {
     return;
   }
   if (verb == "STOP") {
-    vision_->Shutdown();
+    // App"检测开关"的关: 用 Pause(停流但保留模型/线程), 而非 Shutdown。
+    // Shutdown 会销毁 TensorRT 检测器并置 UNINITIALIZED, 之后 Start 报
+    // "Start before Init" —— 实测关一次就再也开不了。Pause 才能往返。
+    // 已处于 PAUSED 时 Pause 返回 -1, 视为幂等成功。
+    int rc = vision_->Pause();
+    if (rc != 0 && vision_->State() != VisionState::PAUSED) {
+      QueueResponse("VIS,ERR,stop\n");
+      return;
+    }
     QueueResponse("VIS,OK,STOP\n");
     return;
   }

@@ -61,14 +61,45 @@ int64_t PipelineM3Gimbal::Init(void) {
   // Optional diagnostic mode: start the stream at boot to verify the camera path
   // without requiring an external MOP client. It is disabled by default.
   if (vision_ && conf_->GetIntPara("Vision Info", "auto_start_stream", 0) != 0) {
-    int streamRc = vision_->Start(vision_->DefaultPosition(),
-                                  DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT);
-    if (streamRc != 0) {
-      MAICRO_ERROR("vision: diagnostic auto-start failed");
-    } else {
-      MAICRO_INFO("vision: diagnostic auto-start accepted pos=%d source=%d",
-                  (int)vision_->DefaultPosition(),
-                  (int)DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT);
+    // 尝试顺序的依据(全部来自设备实测日志, 非猜测):
+    //  a) 11/24 我们成功那次: image stream started pos=1 source=0
+    //     回调里 SDK 报 pos=3 -> 说明 SDK 内部口号与传入值不同名。
+    //  b) 11/5 官方 DPK demo 成功那次, 飞机下发的源清单 6 条, pos 只有 **0 和 2**:
+    //       major_type:0 minor_type:88 idx:0 pos:0
+    //       major_type:0 minor_type:88 idx:1 pos:2
+    //       major_type:3 minor_type:0  idx:1 pos:0
+    //       major_type:5 minor_type:1  idx:0 pos:2
+    //     枚举里 0 = DJI_MOUNT_POSITION_UNKNOWN, 但清单确实这么报,
+    //     故把 0 与 2 也纳入尝试(用户要求优先验证 0)。
+    //  c) 报错 "not mounted on position 2" 在我们传 1 时出现, 传 7 时报 7,
+    //     说明 SDK 存在内部映射, 不能只按枚举字面值推断。
+    // 顺序: 0/DEFAULT -> 2/DEFAULT -> 探测位/DEFAULT -> 探测位/1 -> 3/DEFAULT -> FPV/DEFAULT
+    const int detected = (int)vision_->DefaultPosition();
+    const int cfgSrc = conf_->GetIntPara("Vision Info", "stream_source", 0);
+    struct Try { int pos; int src; };
+    const Try tries[6] = {{0, cfgSrc}, {2, cfgSrc}, {detected, cfgSrc},
+                          {detected, 1}, {3, cfgSrc}, {7, cfgSrc}};
+    bool started = false;
+    int seenPos[8], seenSrc[8], nSeen = 0;
+    for (int k = 0; k < 6; ++k) {
+      const int p = tries[k].pos, s = tries[k].src;
+      bool dup = false;
+      for (int i = 0; i < nSeen; ++i) {
+        if (seenPos[i] == p && seenSrc[i] == s) { dup = true; break; }
+      }
+      if (dup) continue;
+      seenPos[nSeen] = p; seenSrc[nSeen] = s; ++nSeen;
+      MAICRO_INFO("vision: auto-start try pos=%d source=%d", p, s);
+      if (vision_->Start((E_DjiLiveViewCameraPosition)p,
+                         (E_DjiLiveViewCameraSource)s) == 0) {
+        MAICRO_INFO("vision: auto-start OK pos=%d source=%d", p, s);
+        started = true;
+        break;
+      }
+      MAICRO_WARN("vision: auto-start failed pos=%d source=%d", p, s);
+    }
+    if (!started) {
+      MAICRO_ERROR("vision: diagnostic auto-start failed on all positions");
     }
   }
 
@@ -77,8 +108,18 @@ int64_t PipelineM3Gimbal::Init(void) {
   // 格式: DET,<frameId>,<w>,<h>,<n>[,<type>,<cx>,<cy>,<bw>,<bh>,<conf>]...
   // 坐标一律归一化到 0~10000(与 PSDK 约定一致), App 侧再按控件尺寸换算,
   // 这样载荷不需要知道 App 的显示分辨率。
+  //
+  // **发送策略: 覆盖式单槽 + 空闲让行**(替代早期的每 N 帧抽样)。
+  // 早期问题: 检测 30fps 每帧一条, 而单条 SendData 实测 20~76ms(约 13~50 条/秒),
+  // 产出快于发送 -> 公共队列(1024)堆满 -> 连 TRK/UPG 回包一起被丢,
+  // 日志刷 "mop send queue full"(累计 38550 次)。
+  // 现在每帧都写 P2 单槽(QueueDetection), 新帧覆盖旧帧;
+  // 发送侧只在飞行 ACK 与可靠业务都空闲(kIdleGapMs=120ms)时才取一条,
+  // 链路忙则自动降速让行 —— 既不丢控制指令, 也不需要人为抽样。
+  // 空结果同样写槽, 让 App 能清掉旧框。
   if (vision_ && mopCmd_) {
     MopCommandServer *mop = mopCmd_.get();
+    MAICRO_INFO("vision: DET via idle-gated slot (P2)");
     vision_->SetResultCallback([mop](const VisionFrameResult &r) {
       if (r.imageWidth <= 0 || r.imageHeight <= 0) return;
       auto norm = [](float v, int span) -> int {
@@ -101,7 +142,7 @@ int64_t PipelineM3Gimbal::Init(void) {
         s += buf;
       }
       s += "\n";
-      mop->QueueEvent(s);
+      mop->QueueDetection(s);  // P2 覆盖槽, 不占公共队列
     });
   }
 

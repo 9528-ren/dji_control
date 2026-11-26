@@ -94,16 +94,22 @@ int VisionService::StartStreamLocked() {
     return 0;
   }
 
-  // 回退到 H264 裸流 + 自行解码。参考 fangxian-M4 工程的做法:
-  // 它全程用 StartH264Stream + 自己的解码器, 不用 StartImageStream。
-  // 裸流是更基础的能力, 支持面比"PSDK 代解码"广。
-  // Preserve the requested camera source on the H264 fallback path.
-  MAICRO_WARN("vision: StartImageStream rc=0x%08llX, fallback to H264 pos=%d source=%d",
+  // 回退到裸流 + 自行解码。**先用新接口 DjiLiveview_StartStream**:
+  // 头文件明确 StartH264Stream "will no longer be maintained in future
+  // releases", 而 StartStream "is compatible with the original
+  // DjiLiveview_StartH264Stream interface" —— 官方 sample_c 的
+  // test_liveview.c 用的正是 StartStream。
+  MAICRO_WARN("vision: StartImageStream rc=0x%08llX, fallback to raw stream pos=%d source=%d",
               (unsigned long long)rc, (int)pos_, (int)source_);
-  rc = DjiLiveview_StartH264Stream(pos_, source_,
-                                   &VisionService::OnH264Frame);
+  rc = DjiLiveview_StartStream(pos_, source_, &VisionService::OnH264Frame);
   if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_ERROR("vision: StartH264Stream also failed rc=0x%08llX",
+    MAICRO_WARN("vision: StartStream rc=0x%08llX, try legacy StartH264Stream",
+                (unsigned long long)rc);
+    rc = DjiLiveview_StartH264Stream(pos_, source_,
+                                     &VisionService::OnH264Frame);
+  }
+  if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    MAICRO_ERROR("vision: both StartStream and StartH264Stream failed rc=0x%08llX",
                  (unsigned long long)rc);
     return -1;
   }
@@ -120,7 +126,11 @@ void VisionService::StopStreamLocked() {
   if (!streamOn_.load()) return;
   T_DjiReturnCode rc;
   if (useH264_) {
-    rc = DjiLiveview_StopH264Stream(pos_, source_);
+    // 与 StartStream 配对的新停流接口; 失败再退旧接口。
+    rc = DjiLiveview_StopStream(pos_, source_);
+    if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+      rc = DjiLiveview_StopH264Stream(pos_, source_);
+    }
   } else {
     rc = DjiLiveview_StopImageStream(pos_, source_);
   }
@@ -138,6 +148,19 @@ int VisionService::Start(E_DjiLiveViewCameraPosition pos,
     return -1;
   }
   if (state_.load() == VisionState::RUNNING) return 0;
+
+  // 从 PAUSED 恢复: 模型与工作线程都还在(Pause 只停流), 直接重开流即可。
+  // App 的"检测开关"关=Pause 开=Start, 必须能这样往返, 否则关一次就再也开不了。
+  if (state_.load() == VisionState::PAUSED) {
+    pos_ = pos;
+    source_ = source;
+    if (StartStreamLocked() != 0) return -1;
+    state_.store(VisionState::RUNNING);
+    wake_.notify_all();
+    MAICRO_INFO("vision: resumed via Start pos=%d source=%d", (int)pos,
+                (int)source);
+    return 0;
+  }
 
   pos_ = pos;
   source_ = source;

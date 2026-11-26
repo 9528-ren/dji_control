@@ -8,6 +8,8 @@
 
 #include <chrono>
 #include <mutex>
+#include <atomic>
+#include <thread>
 
 #include "MaicroLogger.inl"
 #include "conf/ConfM3Gimbal.h"
@@ -185,6 +187,7 @@ int64_t VehicleDjiPsdk::StartApplication(void) {
     return -1;
   }
   MAICRO_INFO("start sdk application success");
+  // 图传初始化已按 11/24 成功版本移回 InitVehicleModule(), 此处不再重复调用。
   return 0;
 }
 
@@ -605,29 +608,66 @@ int64_t VehicleDjiPsdk::InitVehiclePsdk(const ConfM3Gimbal *conf) {
 
 int64_t VehicleDjiPsdk::InitVehicleModule(void) {
   T_DjiReturnCode returnCode;
-  // 图传(Liveview)初始化。**顺序照官方 sample_c++/module_sample/liveview/
-  // dji_liveview_object_detection.cpp**:
-  //   1) 先给高速通道分配带宽比例 {data, video, download} = {10, 60, 30}
-  //   2) 再 DjiLiveview_Init()
-  // 之前只调 Init 不调带宽分配, 实测 Init 阻塞不返回(主线程 hrtimer_nanosleep),
-  // 换到 StartApplication 之前也一样 —— 图传要占高速通道带宽, 未分配则拿不到。
+
+  // 高速通道带宽分配(官方 dji_high_speed_data_channel.h:42-44):
+  // dataStream / videoStream / downloadStream 三路, 各 0~100, 总和必须 100。
+  // MOP 走 dataStream。给 data 25% 留足余量(控制指令+可靠回包+高频框),
+  // video 55% 保图传, download 20%。
+  // **此项可独立回退**: 之前无此调用(走 SDK 默认)时拉流已验证可用,
+  // 若设置后图传掉帧或 Liveview Init 不返回, 直接去掉本块即可。
   {
-    T_DjiDataChannelBandwidthProportionOfHighspeedChannel bw = {10, 60, 30};
+    T_DjiDataChannelBandwidthProportionOfHighspeedChannel bw = {25, 55, 20};
     T_DjiReturnCode bwRc = DjiHighSpeedDataChannel_SetBandwidthProportion(bw);
     if (bwRc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-      MAICRO_WARN("highspeed bandwidth set failed: 0x%08llX", bwRc);
+      MAICRO_WARN("highspeed bandwidth {25,55,20} set failed: 0x%08llX", bwRc);
     } else {
-      MAICRO_INFO("highspeed bandwidth set {10,60,30} ok");
+      MAICRO_INFO("highspeed bandwidth {25,55,20} ok (data/video/download)");
     }
   }
 
-  ::write(2, "[LV] before DjiLiveview_Init\n", 29);
-  returnCode = DjiLiveview_Init();
-  ::write(2, "[LV] after DjiLiveview_Init\n", 28);
-  if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_WARN("liveview init failed, error code: 0x%08llX", returnCode);
-  } else {
-    MAICRO_INFO("liveview init success");
+  // 图传(Liveview)初始化 —— **完全照 fangxian-M4 的做法**:
+  //   fangxian module/vehicle/VehicleDjiPsdk.cc:1795 InitVehicleModule()
+  //     第一件事就是 **主线程同步直调** DjiLiveview_Init(), 无独立线程、
+  //     无超时、也**不在这里预设高速通道带宽**。
+  //   随后 GimbalManager_Init -> FcSubscription_Init -> ...
+  //   DjiCore_ApplicationStart() 在 InitVehicleModule 之后(:114)。
+  // 我们之前放进 detach 线程 + 20s 超时: Init 内部 1 秒就打完
+  // "Agent stream init success"/"MOP channel init success", 但函数始终不返回。
+  // 怀疑 PSDK 要求该调用在初始化线程上下文完成, 故改回同步直调。
+  //
+  // **同步直调已实测否证**(2026-11-26 10:50, md5 f03f42e0):
+  //   [LV] sync DjiLiveview_Init -> agent decode init success -> 函数不返回,
+  //   主线程被卡住(37 线程/142MB, 引擎都没加载), 60s 看门狗触发退出。
+  // 结论: 同步/异步**不是**原因, DjiLiveview_Init 在任何调用方式下都不返回。
+  // 故回到独立线程 + 超时跳过: 图传拿不到也要保证云台/飞控/MOP/RTK 可用。
+  {
+    static const int kLiveviewWaitMs = 20000;
+    struct LvInitState {
+      std::atomic<int> done{0};
+      std::atomic<int> rc{0};
+    };
+    LvInitState *lv = new LvInitState();
+    ::write(2, "[LV] before DjiLiveview_Init (thread+timeout)\n", 44);
+    std::thread([lv]() {
+      int rc = (int)DjiLiveview_Init();
+      lv->rc.store(rc);
+      lv->done.store(1);
+      MAICRO_INFO("liveview init returned rc=0x%08X (late)", rc);
+    }).detach();
+    for (int waited = 0; waited < kLiveviewWaitMs && lv->done.load() == 0;
+         waited += 100) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (lv->done.load() == 0) {
+      MAICRO_ERROR(
+          "liveview init blocked >%dms: skip video, continue with control modules",
+          kLiveviewWaitMs);
+    } else if (lv->rc.load() != 0) {
+      MAICRO_WARN("liveview init failed, error code: 0x%08X", lv->rc.load());
+    } else {
+      MAICRO_INFO("Liveview init success");
+      ::write(2, "[LV] Init OK\n", 13);
+    }
   }
 
   // 初始化云台管理模块
