@@ -24,6 +24,11 @@ void VisionService::SetResultCallback(VisionResultCallback cb) {
   resultCb_ = std::move(cb);
 }
 
+void VisionService::SetFrameCallback(VisionFrameCallback cb) {
+  std::lock_guard<std::mutex> lk(cbMutex_);
+  frameCb_ = std::move(cb);
+}
+
 int VisionService::Init(const VisionConfig &conf) {
   std::lock_guard<std::mutex> lk(stateMutex_);
   if (!detector_) {
@@ -305,6 +310,11 @@ void VisionService::OnImageFrame(E_DjiLiveViewCameraPosition position,
   self->frameId_ = imageInfo.frameId;
   self->frameFresh_ = true;
   self->frameCv_.notify_one();
+
+  // 建图取帧通道: 在 frameMutex_ 内调用, 实现方只拷贝入队、立即返回。
+  if (self->frameCb_) {
+    self->frameCb_(self->latestFrame_.data(), w, h, imageInfo.frameId);
+  }
 }
 
 void VisionService::WorkerLoop() {

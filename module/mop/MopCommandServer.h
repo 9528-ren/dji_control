@@ -3,6 +3,7 @@
 #include "controller/GimbalController.h"
 #include "controller/TrackStore.h"
 #include "vision/VisionService.h"
+#include "recon/ReconService.h"
 #include "dji_mop_channel.h"
 #include <atomic>
 #include <chrono>
@@ -31,6 +32,8 @@ public:
 
   /// 注入视觉服务(可选)。必须在 Init 之后、开始收包前调用。
   void SetVision(VisionService *v) { vision_ = v; }
+  /// 注入建图服务(可选)。MAP 指令依赖它。
+  void SetRecon(ReconService *r) { recon_ = r; }
   void DeInit(void);
 
   /**
@@ -76,6 +79,8 @@ private:
 
   /** VIS,<VERB>[,args] 视觉控制: START/STOP/PAUSE/RESUME/STAT */
   void HandleVisionCommand(const std::string &cmd);
+  /** MAP,<VERB>[,args] 建图控制: START/STOP/STAT/SAVE */
+  void HandleMapCommand(const std::string &cmd);
   void CloseUpgradeFile();
 
   GimbalController *gimbal_ = nullptr;
@@ -83,6 +88,8 @@ private:
   TrackStore *track_ = nullptr;
   /// 视觉服务, 可为 nullptr(未启用/初始化失败)。生命周期由 Pipeline 持有。
   VisionService *vision_ = nullptr;
+  /// 建图服务, 可为 nullptr。生命周期由 Pipeline 持有。
+  ReconService *recon_ = nullptr;
   T_DjiMopChannelHandle listenCn_ = nullptr;
   std::atomic<bool> running_{false};
   std::shared_ptr<std::thread> acceptThread_ = nullptr;

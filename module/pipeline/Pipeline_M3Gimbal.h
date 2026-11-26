@@ -9,6 +9,7 @@
 #include "widget/WidgetHandler.h"
 #include "mop/MopCommandServer.h"
 #include "vision/VisionService.h"
+#include "recon/ReconService.h"
 
 namespace maicro {
 class PipelineM3Gimbal {
@@ -74,5 +75,8 @@ class PipelineM3Gimbal {
   std::unique_ptr<WidgetHandler> widget_;
   std::unique_ptr<MopCommandServer> mopCmd_;
   std::unique_ptr<VisionService> vision_;
+  /// 建图服务。声明在 vision_ 之后 => 析构先于 vision_, 保证取帧回调
+  /// 不会指向已销毁对象。
+  std::unique_ptr<ReconService> recon_;
 };
 }  // namespace maicro

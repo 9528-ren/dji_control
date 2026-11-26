@@ -1,0 +1,91 @@
+%YAML:1.0
+
+File.version: "1.0"
+
+Camera.type: "PinHole"
+
+SLAM.VOC: "/home/tlzhao/mnt_home/Project/FAST/PointPosition3DROS/src/PointPosition3D/thirdparty/slam/Vocabulary/ORBvoc.txt"
+
+# Camera1.fx: 1288.76
+# Camera1.fy: 1287.69
+# Camera1.cx: 971.29
+# Camera1.cy: 714.81
+# 
+# Camera1.k1: -0.035567
+# Camera1.k2: -0.038268
+# Camera1.p1: -0.000680
+# Camera1.p2: -0.001946
+
+Camera1.fx: 1105.0
+Camera1.fy: 1105.0
+Camera1.cx: 720.0
+Camera1.cy: 540.0
+
+Camera1.k1: 0.0
+Camera1.k2: 0.0
+Camera1.p1: 0.0
+Camera1.p2: 0.0
+
+
+
+Camera.width: 1440
+Camera.height: 1080
+
+Camera.newWidth: 800
+Camera.newHeight: 600
+
+Camera.fps: 30
+
+Camera.RGB: 0
+
+# ORB Extractor: Number of features per image
+ORBextractor.nFeatures: 8000
+
+# ORB Extractor: Scale factor between levels in the scale pyramid   
+ORBextractor.scaleFactor: 1.8
+
+# ORB Extractor: Number of levels in the scale pyramid  
+ORBextractor.nLevels: 5
+
+# ORB Extractor: Fast threshold
+# Image is divided in a grid. At each cell FAST are extracted imposing a minimum response.
+# Firstly we impose iniThFAST. If no corners are detected we impose a lower value minThFAST
+# You can lower these values if your images have low contrast           
+ORBextractor.iniThFAST: 15
+ORBextractor.minThFAST: 5
+
+#--------------------------------------------------------------------------------------------
+# Viewer Parameters
+#---------------------------------------------------------------------------------------------
+Viewer.KeyFrameSize: 0.05
+Viewer.KeyFrameLineWidth: 1.0
+Viewer.GraphLineWidth: 0.9
+Viewer.PointSize: 2.0
+Viewer.CameraSize: 0.08
+Viewer.CameraLineWidth: 3.0
+Viewer.ViewpointX: 0.0
+Viewer.ViewpointY: -0.7
+Viewer.ViewpointZ: -1.8
+Viewer.ViewpointF: 500.0
+
+# 下面是进行点三维测量的相关参数
+
+## 1. 在进行近邻帧关键点匹配时，最多往前搜索多少帧
+P3D.NeighbourNumFrames: 5
+## 2. 每隔多少帧需要重新进行SLAM到GPS坐标之间的重新对齐
+P3D.RealignFrameInterval: 10
+
+NeighbourMatcher.MatchRadius: 80
+NeighbourMatcher.FlowDistanceTh: 20
+NeighbourMatcher.LK.MaxLevel: 3
+NeighbourMatcher.LK.WindowSize: 40
+
+MapPointMatcher.MatchRadius: 30
+
+GeometricMatcher.MinBaseline: 0.5
+GeometricMatcher.MaxBaseline: 5
+GeometricMatcher.MatchRadius: 15
+GeometricMatcher.MaxMatchPairs: 10
+GeometricMatcher.MinParallex: 7
+
+P3D.MaxFrames: 300

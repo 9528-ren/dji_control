@@ -58,6 +58,13 @@ int64_t PipelineM3Gimbal::Init(void) {
   // 把视觉服务交给 MOP, 否则 VIS 指令找不到对象会回 ERR,novision。
   if (mopCmd_ && vision_) mopCmd_->SetVision(vision_.get());
 
+  // 建图服务: 帧源=视觉取帧回调, 位姿=vehicle, 协议=MOP MAP。
+  // 失败不阻止启动(交叉编译无 OpenCV 时为空壳, MAP 回 ERR)。
+  recon_ = std::make_unique<ReconService>();
+  recon_->SetVehicle(vehicle_.get());
+  if (vision_) recon_->SetVision(vision_.get());
+  if (mopCmd_) mopCmd_->SetRecon(recon_.get());
+
   // Optional diagnostic mode: start the stream at boot to verify the camera path
   // without requiring an external MOP client. It is disabled by default.
   if (vision_ && conf_->GetIntPara("Vision Info", "auto_start_stream", 0) != 0) {
@@ -119,8 +126,11 @@ int64_t PipelineM3Gimbal::Init(void) {
   // 空结果同样写槽, 让 App 能清掉旧框。
   if (vision_ && mopCmd_) {
     MopCommandServer *mop = mopCmd_.get();
+    ReconService *recon = recon_.get();
     MAICRO_INFO("vision: DET via idle-gated slot (P2)");
-    vision_->SetResultCallback([mop](const VisionFrameResult &r) {
+    vision_->SetResultCallback([mop, recon](const VisionFrameResult &r) {
+      // 建图关键点 = 检测框中心, 与推框共用同一次检测结果。
+      if (recon) recon->FeedDetections(r.detections);
       if (r.imageWidth <= 0 || r.imageHeight <= 0) return;
       auto norm = [](float v, int span) -> int {
         if (span <= 0) return 0;

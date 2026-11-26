@@ -35,6 +35,11 @@ namespace maicro {
 /// 检测结果回调。运行在本类工作线程, 实现方不得阻塞或做飞行动作。
 using VisionResultCallback = std::function<void(const VisionFrameResult &)>;
 
+/// 原始帧回调(建图模块用)。运行在图传收包线程, **必须立即返回**:
+/// 实现方只做拷贝入队, 处理放到自己的线程。data 为 BGR888 连续存储。
+using VisionFrameCallback =
+    std::function<void(const uint8_t *bgr, int w, int h, uint32_t frameId)>;
+
 struct VisionConfig {
   std::string enginePath;   ///< TensorRT engine 绝对路径
   std::string labelsPath;   ///< 类别名文件绝对路径
@@ -102,6 +107,7 @@ class VisionService {
   E_DjiLiveViewCameraPosition DefaultPosition() const { return conf_.defaultCameraPosition; }
 
   void SetResultCallback(VisionResultCallback cb);
+  void SetFrameCallback(VisionFrameCallback cb);
 
   /// 累计统计, 供 MOP 查询或日志
   uint64_t FramesReceived() const { return framesReceived_.load(); }
@@ -161,6 +167,7 @@ class VisionService {
 
   VisionResultCallback resultCb_;
   std::mutex cbMutex_;
+  VisionFrameCallback frameCb_;  ///< 建图取帧通道, 收包线程调用
 
   std::atomic<uint64_t> framesReceived_{0};
   std::atomic<uint64_t> framesDetected_{0};

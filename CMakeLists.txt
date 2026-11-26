@@ -60,11 +60,38 @@ else()
     message(STATUS "Vision: inference disabled (stream + box path only)")
 endif()
 
+# ==================== 三维建图模块(整合自 PointMeasure3D) ====================
+# module/pm3d 为修复后的算法 core, 依赖 OpenCV + Eigen + Sophus(头文件库, 已 vendored)。
+# 交叉工具链无 OpenCV, 故与推理同为可选: 默认关闭时 ReconService 为空壳,
+# MAP 指令回 ERR,nomap; 原生编译加 -DMAICRO_ENABLE_RECON=ON 启用。
+option(MAICRO_ENABLE_RECON "Enable 3D reconstruction (native build, needs OpenCV)" OFF)
+file(GLOB_RECURSE MODULES_RECON_SRC module/recon/*.c*)
+set(MAICRO_RECON_LIBS "")
+set(PM3D_SRC "")
+if(MAICRO_ENABLE_RECON)
+    find_package(OpenCV REQUIRED)
+    find_package(Eigen3 REQUIRED)
+    include_directories(${OpenCV_INCLUDE_DIRS})
+    include_directories(${EIGEN3_INCLUDE_DIR})
+    include_directories(module/pm3d)          # pm3d/... 头
+    include_directories(3rd_party/sophus)     # sophus/... 头
+    include_directories(3rd_party/fmt/include) # Sophus 依赖 fmt
+    include_directories(module/pm3d/glog)     # glog 兼容层 -> MaicroLogger
+    # SPDLOG_FMT_EXTERNAL: 让 spdlog 也用 vendored fmt8, 避免其 bundled fmt7
+    # 与 Sophus 所需 fmt8 两套 fmt 混用导致 format_system_error 签名冲突。
+    add_definitions(-DMAICRO_HAS_RECON=1 -DFMT_HEADER_ONLY=1 -DSPDLOG_FMT_EXTERNAL=1)
+    file(GLOB PM3D_SRC module/pm3d/src/*.cpp)
+    set(MAICRO_RECON_LIBS ${OpenCV_LIBS})
+    message(STATUS "Recon: 3D reconstruction ENABLED")
+else()
+    message(STATUS "Recon: disabled (MAP protocol stub only)")
+endif()
+
 set(APP_NAME m3_widget_gimbal)
 add_executable(${APP_NAME} app/m3_widget_gimbal.cc
     ${COM_SRC} ${MODULES_CONF_SRC} ${MODULES_VEHICLE_SRC}
     ${MODULES_CONTROLLER_SRC} ${MODULES_WIDGET_SRC} ${MODULES_PIPELINE_SRC}
-    ${MODULES_MOP_SRC} ${MODULES_VISION_SRC}
+    ${MODULES_MOP_SRC} ${MODULES_VISION_SRC} ${MODULES_RECON_SRC} ${PM3D_SRC}
     ${PSDK_OSAL_SRC} ${PSDK_HAL_SRC})
 
-target_link_libraries(${APP_NAME} ${DJI_PSDK_LIBS} ${COM_LIBS} ${MAICRO_VISION_LIBS})
+target_link_libraries(${APP_NAME} ${DJI_PSDK_LIBS} ${COM_LIBS} ${MAICRO_VISION_LIBS} ${MAICRO_RECON_LIBS})

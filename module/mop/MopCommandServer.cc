@@ -630,6 +630,12 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
     return;
   }
 
+  // 建图控制走独立前缀
+  if (cmd.compare(0, 4, "MAP,") == 0) {
+    HandleMapCommand(cmd);
+    return;
+  }
+
   if (cmd == "HEARTBEAT") {
     QueueResponse("OK\n");
     return;
@@ -1288,6 +1294,61 @@ void MopCommandServer::HandleVisionCommand(const std::string &cmd) {
     return;
   }
   QueueResponse("VIS,ERR,verb\n");
+}
+
+/**
+ * 建图控制: MAP,<VERB>
+ *   MAP,START[,config]  开启建图(config 默认 cfg/pm3d_m4e.yaml)
+ *   MAP,STOP            关闭建图(保留已建地图, 可 SAVE)
+ *   MAP,STAT            查询运行状态/已处理帧/地图点数
+ *   MAP,SAVE[,path]     导出地图点(lon,lat,alt) 到文件, 默认 track/map.csv
+ * 响应统一 "MAP," 前缀, 与飞行指令 ACK 判定隔离。
+ */
+void MopCommandServer::HandleMapCommand(const std::string &cmd) {
+  if (!recon_) {
+    QueueResponse("MAP,ERR,norecon\n");
+    return;
+  }
+  std::vector<std::string> f = SplitComma(cmd);
+  if (f.size() < 2) {
+    QueueResponse("MAP,ERR,args\n");
+    return;
+  }
+  const std::string verb = f[1];
+
+  if (verb == "START") {
+    std::string cfg = (f.size() > 2) ? f[2] : "cfg/pm3d_m4e.yaml";
+    int rc = recon_->Start(cfg);
+    if (rc != 0) {
+      QueueResponse("MAP,ERR,start," + std::to_string(rc) + "\n");
+      return;
+    }
+    QueueResponse("MAP,OK,START\n");
+    return;
+  }
+  if (verb == "STOP") {
+    recon_->Stop();
+    QueueResponse("MAP,OK,STOP\n");
+    return;
+  }
+  if (verb == "STAT") {
+    QueueResponse(std::string("MAP,OK,STAT,") +
+                  (recon_->IsRunning() ? "1" : "0") + "," +
+                  std::to_string(recon_->FramesProcessed()) + "," +
+                  std::to_string(recon_->MapPoints()) + "\n");
+    return;
+  }
+  if (verb == "SAVE") {
+    std::string path = (f.size() > 2) ? f[2] : "track/map.csv";
+    int n = recon_->SaveMap(path);
+    if (n < 0) {
+      QueueResponse("MAP,ERR,save," + std::to_string(n) + "\n");
+      return;
+    }
+    QueueResponse("MAP,OK,SAVE," + std::to_string(n) + "\n");
+    return;
+  }
+  QueueResponse("MAP,ERR,verb\n");
 }
 
 } // namespace maicro
