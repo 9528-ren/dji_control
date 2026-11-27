@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <chrono>
+#include <ctime>
 #include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1328,8 +1329,13 @@ void MopCommandServer::HandleMapCommand(const std::string &cmd) {
     return;
   }
   if (verb == "STOP") {
+    // 关闭建图 = 先自动保存 PCD(带时间戳, 不覆盖历史) 再终止。
+    // 保存失败不阻止停止; 点数随响应带回供 App 提示。
+    char path[96];
+    snprintf(path, sizeof(path), "track/map_%ld.pcd", (long)time(nullptr));
+    int n = recon_->SaveMap(path);
     recon_->Stop();
-    QueueResponse("MAP,OK,STOP\n");
+    QueueResponse("MAP,OK,STOP," + std::to_string(n < 0 ? 0 : n) + "\n");
     return;
   }
   if (verb == "STAT") {
