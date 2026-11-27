@@ -369,6 +369,17 @@ void Tracking::GetAllMapPoints(std::vector<GPSData>& data) {
     }
 }
 
+void Tracking::GetAllMapPointsSLAM(std::vector<Eigen::Vector3d>& data) {
+    data.clear();
+    // SLAM 局部米制坐标(相对首帧参考系), 供 PCD 点云导出。
+    for (MapPoint::Ptr map_point : map_local_->GetMapPoints()) {
+        if (map_point->IsGood()) data.push_back(map_point->GetP3D());
+    }
+    for (MapPoint::Ptr map_point : map_global_->GetMapPoints()) {
+        if (map_point->IsGood()) data.push_back(map_point->GetP3D());
+    }
+}
+
 void Tracking::GetMapPointsCurrentFrame(std::vector<std::pair<bool, GPSData>>& data) {
     if (frames_.size() <= 0) return;
     data.clear();

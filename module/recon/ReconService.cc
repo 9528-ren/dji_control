@@ -143,16 +143,41 @@ void ReconService::Loop() {
 int ReconService::SaveMap(const std::string& path) {
 #ifdef MAICRO_HAS_RECON
   if (!impl_->tracking) return -1;
-  std::vector<pm3d::GPSData> data;
-  impl_->tracking->GetAllMapPoints(data);
   std::ofstream ofs(path);
   if (!ofs.is_open()) return -2;
-  ofs << "# lon,lat,alt\n";
-  for (const auto& g : data) {
-    ofs << g.lon << "," << g.lat << "," << g.alt << "\n";
+  // 默认 PCD 点云(局部米制坐标, CloudCompare/pcl_viewer 可直接打开);
+  // 显式 .csv 后缀才输出 GPS 经纬度版本(供 GIS)。
+  const bool csv = path.size() >= 4 &&
+                   path.compare(path.size() - 4, 4, ".csv") == 0;
+  if (csv) {
+    std::vector<pm3d::GPSData> data;
+    impl_->tracking->GetAllMapPoints(data);
+    ofs << "# lon,lat,alt\n";
+    for (const auto& g : data) {
+      ofs << g.lon << "," << g.lat << "," << g.alt << "\n";
+    }
+    MAICRO_INFO("recon: saved %zu gps points to %s", data.size(), path.c_str());
+    return (int)data.size();
   }
-  MAICRO_INFO("recon: saved %zu points to %s", data.size(), path.c_str());
-  return (int)data.size();
+  std::vector<Eigen::Vector3d> pts;
+  impl_->tracking->GetAllMapPointsSLAM(pts);
+  ofs << "# .PCD v0.7 - Point Cloud Data file format\n"
+      << "VERSION 0.7\n"
+      << "FIELDS x y z\n"
+      << "SIZE 4 4 4\n"
+      << "TYPE F F F\n"
+      << "COUNT 1 1 1\n"
+      << "WIDTH " << pts.size() << "\n"
+      << "HEIGHT 1\n"
+      << "VIEWPOINT 0 0 0 1 0 0 0\n"
+      << "POINTS " << pts.size() << "\n"
+      << "DATA ascii\n";
+  ofs.precision(6);
+  for (const auto& p : pts) {
+    ofs << p.x() << " " << p.y() << " " << p.z() << "\n";
+  }
+  MAICRO_INFO("recon: saved %zu points (pcd) to %s", pts.size(), path.c_str());
+  return (int)pts.size();
 #else
   (void)path;
   return -3;

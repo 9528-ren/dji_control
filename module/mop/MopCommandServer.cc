@@ -1301,7 +1301,8 @@ void MopCommandServer::HandleVisionCommand(const std::string &cmd) {
  *   MAP,START[,config]  开启建图(config 默认 cfg/pm3d_m4e.yaml)
  *   MAP,STOP            关闭建图(保留已建地图, 可 SAVE)
  *   MAP,STAT            查询运行状态/已处理帧/地图点数
- *   MAP,SAVE[,path]     导出地图点(lon,lat,alt) 到文件, 默认 track/map.csv
+ *   MAP,SAVE[,path]     导出点云, 默认 track/map.pcd(局部米制);
+ *                       路径以 .csv 结尾时导出 GPS 经纬度版本
  * 响应统一 "MAP," 前缀, 与飞行指令 ACK 判定隔离。
  */
 void MopCommandServer::HandleMapCommand(const std::string &cmd) {
@@ -1339,7 +1340,7 @@ void MopCommandServer::HandleMapCommand(const std::string &cmd) {
     return;
   }
   if (verb == "SAVE") {
-    std::string path = (f.size() > 2) ? f[2] : "track/map.csv";
+    std::string path = (f.size() > 2) ? f[2] : "track/map.pcd";
     int n = recon_->SaveMap(path);
     if (n < 0) {
       QueueResponse("MAP,ERR,save," + std::to_string(n) + "\n");

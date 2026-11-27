@@ -56,6 +56,13 @@ public:
     void GetAllMapPoints(std::vector<GPSData>& data);
 
     /**
+     * @brief 获取所有地图点的 SLAM 局部坐标(米, 相对首帧参考系)。
+     *   用于导出 PCD 点云: GPS 版本适合 GIS, 局部米制版本适合
+     *   CloudCompare/pcl_viewer 等点云工具直接查看。
+     */
+    void GetAllMapPointsSLAM(std::vector<Eigen::Vector3d>& data);
+
+    /**
      * @brief 获取当前帧所有关键点对应的地图点，并转换到GPS坐标
      *   每一个坐标会附带一个标志位代表此点是否有效
      * 
