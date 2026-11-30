@@ -6,6 +6,10 @@
 #include <pm3d/common/rectangular_lsap.h>
 
 namespace pm3d {
+    // [diag] 文件级计数, 每轮建图开始时由 ResetMatcherDiagnostics() 归零。
+    static size_t s_calls = 0;
+    void ResetNeighbourDiagnostics() { s_calls = 0; }
+
     double NeighbourFrameMatcher::matching_radius_th_ = 30;
     double NeighbourFrameMatcher::flow_distance_th_ = 10;
     int NeighbourFrameMatcher::max_level_ = 4;
@@ -177,7 +181,6 @@ namespace pm3d {
         }
 
         // [diag] 每 20 次匹配打一条汇总(逐点日志已移除, 避免刷屏)。
-        static size_t s_calls = 0;
         s_calls++;
         if (s_calls <= 5 || s_calls % 20 == 0) {
             LOG(INFO) << "[nbr] call=" << s_calls << " dst=" << nr << " src=" << nc

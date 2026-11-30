@@ -8,6 +8,19 @@
 
 namespace pm3d {
 
+// [diag] 各匹配器/建图的诊断计数器复位。每次新建 Tracking(即重新开启建图)
+// 时调用, 保证日志里的计数只反映本轮, 不串上一轮。
+void ResetNeighbourDiagnostics();
+void ResetMapPointDiagnostics();
+void ResetGeometricDiagnostics();
+void ResetMappingDiagnostics();
+inline void ResetAllDiagnostics() {
+    ResetNeighbourDiagnostics();
+    ResetMapPointDiagnostics();
+    ResetGeometricDiagnostics();
+    ResetMappingDiagnostics();
+}
+
 class NeighbourFrameMatcher {
 public:
     static void LoadParametersFromConfig(cv::FileStorage config);

@@ -12,6 +12,20 @@
 
 namespace pm3d {
 
+// [diag] 诊断计数器放文件级而非函数内 static: 每次重新开启建图需归零,
+// 否则第二轮的 noParallax/剔除统计会接着上一轮累加, 看不出本轮真实情况。
+static size_t s_noParallax = 0;
+static double s_lastCos = 1.0;
+static size_t s_pts = 0, s_removed = 0;
+static double s_errSum = 0, s_errMax = 0;
+static size_t s_errCnt = 0;
+
+void ResetMappingDiagnostics() {
+    s_noParallax = 0; s_lastCos = 1.0;
+    s_pts = 0; s_removed = 0;
+    s_errSum = 0; s_errMax = 0; s_errCnt = 0;
+}
+
 void MapPoint::AddObservation(FeaturePoint::Ptr obs) {
     // 如果此关键点目前还作为其他地图的观测点，则需要进行相应的删除
     if (obs->GetMapPoint() != nullptr) {
@@ -105,8 +119,6 @@ bool MapPoint::IsReadyForTriangulation(Camera::Ptr camera) const {
     // [diag] 原来每个点都打一条, 400 角点时每帧数百行会刷爆日志并把有用信息挤走。
     // 改为累计计数 + 每 500 次打一条(含实际视差角度, 便于判断门槛是否合适)。
     if (!ready) {
-        static size_t s_noParallax = 0;
-        static double s_lastCos = 1.0;
         s_noParallax++;
         s_lastCos = camera_ray1.dot(camera_ray2);
         if (s_noParallax % 500 == 1) {
@@ -167,9 +179,6 @@ void MapPoint::OutlierCulling(Camera::Ptr camera) {
         if (error > MAXIMUM_REPROJECTION_ERROR) RemoveObservation(index);
         else index ++;
     }
-    static size_t s_pts = 0, s_removed = 0;
-    static double s_errSum = 0, s_errMax = 0;
-    static size_t s_errCnt = 0;
     s_pts++;
     s_removed += (before - observations_.size());
     s_errSum += errSum; s_errCnt += errCnt;

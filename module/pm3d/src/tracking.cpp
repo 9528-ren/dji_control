@@ -20,6 +20,10 @@ const char* Tracking::StateNames[5] = {
 };
 
 Tracking::Tracking(const std::string& config) {
+    // [diag] 每次新建 Tracking = 重新开启一轮建图, 先把各模块诊断计数归零,
+    // 否则 [tri]/[nbr]/[mp]/[geo]/[cull] 的累计数会串上一轮, 无法判断本轮情况。
+    ResetAllDiagnostics();
+
     cv::FileStorage config_data(config, cv::FileStorage::READ);
     // [bugfix] 原实现不检查文件是否打开: 配置路径错时所有 >> 静默失败,
     // 变量保持未初始化, 随后 CHECK 崩溃或带着垃圾参数运行。

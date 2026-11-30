@@ -119,11 +119,32 @@ int ReconService::Start(const std::string& configPath) {
       if (st >= 1 && st <= 30) impl_->frameStride = st;
     }
   }
-  impl_->frameTick = 0;
+  // **每次开启都是全新一轮建图**(上面重建了 Tracking, 地图为空),
+  // 因此本轮所有统计必须归零, 否则日志会串上一轮的数:
+  //  - processed_ 不清 => [map] #N 从上次结尾续算, 不是从 1 开始;
+  //  - lastPtsBefore 不清 => 新地图从 0 点起, points(+N) 出现负增量;
+  //  - hasLastPos/last* 不清 => 首帧基线拿上一轮旧位置算, 基线虚高误判"飞机在动";
+  //  - cbFrames/skip* 不清 => 看不出本轮各环节丢弃情况。
+  {
+    std::lock_guard<std::mutex> lk(mtx_);
+    impl_->frameTick = 0;
+    impl_->frameFresh = false;   // 丢掉停止期间可能残留的旧帧
+    impl_->cbFrames = 0;
+    impl_->skipStride = 0;
+    impl_->skipCorners = 0;
+    impl_->skipPos = 0;
+    impl_->skipGps = 0;
+    impl_->lastPtsBefore = 0;
+    impl_->lastBaseline = 0;
+    impl_->hasLastPos = false;
+    impl_->lastX = impl_->lastY = impl_->lastZ = 0;
+  }
+  processed_.store(0);
+  points_.store(0);
   configPath_ = configPath;
   running_.store(true);
   worker_ = std::thread(&ReconService::Loop, this);
-  MAICRO_INFO("recon: started, config=%s corners=%d stride=%d",
+  MAICRO_INFO("recon: started (new map), config=%s corners=%d stride=%d",
               configPath.c_str(), impl_->maxCorners, impl_->frameStride);
   return 0;
 #else

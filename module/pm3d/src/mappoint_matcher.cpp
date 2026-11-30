@@ -2,6 +2,10 @@
 #include <pm3d/core/matchers.hpp>
 
 namespace pm3d {
+    // [diag] 文件级计数, 每轮建图开始时归零。
+    static size_t s_calls = 0;
+    void ResetMapPointDiagnostics() { s_calls = 0; }
+
     double MapPointMatcher::matching_radius_th_ = 10;
 
     void MapPointMatcher::LoadParametersFromConfig(cv::FileStorage config) {
@@ -83,7 +87,6 @@ namespace pm3d {
                 if (cost[r * nc + c] < overMin) overMin = cost[r * nc + c];
             }
         }
-        static size_t s_calls = 0;
         s_calls++;
         if (s_calls <= 5 || s_calls % 20 == 0) {
             LOG(INFO) << "[mp] call=" << s_calls << " feat=" << nr << " mapPts=" << nc
