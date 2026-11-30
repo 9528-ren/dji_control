@@ -391,12 +391,18 @@ void Tracking::GetAllMapPoints(std::vector<GPSData>& data) {
 void Tracking::GetAllMapPointsSLAM(std::vector<Eigen::Vector3d>& data) {
     data.clear();
     // SLAM 局部米制坐标(相对首帧参考系), 供 PCD 点云导出。
-    for (MapPoint::Ptr map_point : map_local_->GetMapPoints()) {
-        if (map_point->IsGood()) data.push_back(map_point->GetP3D());
-    }
-    for (MapPoint::Ptr map_point : map_global_->GetMapPoints()) {
-        if (map_point->IsGood()) data.push_back(map_point->GetP3D());
-    }
+    // [bugfix] 导出前再校验有限性与量级: good_flag_ 可能在多次三角化中被覆盖,
+    // 这里做最后一道闸, 保证 pcd 里不出现 nan/inf 或天文数字坐标。
+    size_t skipped = 0;
+    auto push = [&](const MapPoint::Ptr& mp) {
+        if (!mp->IsGood()) return;
+        const Eigen::Vector3d p = mp->GetP3D();
+        if (!p.allFinite() || p.cwiseAbs().maxCoeff() > 10000.0) { skipped++; return; }
+        data.push_back(p);
+    };
+    for (const auto& mp : map_local_->GetMapPoints()) push(mp);
+    for (const auto& mp : map_global_->GetMapPoints()) push(mp);
+    if (skipped > 0) LOG(INFO) << "[save] skipped " << skipped << " invalid points";
 }
 
 void Tracking::GetMapPointsCurrentFrame(std::vector<std::pair<bool, GPSData>>& data) {

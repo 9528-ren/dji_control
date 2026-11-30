@@ -223,13 +223,22 @@ void MapPoint::OutlierCulling(Camera::Ptr camera) {
 void MapPoint::Triangulate(Camera::Ptr camera,
                            Eigen::Affine3d transformation) {
     Triangulate(camera);
+    // [bugfix] 第一次解算已被合理性校验判坏(非有限/深度不合理)时必须立即返回。
+    // 原实现继续往下: OutlierCulling 拿着未更新的 p3d_slam_(旧值/垃圾)算重投影,
+    // 实测 avgErr=115267px maxErr=5.11e9px; 且第二次 Triangulate 会把 good_flag_
+    // 重新置 true, 覆盖掉校验结论 —— 发散点因此照样进地图(内存1766点存盘仅79点)。
+    if (!good_flag_) return;
+
     OutlierCulling(camera);
-    if (IsReadyForTriangulation(camera)) {
-        Triangulate(camera);
-        p3d_ = transformation * p3d_slam_;
-    }else{
+    if (!IsReadyForTriangulation(camera)) {
         good_flag_ = false;
+        return;
     }
+    Triangulate(camera);
+    // 第二次解算同样要过校验, 否则前面的判定又被覆盖。
+    if (!good_flag_) return;
+    p3d_ = transformation * p3d_slam_;
+    if (!p3d_.allFinite()) good_flag_ = false;
 }
 
 }
