@@ -56,6 +56,8 @@ ReconService::~ReconService() {
 void ReconService::SetVision(VisionService* v) {
   vision_ = v;
 #ifdef MAICRO_HAS_RECON
+  MAICRO_INFO("recon: [wire] SetVision v=%p (frame callback %s)",
+              (void*)v, v ? "registered" : "SKIPPED(null)");
   if (v) {
     v->SetFrameCallback([this](const uint8_t* bgr, int w, int h, uint32_t fid) {
       OnFrame(bgr, w, h, fid);
@@ -77,7 +79,21 @@ void ReconService::FeedDetections(const std::vector<VisionDetection>& dets) {
 
 void ReconService::OnFrame(const uint8_t* bgr, int w, int h, uint32_t fid) {
 #ifdef MAICRO_HAS_RECON
-  if (!running_.load()) return;
+  // [diag] 无条件计数: 区分"回调根本没被调用"与"调用了但 running_=false"。
+  static uint64_t s_calls = 0, s_notRunning = 0;
+  s_calls++;
+  if (!running_.load()) {
+    s_notRunning++;
+    if (s_notRunning <= 3 || s_notRunning % 300 == 0) {
+      MAICRO_INFO("recon: [in] cb called but not running (calls=%llu notRunning=%llu)",
+                  (unsigned long long)s_calls, (unsigned long long)s_notRunning);
+    }
+    return;
+  }
+  if (s_calls <= 3) {
+    MAICRO_INFO("recon: [in] first cb calls=%llu (was notRunning=%llu)",
+                (unsigned long long)s_calls, (unsigned long long)s_notRunning);
+  }
   if (!bgr || w <= 0 || h <= 0) {
     MAICRO_WARN("recon: [in] bad frame buf=%p %dx%d, dropped", (const void*)bgr, w, h);
     return;

@@ -105,6 +105,13 @@ bool MapPoint::IsReadyForTriangulation(Camera::Ptr camera) const {
     Sophus::SE3d camera_pos1 = feature1->GetFrame()->GetCameraPosSlam();
     Sophus::SE3d camera_pos2 = feature2->GetFrame()->GetCameraPosSlam();
 
+    // [bugfix] 基线校验: 两光心几乎重合时三角化是病态问题, LDLT 会解出
+    // 无穷远的点。实测日志 [cull] maxErr=3.29e6 px(画面才1440x1080),
+    // 就是这类发散解污染地图。这里直接拒绝, 从源头避免。
+    const double baseline =
+        (camera_pos1.translation() - camera_pos2.translation()).norm();
+    if (baseline < 0.05) return false;  // 5cm 以下不做三角化
+
     Sophus::SO3d Rc2c1 = camera_pos2.so3().inverse() * camera_pos1.so3();
 
     camera_ray1 = Rc2c1 * camera_ray1;
@@ -151,9 +158,31 @@ void MapPoint::Triangulate(Camera::Ptr camera) {
     }
 
     // 容易知道H是负半正定的，使用LDLT求解
-    p3d_slam_ = H.ldlt().solve(b);
-    // p3d_ = transformation * p3d_slam_;
+    const Eigen::Vector3d sol = H.ldlt().solve(b);
 
+    // [bugfix] 解的合理性校验: 基线小时 H 接近奇异, LDLT 会给出无穷远/NaN 解。
+    // 实测 [cull] maxErr=3.29e6 px 就是这类解。此处直接判坏, 不让它进地图。
+    if (!sol.allFinite()) {
+        static size_t s_bad = 0;
+        if (++s_bad % 500 == 1) LOG(INFO) << "[tri] non-finite solution, bad=" << s_bad;
+        good_flag_ = false;
+        return;
+    }
+    // 距离任一观测相机过远(>2km)视为发散; 过近(<5cm)无意义。
+    double minDist = 1e18;
+    for (auto feature : observations_) {
+        const double d =
+            (sol - feature->GetFrame()->GetCameraPosSlam().translation()).norm();
+        if (d < minDist) minDist = d;
+    }
+    if (minDist > 2000.0 || minDist < 0.05) {
+        static size_t s_far = 0;
+        if (++s_far % 500 == 1)
+            LOG(INFO) << "[tri] implausible depth=" << minDist << "m, bad=" << s_far;
+        good_flag_ = false;
+        return;
+    }
+    p3d_slam_ = sol;
     good_flag_ = true;
 }
 
