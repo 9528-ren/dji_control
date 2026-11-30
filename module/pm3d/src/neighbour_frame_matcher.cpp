@@ -149,11 +149,16 @@ namespace pm3d {
 
         solve_rectangular_linear_sum_assignment(nr, nc, cost.data(), false, index1.data(), index2.data());
 
+        // [diag] 匹配汇总: 候选对里有多少落在半径内、最终接受多少、光流是否可用。
+        size_t nCandidate = 0, nAccepted = 0;
+        for (size_t k = 0; k < cost.size(); ++k) if (cost[k] < 9998.) nCandidate++;
+
         for (size_t n = 0; n < nmatches; ++n) {
             const int64_t ridx = index1[n];
             const int64_t cidx = index2[n];
             if (ridx == -1 || cidx == -1) continue; // 没有匹配上
             if (cost[ridx * nc + cidx] <= matching_radius_th_ + flow_distance_th_ * 2) {
+                nAccepted++;
                 FeaturePoint::Ptr feature1 = dst->GetFeaturePoints()[ridx];
                 FeaturePoint::Ptr feature2 = src->GetFeaturePoints()[cidx];
 
@@ -171,5 +176,14 @@ namespace pm3d {
             }
         }
 
+        // [diag] 每 20 次匹配打一条汇总(逐点日志已移除, 避免刷屏)。
+        static size_t s_calls = 0;
+        s_calls++;
+        if (s_calls <= 5 || s_calls % 20 == 0) {
+            LOG(INFO) << "[nbr] call=" << s_calls << " dst=" << nr << " src=" << nc
+                      << " flow=" << (flow_ok ? "ok" : "NA")
+                      << " candidates=" << nCandidate << " accepted=" << nAccepted
+                      << " radiusTh=" << matching_radius_th_;
+        }
     }
 }

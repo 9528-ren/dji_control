@@ -89,3 +89,7 @@ GeometricMatcher.MaxMatchPairs: 10
 GeometricMatcher.MinParallex: 7
 
 P3D.MaxFrames: 300
+
+# 建图关键点(角点)数量上限与抽帧间隔
+Recon.MaxCorners: 400
+Recon.FrameStride: 3

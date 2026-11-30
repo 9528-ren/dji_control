@@ -51,6 +51,16 @@ void GeometricMatcher::MatchFeaturePoints(
             }
         }
     }
+    // [diag] 候选帧数=0 说明历史帧与当前帧位移都不在 [minBaseline,maxBaseline] 内,
+    // 即飞机没平移够 —— 这是点云出不来的常见物理原因。
+    static size_t s_calls = 0;
+    s_calls++;
+    if (s_calls <= 5 || s_calls % 20 == 0) {
+        LOG(INFO) << "[geo] call=" << s_calls << " frames=" << frames.size()
+                  << " candidates=" << frames_candidate.size()
+                  << " pairsTried=" << pairs_tried
+                  << " baselineRange=[" << min_baseline_ << "," << max_baseline_ << "]m";
+    }
 }
 
 void GeometricMatcher::MatchFeaturePoints(

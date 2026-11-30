@@ -66,6 +66,9 @@ namespace pm3d {
 
         solve_rectangular_linear_sum_assignment(nr, nc, cost.data(), false, featureid.data(), mappointid.data());
 
+        // [diag] 逐点日志改汇总: 命中/超阈值各多少, 最近超阈值代价多大。
+        size_t nHit = 0, nOver = 0;
+        double overMin = 1e9;
         for (int n = 0; n < nmatches; ++n) {
             const int64_t r = featureid[n];
             const int64_t c = mappointid[n];
@@ -74,11 +77,19 @@ namespace pm3d {
                 FeaturePoint::Ptr feature = frame->GetFeaturePoints()[r];
                 MapPoint::Ptr mappoint = mapping->GetMapPoints()[c];
                 mappoint->AddObservation(feature);
-
-                LOG(INFO) << "Map point matched with cost: " << cost[r * nc + c];
-            }else {
-                LOG(INFO) << "Map point cost: " << cost[r * nc + c] << " > " << matching_radius_th_;
+                nHit++;
+            } else {
+                nOver++;
+                if (cost[r * nc + c] < overMin) overMin = cost[r * nc + c];
             }
+        }
+        static size_t s_calls = 0;
+        s_calls++;
+        if (s_calls <= 5 || s_calls % 20 == 0) {
+            LOG(INFO) << "[mp] call=" << s_calls << " feat=" << nr << " mapPts=" << nc
+                      << " hit=" << nHit << " over=" << nOver
+                      << " minOverCost=" << (nOver ? overMin : 0)
+                      << " radiusTh=" << matching_radius_th_;
         }
     }
 }

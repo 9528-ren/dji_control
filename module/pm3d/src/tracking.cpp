@@ -234,12 +234,27 @@ void Tracking::HandleFunctionOn_NORMAL() {
 
     // 遍历新匹配到的地图点尝试进行三角化
     if (need_realign_) AlignSLAMGPSCoordinate();
+    // [diag] 分类计数: 未匹配 / 有匹配但视差不足 / 三角化后有效 / 三角化后被判坏。
+    // 这四个数能直接指出"点云出不来"卡在哪一步。
+    size_t nFeat = frame->GetTotalNumFeatures();
+    size_t nUnmatched = frame->GetNumFeatures(FeaturePoint::FEATURE_POINT_NOT_MATCHED);
+    size_t nNoParallax = 0, nTriOk = 0, nTriBad = 0;
     for (auto feature : frame->GetFeaturePoints()) {
         MapPoint* map_point = feature->GetMapPoint();
-        if (map_point && map_point->IsReadyForTriangulation(camera_)) {
-            map_point->Triangulate(camera_, slam2world_);
-            state_ = TRACKING_NORMAL;
-        }
+        if (!map_point) continue;
+        if (!map_point->IsReadyForTriangulation(camera_)) { nNoParallax++; continue; }
+        map_point->Triangulate(camera_, slam2world_);
+        if (map_point->IsGood()) { nTriOk++; state_ = TRACKING_NORMAL; }
+        else nTriBad++;
+    }
+    if (frameid_ <= 10 || frameid_ % 10 == 0) {
+        LOG(INFO) << "[tri] frame " << frameid_
+                  << " feat=" << nFeat << " matched=" << (nFeat - nUnmatched)
+                  << " noParallax=" << nNoParallax
+                  << " triOk=" << nTriOk << " triBad=" << nTriBad
+                  << " mapLocal=" << map_local_->GetMapPoints().size()
+                  << " mapGlobal=" << map_global_->GetMapPoints().size()
+                  << " frames=" << frames_.size();
     }
 }
 

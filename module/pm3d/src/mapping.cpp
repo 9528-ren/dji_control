@@ -102,7 +102,20 @@ bool MapPoint::IsReadyForTriangulation(Camera::Ptr camera) const {
 
     bool ready = camera_ray1.dot(camera_ray2) < std::cos(MINIMUM_TRIANGULATION_DEG / 180. * M_PI);
 
-    if (!ready) LOG(INFO) << "Cannot triangulate the map point, parallax is: " << camera_ray1.dot(camera_ray2); 
+    // [diag] 原来每个点都打一条, 400 角点时每帧数百行会刷爆日志并把有用信息挤走。
+    // 改为累计计数 + 每 500 次打一条(含实际视差角度, 便于判断门槛是否合适)。
+    if (!ready) {
+        static size_t s_noParallax = 0;
+        static double s_lastCos = 1.0;
+        s_noParallax++;
+        s_lastCos = camera_ray1.dot(camera_ray2);
+        if (s_noParallax % 500 == 1) {
+            const double deg = std::acos(std::min(1.0, std::max(-1.0, s_lastCos))) * 180.0 / M_PI;
+            LOG(INFO) << "[tri] noParallax total=" << s_noParallax
+                      << " lastParallax=" << deg << "deg (need>="
+                      << MINIMUM_TRIANGULATION_DEG << "deg)";
+        }
+    }
 
     return ready;
 }
@@ -133,22 +146,40 @@ void MapPoint::Triangulate(Camera::Ptr camera) {
 }
 
 void MapPoint::OutlierCulling(Camera::Ptr camera) {
-    LOG(INFO) << "There are originally " << observations_.size() << " observations";
+    // [diag] 原来每点打两条, 改为累计汇总(每 200 点一条), 含平均/最大重投影误差。
+    const size_t before = observations_.size();
     size_t index = 0;
+    double errSum = 0, errMax = 0;
+    size_t errCnt = 0;
     while (index < observations_.size()) {
         auto feature = observations_[index];
         cv::Point2f cvpoint = feature->GetPoint();
         Eigen::Vector2d point((double) cvpoint.x, (double) cvpoint.y);
         Sophus::SE3d camera_pos = feature->GetFrame()->GetCameraPosSlam();
 
-        Eigen::Vector2d point_reprojected = camera->WorldToPixel(camera_pos, p3d_slam_); 
+        Eigen::Vector2d point_reprojected = camera->WorldToPixel(camera_pos, p3d_slam_);
 
         double error = (point_reprojected - point).norm();
+        errSum += error;
+        if (error > errMax) errMax = error;
+        errCnt++;
 
         if (error > MAXIMUM_REPROJECTION_ERROR) RemoveObservation(index);
         else index ++;
     }
-    LOG(INFO) << "There are " << observations_.size() << " observations retained";
+    static size_t s_pts = 0, s_removed = 0;
+    static double s_errSum = 0, s_errMax = 0;
+    static size_t s_errCnt = 0;
+    s_pts++;
+    s_removed += (before - observations_.size());
+    s_errSum += errSum; s_errCnt += errCnt;
+    if (errMax > s_errMax) s_errMax = errMax;
+    if (s_pts % 200 == 1) {
+        LOG(INFO) << "[cull] points=" << s_pts << " obsRemoved=" << s_removed
+                  << " avgErr=" << (s_errCnt ? s_errSum / s_errCnt : 0)
+                  << "px maxErr=" << s_errMax
+                  << "px (limit=" << MAXIMUM_REPROJECTION_ERROR << "px)";
+    }
 }
 
 void MapPoint::Triangulate(Camera::Ptr camera,

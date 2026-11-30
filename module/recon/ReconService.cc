@@ -7,6 +7,9 @@
 #ifdef MAICRO_HAS_RECON
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
+#include <opencv2/core/persistence.hpp>
+#include <chrono>
+#include <cmath>
 #include <fstream>
 #include <pm3d/core/tracking.hpp>
 #endif
@@ -20,9 +23,25 @@ struct ReconService::Impl {
   cv::Mat frame;
   uint32_t frameId = 0;
   bool frameFresh = false;
-  // 最近一次检测框中心, 作为建图关键点
+  // 最近一次检测框中心(仅留作可选补充; 默认不用: 目标会动, 无法三角化)
   std::vector<cv::Point2f> points;
   std::mutex ptsMtx;
+  // 每帧角点上限。数百点足够; 过多会拖慢匹配(代价矩阵 O(n^2))。
+  int maxCorners = 400;
+  // 抽帧间隔: 每 N 帧建一次图。相邻帧基线太小三角化不了, 抽帧既增基线又降负载。
+  int frameStride = 3;
+  uint64_t frameTick = 0;
+
+  // ---- 各阶段计数(诊断"点少"卡在哪一环) ----
+  uint64_t cbFrames = 0;      // 收到图传帧回调次数
+  uint64_t skipStride = 0;    // 抽帧丢弃
+  uint64_t skipCorners = 0;   // 角点不足丢弃
+  uint64_t skipPos = 0;       // 位姿查询失败丢弃
+  uint64_t skipGps = 0;       // GPS 无效(0,0)丢弃
+  uint64_t lastPtsBefore = 0; // 上帧地图点数, 用于算增量
+  double lastBaseline = 0;    // 与上一建图帧的位移(米), 判断基线是否够
+  bool hasLastPos = false;
+  double lastX = 0, lastY = 0, lastZ = 0;
 };
 #else
 struct ReconService::Impl {};
@@ -58,12 +77,21 @@ void ReconService::FeedDetections(const std::vector<VisionDetection>& dets) {
 
 void ReconService::OnFrame(const uint8_t* bgr, int w, int h, uint32_t fid) {
 #ifdef MAICRO_HAS_RECON
-  if (!running_.load() || !bgr || w <= 0 || h <= 0) return;
+  if (!running_.load()) return;
+  if (!bgr || w <= 0 || h <= 0) {
+    MAICRO_WARN("recon: [in] bad frame buf=%p %dx%d, dropped", (const void*)bgr, w, h);
+    return;
+  }
   std::lock_guard<std::mutex> lk(mtx_);
   // 收包线程: 只拷贝入槽, 立即返回
   impl_->frame = cv::Mat(h, w, CV_8UC3, const_cast<uint8_t*>(bgr)).clone();
   impl_->frameId = fid;
   impl_->frameFresh = true;
+  impl_->cbFrames++;
+  if (impl_->cbFrames <= 3 || impl_->cbFrames % 150 == 0) {
+    MAICRO_INFO("recon: [in] frame cb #%llu fid=%u %dx%d",
+                (unsigned long long)impl_->cbFrames, fid, w, h);
+  }
   cv_.notify_one();
 #else
   (void)bgr; (void)w; (void)h; (void)fid;
@@ -80,10 +108,23 @@ int ReconService::Start(const std::string& configPath) {
     impl_->tracking.reset();
     return -2;
   }
+  // 角点数与抽帧间隔可配(同一 yaml)。默认 400 点 / 每 3 帧。
+  {
+    cv::FileStorage fs(configPath, cv::FileStorage::READ);
+    if (fs.isOpened()) {
+      int mc = 0, st = 0;
+      fs["Recon.MaxCorners"] >> mc;
+      fs["Recon.FrameStride"] >> st;
+      if (mc >= 50 && mc <= 2000) impl_->maxCorners = mc;
+      if (st >= 1 && st <= 30) impl_->frameStride = st;
+    }
+  }
+  impl_->frameTick = 0;
   configPath_ = configPath;
   running_.store(true);
   worker_ = std::thread(&ReconService::Loop, this);
-  MAICRO_INFO("recon: started, config=%s", configPath.c_str());
+  MAICRO_INFO("recon: started, config=%s corners=%d stride=%d",
+              configPath.c_str(), impl_->maxCorners, impl_->frameStride);
   return 0;
 #else
   (void)configPath;
@@ -100,9 +141,21 @@ void ReconService::Stop() {
 #ifdef MAICRO_HAS_RECON
   if (impl_->tracking) impl_->tracking->Clear();
 #endif
+#ifdef MAICRO_HAS_RECON
+  MAICRO_INFO("recon: stopped, frames=%llu points=%llu | in=%llu "
+              "skip(stride=%llu feat=%llu pose=%llu gps=%llu)",
+              (unsigned long long)processed_.load(),
+              (unsigned long long)points_.load(),
+              (unsigned long long)impl_->cbFrames,
+              (unsigned long long)impl_->skipStride,
+              (unsigned long long)impl_->skipCorners,
+              (unsigned long long)impl_->skipPos,
+              (unsigned long long)impl_->skipGps);
+#else
   MAICRO_INFO("recon: stopped, frames=%llu points=%llu",
               (unsigned long long)processed_.load(),
               (unsigned long long)points_.load());
+#endif
 }
 
 void ReconService::Loop() {
@@ -118,24 +171,93 @@ void ReconService::Loop() {
       if (!impl_->frameFresh) continue;
       img = impl_->frame;
       impl_->frameFresh = false;
+      // 抽帧: 相邻帧基线过小反而三角化失败, 且角点匹配开销大。
+      const bool use = (impl_->frameTick++ % (uint64_t)impl_->frameStride) == 0;
+      if (!use) { impl_->skipStride++; continue; }
     }
-    {
-      std::lock_guard<std::mutex> lk(impl_->ptsMtx);
-      pts = impl_->points;
+    // **关键点来源: 图像角点, 不用检测框中心。**
+    // 实测教训: 用检测框中心时每帧只有 1~2 个点, 且人/车自身在动、框中心随
+    // 框尺寸抖动, 不是稳定图像特征。日志 540 次 "Cannot triangulate ...
+    // parallax 0.999"(视差≈1.4° < 3° 门槛), 116 帧只出 2 点。
+    // 视觉重建需要**静止背景上的大量角点**: goodFeaturesToTrack 每帧取数百点,
+    // 分布在整幅画面, 三角化成功率与点云密度都完全不同。
+    // 检测框仍照常推给 App 画框, 两条用途分开。
+    cv::Mat gray;
+    if (img.channels() == 3) cv::cvtColor(img, gray, cv::COLOR_BGR2GRAY);
+    else gray = img;
+    cv::goodFeaturesToTrack(gray, pts, impl_->maxCorners, 0.01, 8.0,
+                            cv::Mat(), 3, false, 0.04);
+    if (pts.size() < 8) {  // 特征太少(纯色/过曝画面)不建图
+      impl_->skipCorners++;
+      MAICRO_WARN("recon: [feat] too few corners=%zu (<8), frame skipped", pts.size());
+      continue;
     }
-    if (pts.empty()) continue;  // 无关键点不建图
 
     S_MaicroPosition pos{};
     S_MaicroGimbalAngles ang{};
-    if (vehicle_->QueryDronePosition(pos) != 0) continue;
-    if (vehicle_->QueryGimbalAngles(ang) != 0) continue;
+    if (vehicle_->QueryDronePosition(pos) != 0) {
+      impl_->skipPos++;
+      MAICRO_WARN("recon: [pose] QueryDronePosition failed, frame skipped");
+      continue;
+    }
+    if (vehicle_->QueryGimbalAngles(ang) != 0) {
+      impl_->skipPos++;
+      MAICRO_WARN("recon: [pose] QueryGimbalAngles failed, frame skipped");
+      continue;
+    }
+    // GPS 无效会被 pm3d 内部拒收(不报错), 这里显式记录避免"静默丢帧"。
+    if (std::abs(pos.latitude) < 1e-9 && std::abs(pos.longitude) < 1e-9) {
+      impl_->skipGps++;
+      MAICRO_WARN("recon: [pose] GPS invalid (0,0), frame skipped");
+      continue;
+    }
+    // 基线: 与上一建图帧的位移。三角化需 >= GeometricMatcher.MinBaseline(0.5m),
+    // 悬停不动时基线≈0, 无论多少角点都出不了点 —— 这是最常见的"点少"原因。
+    if (impl_->hasLastPos) {
+      // 经纬度是度, 必须换算成米: 1°纬度≈111320m, 1°经度≈111320*cos(lat)。
+      const double dNorth = (pos.latitude - impl_->lastX) * 111320.0;
+      const double dEast = (pos.longitude - impl_->lastY) * 111320.0 *
+                           std::cos(pos.latitude * M_PI / 180.0);
+      const double dz = pos.altitude - impl_->lastZ;
+      impl_->lastBaseline = std::sqrt(dNorth * dNorth + dEast * dEast + dz * dz);
+    }
+    impl_->lastX = pos.latitude;
+    impl_->lastY = pos.longitude;
+    impl_->lastZ = pos.altitude;
+    impl_->hasLastPos = true;
 
     pm3d::GPSData gps{pos.longitude, pos.latitude, pos.altitude};
     pm3d::GimbalData gim{(double)ang.yaw, (double)ang.roll, (double)ang.pitch};
     const double t = (double)impl_->frameId / 30.0;
+    const auto t0 = std::chrono::steady_clock::now();
     impl_->tracking->AddNewFrame(img, pts, gps, gim, t);
-    processed_.fetch_add(1);
-    points_.store(impl_->tracking->GetNumMapPoints());
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - t0).count();
+    const uint64_t n = processed_.fetch_add(1) + 1;
+    const uint64_t ptsNow = impl_->tracking->GetNumMapPoints();
+    const int64_t gained = (int64_t)ptsNow - (int64_t)impl_->lastPtsBefore;
+    impl_->lastPtsBefore = ptsNow;
+    points_.store(ptsNow);
+    // 每帧汇总(前10帧逐帧, 之后每10帧): 一行看清输入->算法->产出全链路。
+    // gained=0 且 baseline 小 => 飞机没动; gained=0 但 baseline 够 => 匹配/三角化问题。
+    if (n <= 10 || n % 10 == 0) {
+      MAICRO_INFO("recon: [map] #%llu corners=%zu baseline=%.2fm cost=%lldms "
+                  "points=%llu(+%lld) state=%s | in=%llu skip(stride=%llu "
+                  "feat=%llu pose=%llu gps=%llu)",
+                  (unsigned long long)n, pts.size(), impl_->lastBaseline,
+                  (long long)ms, (unsigned long long)ptsNow, (long long)gained,
+                  pm3d::Tracking::StateNames[impl_->tracking->GetState()],
+                  (unsigned long long)impl_->cbFrames,
+                  (unsigned long long)impl_->skipStride,
+                  (unsigned long long)impl_->skipCorners,
+                  (unsigned long long)impl_->skipPos,
+                  (unsigned long long)impl_->skipGps);
+    }
+    // 基线不足单独告警(限频): 这是"点云出不来"最常见的物理原因。
+    if (impl_->hasLastPos && impl_->lastBaseline < 0.1 && n % 30 == 0) {
+      MAICRO_WARN("recon: [map] baseline %.3fm too small (<0.1m) — 飞机需平移才能三角化",
+                  impl_->lastBaseline);
+    }
   }
 #endif
 }
