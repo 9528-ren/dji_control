@@ -337,7 +337,18 @@ int64_t PipelineM3Gimbal::InitFlight(void) {
 }
 
 /// 创建控件处理器并注册按钮回调。必须在云台与飞控就绪之后调用。
+///
+/// **可用 cfg [Widget Info] enable 关闭**(默认 0=关闭)。
+/// 关闭原因: DjiWidget 注册会在 DJI Pilot 里多出我们的 12 按钮面板,
+/// 且 ShowMessage 浮窗提示会遮挡 Pilot 图传画面, 干扰原生机长操作。
+/// 我们自己的 App 走 MOP 独立协议控制飞行/云台, 不依赖 Pilot 控件,
+/// 因此关掉 widget 不影响 App 任何功能。
+/// 需要在 Pilot 里用按钮时, 把 enable 改 1 即可恢复(代码未删)。
 int64_t PipelineM3Gimbal::InitWidget(void) {
+  if (conf_->GetIntPara("Widget Info", "enable", 0) == 0) {
+    MAICRO_INFO("widget: disabled by cfg (Pilot 面板与浮窗均不注册)");
+    return 0;
+  }
   widget_ = std::make_unique<WidgetHandler>();
   return widget_->Init(conf_->widgetCfgDir, gimbal_.get(), flight_.get());
 }
