@@ -1403,6 +1403,15 @@ int MopCommandServer::StartNetBridge(uint16_t port,
     net_.reset();
     return rc;
   }
+  // 飞控执行结果通知(如"飞机已在空中,忽略起飞"/"前进结束,实际0.0m")
+  // 原本只进 Pilot 浮窗; widget 关闭后网页看不到, 用户会以为指令没生效。
+  // 以 FLTMSG 前缀广播, 网页日志区直接显示。
+  if (flight_) {
+    NetBridge *nb = net_.get();
+    flight_->SetNotifier([nb](const std::string &msg) {
+      if (nb) nb->Broadcast("FLTMSG," + msg + "\n");
+    });
+  }
   netPushThread_ = std::thread(&MopCommandServer::NetPushLoop, this);
   return 0;
 }
@@ -1434,6 +1443,11 @@ void MopCommandServer::NetPushLoop() {
       flight_->QueryRtkStatus(sol, fixed, sat, netSt);
       snprintf(buf, sizeof(buf), "RTK,%u,%d,%u,%u\n", (unsigned)sol,
                fixed ? 1 : 0, (unsigned)sat, (unsigned)netSt);
+      net_->Broadcast(buf);
+      // 真实飞行状态: 0=地面电机停 1=地面电机转 2=空中。
+      // "已在空中"常因未确认降落而残留(电机空转也报1), 网页据此提示。
+      E_MaicroFlightStatus fs = flight_->Status();
+      snprintf(buf, sizeof(buf), "FLT,%u\n", (unsigned)fs);
       net_->Broadcast(buf);
       if (vehicle_) {
         S_MaicroPosition pos;
