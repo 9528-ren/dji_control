@@ -4,6 +4,7 @@
 #include "controller/TrackStore.h"
 #include "vision/VisionService.h"
 #include "recon/ReconService.h"
+#include "mop/NetBridge.h"
 #include "dji_mop_channel.h"
 #include <atomic>
 #include <chrono>
@@ -56,7 +57,22 @@ public:
    */
   void QueueDetection(const std::string &line);
 
+  /**
+   * 启动 WebSocket 网络口(网页平台直连)。与 MOP 并存:
+   * 指令走同一 DispatchCommand; 同步响应按 thread_local 路由只回
+   * 发起连接, HB/RTK/POS/EVT 广播全部网络客户端。
+   * 失败只告警, 不影响 MOP/飞行。port 由 cfg [Net Info] port 指定。
+   */
+  int StartNetBridge(uint16_t port);
+
+  /// 注入硬件层(POS 位置上报需要 QueryDronePosition 等)。Init 后调用。
+  void SetVehicle(VehicleBase *v) { vehicle_ = v; }
+
+  /// 网络指令入口(NetBridge 收线程调用), 语义与 MOP 收包一行完全一致。
+  void DispatchNetLine(const std::string &line);
+
 private:
+  void NetPushLoop();
   void InitAndAccept(void);
   void AcceptLoop(void);
   void HandleClient(T_DjiMopChannelHandle clientCn, uint64_t session);
@@ -90,6 +106,11 @@ private:
   VisionService *vision_ = nullptr;
   /// 建图服务, 可为 nullptr。生命周期由 Pipeline 持有。
   ReconService *recon_ = nullptr;
+  /// 硬件层(POS 上报取数), 可为 nullptr。生命周期由 Pipeline 持有。
+  VehicleBase *vehicle_ = nullptr;
+  /// 网页直连网络口。未启动时为空。
+  std::unique_ptr<NetBridge> net_;
+  std::thread netPushThread_;
   T_DjiMopChannelHandle listenCn_ = nullptr;
   std::atomic<bool> running_{false};
   std::shared_ptr<std::thread> acceptThread_ = nullptr;

@@ -14,6 +14,11 @@
 #include <thread>
 
 namespace maicro {
+// 网络指令路由: NetBridge 收线程在调用 DispatchCommand 前设置,
+// QueueResponse/HandleXxx 产生的同步响应据此只回发起连接。
+thread_local NetBridge *tl_netRoute = nullptr;
+thread_local uint64_t tl_netRouteGen = 0;
+
 namespace {
 // 心跳周期。App 侧判死阈值 RX_DEAD_MS = SERVER_HB_MS*2+5000 = 35s
 // (M3WidgetController.kt:81)。15s 改 5s 后留 7 倍余量: 即使个别心跳
@@ -122,6 +127,12 @@ void MopCommandServer::InitAndAccept(void) {
  */
 void MopCommandServer::DeInit(void) {
   running_ = false;
+  // 网络口先停: 收线程还会调 DispatchCommand, 必须在业务对象析构前 join。
+  if (net_) {
+    net_->Stop();
+  }
+  if (netPushThread_.joinable()) netPushThread_.join();
+  net_.reset();
   // 递增会话号并唤醒发送线程: 让当前会话的收发循环立刻看到失效并收尾,
   // 不必等 RecvData / 条件等待自然超时。否则 DeInit 返回后上层就析构
   // flight_/gimbal_/track_, 而收包线程可能仍在跑 —— 悬空指针窗口。
@@ -550,6 +561,11 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
  * 就说明链路已经不正常, 此时丢弃比无界增长安全。
  */
 void MopCommandServer::QueueResponse(const std::string &resp) {
+  // 网络指令的同步响应: 只回发起连接, 不进 MOP 队列(避免串台)。
+  if (tl_netRoute) {
+    tl_netRoute->SendToDispatcher(resp);
+    return;
+  }
   const bool isCmdAck = resp.compare(0, 3, "OK\n") == 0 ||
                         resp.compare(0, 6, "ERROR:") == 0;
   std::lock_guard<std::mutex> lk(sendMutex_);
@@ -575,6 +591,8 @@ void MopCommandServer::QueueResponse(const std::string &resp) {
  * 此时入队无害 —— 连接关闭时队列会被清空, 不会串到下一个客户端。
  */
 void MopCommandServer::QueueEvent(const std::string &line) {
+  // 主动事件(TRK,EVT 等)同时广播给网络客户端。
+  if (net_) net_->Broadcast(line);
   // 与 QueueResponse 同一队列。不校验 running_: 航迹事件可能在 DeInit
   // 竞态窗口内 产生, 此时入队无害(连接关闭时队列会被清空,
   // 不会串到下一个客户端)。
@@ -1052,6 +1070,10 @@ void MopCommandServer::CloseUpgradeFile() {
  * 只有 MD5 完全一致才落 pending, 避免半截文件把程序弄坏。
  */
 void MopCommandServer::HandleUpgradeCommand(const std::string &cmd) {
+  // 升级状态机(upgFd_/位图等)原设计只在 MOP 单线程读写; 网络口引入
+  // 第二个调用线程后必须串行化, 否则两路并发会写坏暂存文件。
+  static std::mutex s_upgMutex;
+  std::lock_guard<std::mutex> ulk(s_upgMutex);
   std::vector<std::string> f = SplitComma(cmd);
   std::string verb = f.size() > 1 ? f[1] : "";
 
@@ -1356,6 +1378,76 @@ void MopCommandServer::HandleMapCommand(const std::string &cmd) {
     return;
   }
   QueueResponse("MAP,ERR,verb\n");
+}
+
+// ==================== 网络口(网页平台直连) ====================
+
+void MopCommandServer::DispatchNetLine(const std::string &line) {
+  // 与 MOP 收包一行的处理完全一致(日志 + 同一分发)。
+  if (line.compare(0, 9, "UPG,DATA,") != 0) {
+    MAICRO_INFO("net [recv] cmd=%s", line.c_str());
+  }
+  DispatchCommand(line);
+}
+
+int MopCommandServer::StartNetBridge(uint16_t port) {
+  if (net_) return 0;
+  net_ = std::make_unique<NetBridge>();
+  int rc = net_->Start(port, [this](const std::string &line) {
+    DispatchNetLine(line);
+  });
+  if (rc != 0) {
+    MAICRO_WARN("netbridge: start failed rc=%d (MOP unaffected)", rc);
+    net_.reset();
+    return rc;
+  }
+  netPushThread_ = std::thread(&MopCommandServer::NetPushLoop, this);
+  return 0;
+}
+
+/**
+ * 网络主动推送: HB 每 5s、RTK/POS 每 1s, 广播全部网页客户端。
+ * POS,<lat>,<lon>,<relH>,<yawDeg>,<rtkSol> —— 数据全部来自现有订阅,
+ * 无效定位(0,0)不推, 网页保持"等待定位"而不是跳到几内亚湾。
+ */
+void MopCommandServer::NetPushLoop() {
+  auto lastHb = std::chrono::steady_clock::now();
+  while (running_) {
+    usleep(200 * 1000);
+    if (!net_) continue;
+    auto now = std::chrono::steady_clock::now();
+    if (now - lastHb >= std::chrono::seconds(5)) {
+      lastHb = now;
+      net_->Broadcast("HB\n");
+    }
+    // 1Hz 状态(用静态节流点, 200ms 轮询下每秒触发一次)
+    static thread_local auto lastPush = std::chrono::steady_clock::time_point{};
+    if (now - lastPush < std::chrono::seconds(1)) continue;
+    lastPush = now;
+    char buf[160];
+    if (flight_) {
+      uint8_t sol = 0, netSt = 0;
+      bool fixed = false;
+      uint16_t sat = 0;
+      flight_->QueryRtkStatus(sol, fixed, sat, netSt);
+      snprintf(buf, sizeof(buf), "RTK,%u,%d,%u,%u\n", (unsigned)sol,
+               fixed ? 1 : 0, (unsigned)sat, (unsigned)netSt);
+      net_->Broadcast(buf);
+      if (vehicle_) {
+        S_MaicroPosition pos;
+        float32_t relH = 0, yaw = 0;
+        if (vehicle_->QueryDronePosition(pos) == 0 &&
+            (fabs(pos.latitude) > 1e-6 || fabs(pos.longitude) > 1e-6)) {
+          vehicle_->QueryDroneRelativeHeight(relH);
+          vehicle_->QueryDroneYaw(yaw);
+          snprintf(buf, sizeof(buf), "POS,%.7f,%.7f,%.1f,%.0f,%u\n",
+                   pos.latitude, pos.longitude, (double)relH, (double)yaw,
+                   (unsigned)sol);
+          net_->Broadcast(buf);
+        }
+      }
+    }
+  }
 }
 
 } // namespace maicro

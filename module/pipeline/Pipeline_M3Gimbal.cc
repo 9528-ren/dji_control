@@ -58,6 +58,18 @@ int64_t PipelineM3Gimbal::Init(void) {
   // 把视觉服务交给 MOP, 否则 VIS 指令找不到对象会回 ERR,novision。
   if (mopCmd_ && vision_) mopCmd_->SetVision(vision_.get());
 
+  // 网络口(网页平台直连): 默认关闭, cfg [Net Info] enable=1 开启。
+  // 注入 vehicle 供 POS 位置上报。失败不影响 MOP/飞行。
+  if (mopCmd_) {
+    mopCmd_->SetVehicle(vehicle_.get());
+    if (conf_->GetIntPara("Net Info", "enable", 0) != 0) {
+      int port = conf_->GetIntPara("Net Info", "port", 8766);
+      mopCmd_->StartNetBridge((uint16_t)port);
+    } else {
+      MAICRO_INFO("netbridge: disabled by cfg");
+    }
+  }
+
   // 建图服务: 帧源=视觉取帧回调, 位姿=vehicle, 协议=MOP MAP。
   // 失败不阻止启动(交叉编译无 OpenCV 时为空壳, MAP 回 ERR)。
   recon_ = std::make_unique<ReconService>();
