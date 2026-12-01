@@ -2,6 +2,7 @@
 #include "MaicroLogger.inl"
 
 #include <arpa/inet.h>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -94,24 +95,80 @@ std::string AcceptKey(const std::string &key) {
   return B64(dig, 20);
 }
 
+// ---- TLS(可选): dlopen 系统 libssl, 无则退回纯明文, 不增加链接依赖 ----
+// 函数指针签名按 OpenSSL 1.1/3.x ABI(设备实测 1.1.1)。
+struct TlsApi {
+  void *(*TLS_server_method)();
+  void *(*SSL_CTX_new)(const void *);
+  int (*SSL_CTX_use_certificate_file)(void *, const char *, int);
+  int (*SSL_CTX_use_PrivateKey_file)(void *, const char *, int);
+  void (*SSL_CTX_free)(void *);
+  void *(*SSL_new)(void *);
+  int (*SSL_set_fd)(void *, int);
+  int (*SSL_accept)(void *);
+  int (*SSL_read)(void *, void *, int);
+  int (*SSL_write)(void *, const void *, int);
+  int (*SSL_pending)(const void *);
+  void (*SSL_free)(void *);
+  bool ok = false;
+};
+TlsApi g_tls;
+
+void LoadTls() {
+  if (g_tls.ok) return;
+  void *hssl = dlopen("libssl.so.1.1", RTLD_NOW | RTLD_GLOBAL);
+  if (!hssl) hssl = dlopen("libssl.so.3", RTLD_NOW | RTLD_GLOBAL);
+  if (!hssl) hssl = dlopen("libssl.so", RTLD_NOW | RTLD_GLOBAL);
+  if (!hssl) return;
+  g_tls.TLS_server_method = (void *(*)())dlsym(hssl, "TLS_server_method");
+  g_tls.SSL_CTX_new = (void *(*)(const void *))dlsym(hssl, "SSL_CTX_new");
+  g_tls.SSL_CTX_use_certificate_file =
+      (int (*)(void *, const char *, int))dlsym(hssl, "SSL_CTX_use_certificate_file");
+  g_tls.SSL_CTX_use_PrivateKey_file =
+      (int (*)(void *, const char *, int))dlsym(hssl, "SSL_CTX_use_PrivateKey_file");
+  g_tls.SSL_CTX_free = (void (*)(void *))dlsym(hssl, "SSL_CTX_free");
+  g_tls.SSL_new = (void *(*)(void *))dlsym(hssl, "SSL_new");
+  g_tls.SSL_set_fd = (int (*)(void *, int))dlsym(hssl, "SSL_set_fd");
+  g_tls.SSL_accept = (int (*)(void *))dlsym(hssl, "SSL_accept");
+  g_tls.SSL_read = (int (*)(void *, void *, int))dlsym(hssl, "SSL_read");
+  g_tls.SSL_write = (int (*)(void *, const void *, int))dlsym(hssl, "SSL_write");
+  g_tls.SSL_pending = (int (*)(const void *))dlsym(hssl, "SSL_pending");
+  g_tls.SSL_free = (void (*)(void *))dlsym(hssl, "SSL_free");
+  g_tls.ok = g_tls.TLS_server_method && g_tls.SSL_CTX_new && g_tls.SSL_new &&
+             g_tls.SSL_accept && g_tls.SSL_read && g_tls.SSL_write;
+}
+
+// 连接读写抽象: ssl 为空走明文 socket, 否则走 TLS。
+struct Conn {
+  int fd = -1;
+  void *ssl = nullptr;
+};
+
 // 阻塞读 n 字节(带超时)。返回 false=断开/超时。
-bool ReadN(int fd, uint8_t *p, size_t n, int timeoutMs) {
+bool ReadN(const Conn &c, uint8_t *p, size_t n, int timeoutMs) {
   size_t got = 0;
   while (got < n) {
-    struct pollfd pf { fd, POLLIN, 0 };
-    int pr = poll(&pf, 1, timeoutMs);
-    if (pr <= 0) return false;
-    ssize_t r = recv(fd, p + got, n - got, 0);
+    // TLS 记录可能已解密进内部缓存而 socket 无新数据: 先查 SSL_pending,
+    // 否则 poll 空等 5s 超时会把活连接误判断开(实测 WSS 握手后立即断)。
+    bool pending = c.ssl && g_tls.SSL_pending && g_tls.SSL_pending(c.ssl) > 0;
+    if (!pending) {
+      struct pollfd pf { c.fd, POLLIN, 0 };
+      int pr = poll(&pf, 1, timeoutMs);
+      if (pr <= 0) return false;
+    }
+    ssize_t r = c.ssl ? g_tls.SSL_read(c.ssl, p + got, (int)(n - got))
+                      : recv(c.fd, p + got, n - got, 0);
     if (r <= 0) return false;
     got += (size_t)r;
   }
   return true;
 }
 
-bool WriteN(int fd, const uint8_t *p, size_t n) {
+bool WriteN(const Conn &c, const uint8_t *p, size_t n) {
   size_t sent = 0;
   while (sent < n) {
-    ssize_t w = send(fd, p + sent, n - sent, MSG_NOSIGNAL);
+    ssize_t w = c.ssl ? g_tls.SSL_write(c.ssl, p + sent, (int)(n - sent))
+                      : send(c.fd, p + sent, n - sent, MSG_NOSIGNAL);
     if (w <= 0) return false;
     sent += (size_t)w;
   }
@@ -122,9 +179,27 @@ bool WriteN(int fd, const uint8_t *p, size_t n) {
 
 namespace maicro {
 
-int NetBridge::Start(uint16_t port, LineHandler onLine) {
+int NetBridge::Start(uint16_t port, LineHandler onLine,
+                     const std::string &tlsCert, const std::string &tlsKey) {
   port_ = port;
   onLine_ = std::move(onLine);
+  tlsCert_ = tlsCert;
+  tlsKey_ = tlsKey;
+  if (!tlsCert_.empty() && !tlsKey_.empty()) {
+    LoadTls();
+    if (g_tls.ok) {
+      sslCtx_ = g_tls.SSL_CTX_new(g_tls.TLS_server_method());
+      // X509_FILETYPE_PEM = 1
+      if (!sslCtx_ ||
+          g_tls.SSL_CTX_use_certificate_file(sslCtx_, tlsCert_.c_str(), 1) != 1 ||
+          g_tls.SSL_CTX_use_PrivateKey_file(sslCtx_, tlsKey_.c_str(), 1) != 1) {
+        MAICRO_WARN("netbridge: TLS cert load failed, plain WS only");
+        if (sslCtx_) { g_tls.SSL_CTX_free(sslCtx_); sslCtx_ = nullptr; }
+      }
+    } else {
+      MAICRO_WARN("netbridge: libssl unavailable, plain WS only");
+    }
+  }
   listenFd_ = socket(AF_INET, SOCK_STREAM, 0);
   if (listenFd_ < 0) return -1;
   int one = 1;
@@ -147,7 +222,8 @@ int NetBridge::Start(uint16_t port, LineHandler onLine) {
   }
   running_ = true;
   acceptThread_ = std::thread(&NetBridge::AcceptLoop, this);
-  MAICRO_INFO("netbridge: listening ws://0.0.0.0:%u", (unsigned)port_);
+  MAICRO_INFO("netbridge: listening %s0.0.0.0:%u",
+              sslCtx_ ? "ws+wss://" : "ws://", (unsigned)port_);
   return 0;
 }
 
@@ -175,6 +251,10 @@ void NetBridge::Stop() {
     }
     usleep(100 * 1000);
   }
+  if (sslCtx_) {
+    g_tls.SSL_CTX_free(sslCtx_);
+    sslCtx_ = nullptr;
+  }
 }
 
 void NetBridge::AcceptLoop() {
@@ -201,11 +281,12 @@ void NetBridge::AcceptLoop() {
 }
 
 bool NetBridge::Handshake(Client &c) {
+  Conn conn{c.fd, c.ssl};
   // 读 HTTP 头(上限 8KB), 找 Sec-WebSocket-Key
   std::string head;
   uint8_t ch;
   while (head.size() < 8192) {
-    if (!ReadN(c.fd, &ch, 1, 5000)) return false;
+    if (!ReadN(conn, &ch, 1, 5000)) return false;
     head += (char)ch;
     if (head.size() >= 4 &&
         head.compare(head.size() - 4, 4, "\r\n\r\n") == 0)
@@ -229,7 +310,7 @@ bool NetBridge::Handshake(Client &c) {
                      "Upgrade: websocket\r\n"
                      "Connection: Upgrade\r\n"
                      "Sec-WebSocket-Accept: " + AcceptKey(key) + "\r\n\r\n";
-  return WriteN(c.fd, (const uint8_t *)resp.data(), resp.size());
+  return WriteN(conn, (const uint8_t *)resp.data(), resp.size());
 }
 
 bool NetBridge::EnqueueText(Client &c, const std::string &payload) {
@@ -284,6 +365,7 @@ void NetBridge::RemoveClient(Client *c) {
 }
 
 void NetBridge::SendLoop(Client &c) {
+  Conn conn{c.fd, c.ssl};
   // 写超时: 慢客户端最多卡 3s 即判死, 不拖住 Stop()/收线程 join。
   struct timeval tv { 3, 0 };
   setsockopt(c.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -298,7 +380,7 @@ void NetBridge::SendLoop(Client &c) {
       frame = std::move(c.out.front());
       c.out.erase(c.out.begin());
     }
-    if (!WriteN(c.fd, (const uint8_t *)frame.data(), frame.size())) {
+    if (!WriteN(conn, (const uint8_t *)frame.data(), frame.size())) {
       c.alive = false;
       return;
     }
@@ -308,7 +390,25 @@ void NetBridge::SendLoop(Client &c) {
 void NetBridge::HandleClient(int fd) {
   Client c;
   c.fd = fd;
+  // 嗅探首字节: 0x16 = TLS handshake -> WSS; 其他(明文 GET) -> WS。
+  // MSG_PEEK 不消费数据, 两条路径都从完整流开始读。
+  if (sslCtx_) {
+    uint8_t first = 0;
+    struct pollfd pf { fd, POLLIN, 0 };
+    if (poll(&pf, 1, 5000) > 0 &&
+        recv(fd, &first, 1, MSG_PEEK) == 1 && first == 0x16) {
+      c.ssl = g_tls.SSL_new(sslCtx_);
+      if (!c.ssl || g_tls.SSL_set_fd(c.ssl, fd) != 1 ||
+          g_tls.SSL_accept(c.ssl) != 1) {
+        MAICRO_WARN("netbridge: TLS accept failed fd=%d", fd);
+        if (c.ssl) g_tls.SSL_free(c.ssl);
+        close(fd);
+        return;
+      }
+    }
+  }
   if (!Handshake(c)) {
+    if (c.ssl) g_tls.SSL_free(c.ssl);
     close(fd);
     return;
   }
@@ -322,6 +422,7 @@ void NetBridge::HandleClient(int fd) {
               (unsigned long long)c.gen);
   std::thread sender(&NetBridge::SendLoop, this, std::ref(c));
 
+  Conn conn{fd, c.ssl};
   std::string inbuf;
   uint8_t frag[65536 + 14];
   std::string msg; // 跨分片文本累积
@@ -330,18 +431,18 @@ void NetBridge::HandleClient(int fd) {
     int pr = poll(&pf, 1, 500);
     if (pr <= 0) continue;
     uint8_t hdr[2];
-    if (!ReadN(fd, hdr, 2, 5000)) break;
+    if (!ReadN(conn, hdr, 2, 5000)) break;
     bool fin = hdr[0] & 0x80;
     int opcode = hdr[0] & 0x0F;
     bool masked = hdr[1] & 0x80;
     uint64_t len = hdr[1] & 0x7F;
     if (len == 126) {
       uint8_t ext[2];
-      if (!ReadN(fd, ext, 2, 5000)) break;
+      if (!ReadN(conn, ext, 2, 5000)) break;
       len = (uint64_t(ext[0]) << 8) | ext[1];
     } else if (len == 127) {
       uint8_t ext[8];
-      if (!ReadN(fd, ext, 8, 5000)) break;
+      if (!ReadN(conn, ext, 8, 5000)) break;
       len = 0;
       for (int i = 0; i < 8; ++i) len = (len << 8) | ext[i];
     }
@@ -351,8 +452,8 @@ void NetBridge::HandleClient(int fd) {
       break;
     }
     uint8_t mask[4] = {0, 0, 0, 0};
-    if (masked && !ReadN(fd, mask, 4, 5000)) break;
-    if (len && !ReadN(fd, frag, (size_t)len, 10000)) break;
+    if (masked && !ReadN(conn, mask, 4, 5000)) break;
+    if (len && !ReadN(conn, frag, (size_t)len, 10000)) break;
     if (masked)
       for (uint64_t i = 0; i < len; ++i) frag[i] ^= mask[i & 3];
 
@@ -362,7 +463,7 @@ void NetBridge::HandleClient(int fd) {
       pong += (char)0x8A;
       pong += (char)len;
       pong.append((const char *)frag, (size_t)len);
-      WriteN(fd, (const uint8_t *)pong.data(), pong.size());
+      WriteN(conn, (const uint8_t *)pong.data(), pong.size());
       continue;
     }
     if (opcode == 0xA) continue; // pong
@@ -394,6 +495,7 @@ void NetBridge::HandleClient(int fd) {
   RemoveClient(&c);
   shutdown(fd, SHUT_RDWR);
   if (sender.joinable()) sender.join();
+  if (c.ssl) g_tls.SSL_free(c.ssl);
   close(fd);
   MAICRO_INFO("netbridge: client disconnected fd=%d", fd);
 }

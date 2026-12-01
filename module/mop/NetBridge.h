@@ -39,7 +39,10 @@ public:
   ~NetBridge() { Stop(); }
 
   /// 启动监听线程。失败只返回非 0, 不影响载荷其余功能。
-  int Start(uint16_t port, LineHandler onLine);
+  /// tlsCert/tlsKey 非空且系统有 libssl 时, 同端口自动识别 TLS:
+  /// 首字节 0x16 走 WSS(HTTPS 预览页可连), 否则走明文 WS。
+  int Start(uint16_t port, LineHandler onLine,
+            const std::string &tlsCert = "", const std::string &tlsKey = "");
   void Stop();
 
   /// 广播一行给所有已握手连接(自动补 \n)。线程安全, 慢客户端丢行不阻塞。
@@ -50,6 +53,7 @@ public:
 private:
   struct Client {
     int fd = -1;
+    void *ssl = nullptr; // TLS 会话(SSL*), 明文连接为空
     uint64_t gen = 0; // 代际号: fd 会被复用, 路由按代际匹配防串台
     std::mutex sendMtx;
     std::condition_variable sendCv;
@@ -68,6 +72,8 @@ private:
   uint16_t port_ = 8766;
   int listenFd_ = -1;
   std::atomic<bool> running_{false};
+  void *sslCtx_ = nullptr; // SSL_CTX*, libssl 动态加载失败时为空(仅明文)
+  std::string tlsCert_, tlsKey_;
   LineHandler onLine_;
   std::thread acceptThread_;
   std::mutex clientsMtx_;

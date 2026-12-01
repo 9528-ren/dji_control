@@ -63,7 +63,8 @@ public:
    * 发起连接, HB/RTK/POS/EVT 广播全部网络客户端。
    * 失败只告警, 不影响 MOP/飞行。port 由 cfg [Net Info] port 指定。
    */
-  int StartNetBridge(uint16_t port);
+  int StartNetBridge(uint16_t port, const std::string &tlsCert = "",
+                     const std::string &tlsKey = "");
 
   /// 注入硬件层(POS 位置上报需要 QueryDronePosition 等)。Init 后调用。
   void SetVehicle(VehicleBase *v) { vehicle_ = v; }

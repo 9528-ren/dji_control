@@ -1390,12 +1390,14 @@ void MopCommandServer::DispatchNetLine(const std::string &line) {
   DispatchCommand(line);
 }
 
-int MopCommandServer::StartNetBridge(uint16_t port) {
+int MopCommandServer::StartNetBridge(uint16_t port,
+                                     const std::string &tlsCert,
+                                     const std::string &tlsKey) {
   if (net_) return 0;
   net_ = std::make_unique<NetBridge>();
   int rc = net_->Start(port, [this](const std::string &line) {
     DispatchNetLine(line);
-  });
+  }, tlsCert, tlsKey);
   if (rc != 0) {
     MAICRO_WARN("netbridge: start failed rc=%d (MOP unaffected)", rc);
     net_.reset();

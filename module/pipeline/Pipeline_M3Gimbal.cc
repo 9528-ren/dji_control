@@ -64,7 +64,10 @@ int64_t PipelineM3Gimbal::Init(void) {
     mopCmd_->SetVehicle(vehicle_.get());
     if (conf_->GetIntPara("Net Info", "enable", 0) != 0) {
       int port = conf_->GetIntPara("Net Info", "port", 8766);
-      mopCmd_->StartNetBridge((uint16_t)port);
+      std::string cert =
+          conf_->GetStringPara("Net Info", "tls_cert", "");
+      std::string key = conf_->GetStringPara("Net Info", "tls_key", "");
+      mopCmd_->StartNetBridge((uint16_t)port, cert, key);
     } else {
       MAICRO_INFO("netbridge: disabled by cfg");
     }
