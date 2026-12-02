@@ -337,12 +337,22 @@ std::string TrackStore::Serialize(const S_Track &t) {
   char line[512];
   for (size_t i = 0; i < t.pts.size(); ++i) {
     const S_TrackPoint &p = t.pts[i];
-    // 基础 13 字段与旧版逐字节一致; 仅当该点带到位动作时追加 3 字段
-    // (dwellS yawAct photo), 旧解析器按字段数>=13 兼容, 新解析器缺省 0。
-    char act[64] = "";
-    if (p.dwellS > 0 || p.yawAct || p.photo) {
-      snprintf(act, sizeof(act), " %.1f %u %u", (double)p.dwellS,
-               (unsigned)p.yawAct, (unsigned)p.photo);
+    // 基础 13 字段与旧版逐字节一致。扩展分两级:
+    //  +3 (dwellS yawAct photo) = 16 字段(v14 到位动作);
+    //  +6 (… speed gYawAct gRollAct) = 19 字段(v16 飞行规格)。
+    // 只有动作无规格时仍写 16, 保持 v14 文件逐字节兼容。
+    char act[96] = "";
+    bool hasAct = p.dwellS > 0 || p.yawAct || p.photo;
+    bool hasSpec = p.speed > 0 || p.gYawAct || p.gRollAct;
+    if (hasAct || hasSpec) {
+      if (hasSpec) {
+        snprintf(act, sizeof(act), " %.1f %u %u %.1f %u %u", (double)p.dwellS,
+                 (unsigned)p.yawAct, (unsigned)p.photo, (double)p.speed,
+                 (unsigned)p.gYawAct, (unsigned)p.gRollAct);
+      } else {
+        snprintf(act, sizeof(act), " %.1f %u %u", (double)p.dwellS,
+                 (unsigned)p.yawAct, (unsigned)p.photo);
+      }
     }
     int n = snprintf(line, sizeof(line),
                      "WP %u %.7f %.7f %.3f %.3f %.2f %.2f %.2f %.2f %u %u "
@@ -471,8 +481,9 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     wpBlock += "\n";
 
     std::vector<std::string> f = SplitSpace(lines[i]);
-    // 13 字段=旧格式; 16 字段=带到位动作(dwellS yawAct photo)。其余拒绝。
-    if ((f.size() != kWpFieldCount && f.size() != kWpFieldCount + 3) ||
+    // 13=旧格式; 16=+到位动作; 19=+飞行规格(speed gYawAct gRollAct)。其余拒绝。
+    if ((f.size() != kWpFieldCount && f.size() != kWpFieldCount + 3 &&
+         f.size() != kWpFieldCount + 6) ||
         f[0] != "WP") {
       reason = "wp field count";
       return -3;
@@ -503,7 +514,7 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.satNum = (uint16_t)sat;
     p.rtkSol = (uint8_t)sol;
     p.tsMs = (int64_t)tsms;
-    if (f.size() == kWpFieldCount + 3) {
+    if (f.size() >= kWpFieldCount + 3) {
       double dwell = 0;
       unsigned long ya = 0, ph = 0;
       if (!ParseDouble(f[13], dwell) || !ParseUint(f[14], ya) ||
@@ -518,6 +529,22 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
       p.dwellS = (float)dwell;
       p.yawAct = (uint8_t)ya;
       p.photo = (uint8_t)ph;
+    }
+    if (f.size() == kWpFieldCount + 6) {
+      double spd = 0;
+      unsigned long gya = 0, gra = 0;
+      if (!ParseDouble(f[16], spd) || !ParseUint(f[17], gya) ||
+          !ParseUint(f[18], gra)) {
+        reason = "wp spec parse";
+        return -3;
+      }
+      if (spd < 0 || spd > 15 || gya > 1 || gra > 1) {
+        reason = "wp spec range";
+        return -3;
+      }
+      p.speed = (float)spd;
+      p.gYawAct = (uint8_t)gya;
+      p.gRollAct = (uint8_t)gra;
     }
     pts.push_back(p);
   }

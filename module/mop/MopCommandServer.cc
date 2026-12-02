@@ -885,6 +885,11 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
         p.yawAct = 1;
       }
       if (f.size() > 11 && f[11] == "1") p.photo = 1;
+      // 可选飞行规格(v16): f[12]=飞往该点速度 m/s (空/0=用全局配置, 限 1~15)
+      if (f.size() > 12 && !f[12].empty()) {
+        p.speed = (float)atof(f[12].c_str());
+        if (!(p.speed >= 0.0f && p.speed <= 15.0f)) { emitErr("point"); return; }
+      }
       // 合理性预检(与存储导入同一套闸), 坏点当场拒绝而不是攒到最后
       if (!(fabs(p.lat) <= 90.0 && fabs(p.lon) <= 180.0) ||
           (fabs(p.lat) < 1e-6 && fabs(p.lon) < 1e-6) ||

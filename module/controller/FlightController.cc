@@ -1367,7 +1367,14 @@ bool FlightController::DoRunTrack(void) {
     float32_t mea = conf_.minEnrouteHeight > wp.relH ? conf_.minEnrouteHeight
                                                       : wp.relH;
 
-    if (vehicle_->FlyToPosition(target, mea, conf_.speed)) {
+    // 每点速度(v16): wp.speed>0 用点速度, 否则回退 cfg 全局速度。
+    // 上限 15 m/s 与存储校验一致; 飞控接口自身还会按机型钳位。
+    uint8_t segSpeed = conf_.speed;
+    if (wp.speed > 0) {
+      float s = wp.speed > 15.0f ? 15.0f : wp.speed;
+      segSpeed = (uint8_t)(s < 1.0f ? 1.0f : s);
+    }
+    if (vehicle_->FlyToPosition(target, mea, segSpeed)) {
       // 拒飞是系统性故障(不在空中/GPS无效/模式冲突), 跳过无意义, 中止整条
       Notify("航迹执行中止: 第 %d 点飞控拒绝任务", k + 1);
       trackState_.store((int)TrackState::FAILED);
@@ -1385,7 +1392,7 @@ bool FlightController::DoRunTrack(void) {
     }
     // 等任务结束, 期间复查 RTK 与卡死
     uint32_t timeout = conf_.trackPointTimeoutS;
-    double estSec = (conf_.speed > 0) ? (segDist / conf_.speed) * 2 + 30 : 60;
+    double estSec = (segSpeed > 0) ? (segDist / segSpeed) * 2 + 30 : 60;
     if (estSec > timeout) timeout = (uint32_t)estSec;
     float lastRemain = -1;
     int stallSec = 0;
@@ -1443,19 +1450,37 @@ bool FlightController::DoRunTrack(void) {
       float dPitch = wp.gPitch - now.pitch;
       if (dPitch > 90.0f) dPitch = 90.0f;
       if (dPitch < -90.0f) dPitch = -90.0f;
+      // v16: 云台偏航/横滚按标志执行。订阅角度与目标同为大地系口径,
+      // 用相对角差值下发, 未指定的轴保持 0 增量(绝不归零其他轴)。
+      float dRoll = 0, dGyaw = 0;
+      if (wp.gRollAct) {
+        dRoll = wp.gRoll - now.roll;
+        if (dRoll > 45.0f) dRoll = 45.0f;
+        if (dRoll < -45.0f) dRoll = -45.0f;
+      }
+      if (wp.gYawAct) {
+        dGyaw = wp.gYaw - now.yaw;
+        while (dGyaw > 180.0f) dGyaw -= 360.0f;
+        while (dGyaw < -180.0f) dGyaw += 360.0f;
+        if (dGyaw > 90.0f) dGyaw = 90.0f;
+        if (dGyaw < -90.0f) dGyaw = -90.0f;
+      }
       // 转动耗时: 本类没有 GimbalController 的 rotateTime_, 由云台稳定上限派生,
       // 取 settle 的 1/3 并夹到 [0.3s, 2s], 给后续稳定等待留足余量
       float32_t rotateTime = conf_.trackGimbalSettleMs / 3000.0f;
       if (rotateTime > 2.0f) rotateTime = 2.0f;
       if (rotateTime < 0.3f) rotateTime = 0.3f;
-      vehicle_->RotateGimbal(gimbalMountPos_, dPitch, 0, 0, rotateTime, true);
+      vehicle_->RotateGimbal(gimbalMountPos_, dPitch, dRoll, dGyaw, rotateTime,
+                             true);
       uint32_t gw = 0;
       while (gw < conf_.trackGimbalSettleMs) {
         if (!worker_.SleepMs(200)) break;
         gw += 200;
         S_MaicroGimbalAngles chk;
         if (vehicle_->QueryGimbalAngles(chk) == 0 &&
-            fabs(chk.pitch - wp.gPitch) < 1.5f)
+            fabs(chk.pitch - wp.gPitch) < 1.5f &&
+            (!wp.gRollAct || fabs(chk.roll - wp.gRoll) < 1.5f) &&
+            (!wp.gYawAct || fabs(chk.yaw - wp.gYaw) < 2.0f))
           break;
       }
     }
