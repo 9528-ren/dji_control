@@ -1476,6 +1476,73 @@ bool FlightController::DoRunTrack(void) {
       Notify("航迹 %s: %d/%d 完成, 偏差 %.1f m", name.c_str(), k + 1, total,
              dev);
     }
+
+    // ---- 到位动作(v14): 转朝向 -> 拍照 -> 停留。旧航迹三字段全 0, 行为不变 ----
+    // 每个动作前后都检查中止/抢占, 降落/返航/ABORT 随时能打断。
+    auto actInterrupted = [&]() {
+      return abortTrack_.load() || worker_.HasPending();
+    };
+    bool actAbort = false;
+
+    // 1) 转机头朝向(绝对角, 复用返航转向的角速率闭环参数)
+    if (wp.yawAct && !actInterrupted()) {
+      float32_t targetYaw = wp.dYaw;
+      while (targetYaw < 0) targetYaw += 360.0f;
+      while (targetYaw >= 360.0f) targetYaw -= 360.0f;
+      Notify("航迹第 %d 点: 转机头至 %.0f°", k + 1, (double)targetYaw);
+      for (int i = 0; i < kHomeYawCycles; ++i) {
+        if (actInterrupted()) { actAbort = true; break; }
+        float32_t yaw = 0;
+        if (vehicle_->QueryDroneYaw(yaw)) break;
+        double err = (double)targetYaw - (double)yaw;
+        while (err > 180.0) err -= 360.0;
+        while (err < -180.0) err += 360.0;
+        if (fabs(err) <= kHomeYawTolDeg) break;
+        float32_t rate = (float32_t)(err * kHomeYawRateGain);
+        if (rate > kHomeYawRateMaxDegps) rate = kHomeYawRateMaxDegps;
+        else if (rate < -kHomeYawRateMaxDegps) rate = -kHomeYawRateMaxDegps;
+        if (rate > 0.0f && rate < kHomeYawRateMinDegps) rate = kHomeYawRateMinDegps;
+        else if (rate < 0.0f && rate > -kHomeYawRateMinDegps) rate = -kHomeYawRateMinDegps;
+        if (vehicle_->FeedVelocityVector(0, 0, 0, rate)) break;
+        if (!worker_.SleepMs(100)) { actAbort = true; break; }
+      }
+      vehicle_->FeedVelocityVector(0, 0, 0, 0);  // 停转悬停
+    }
+
+    // 2) 单拍一张(失败只告警, 不中止航迹)
+    if (wp.photo && !actAbort && !actInterrupted()) {
+      if (vehicle_->ShootPhoto(gimbalMountPos_) != 0) {
+        Notify("航迹第 %d 点: 拍照失败(不影响后续航点)", k + 1);
+      } else {
+        Notify("航迹第 %d 点: 已拍照", k + 1);
+      }
+      // 给快门留 0.5s, 避免立即平移造成糊片
+      uint32_t pw = 0;
+      while (pw < 500) {
+        if (!worker_.SleepMs(100)) { actAbort = true; break; }
+        pw += 100;
+      }
+    }
+
+    // 3) 停留 N 秒(每 200ms 检查中止; 期间悬停)
+    if (wp.dwellS > 0 && !actAbort && !actInterrupted()) {
+      Notify("航迹第 %d 点: 停留 %.0f 秒", k + 1, (double)wp.dwellS);
+      uint32_t dw = 0, totalMs = (uint32_t)(wp.dwellS * 1000.0f);
+      while (dw < totalMs) {
+        if (actInterrupted()) { actAbort = true; break; }
+        if (!worker_.SleepMs(200)) { actAbort = true; break; }
+        dw += 200;
+      }
+    }
+
+    if (actAbort || actInterrupted()) {
+      Notify("航迹执行中止于第 %d 点到位动作(收到中止或新命令)", k + 1);
+      trackState_.store((int)TrackState::ABORTED);
+      trackIdx_.store(k);
+      PublishTrackEvent("ABORT");
+      trackRunning_.store(false);
+      return false;
+    }
   }
 
   trackState_.store((int)TrackState::DONE);

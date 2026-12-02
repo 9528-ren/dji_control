@@ -25,10 +25,14 @@ struct S_TrackPoint {
   float gPitch;       // 云台俯仰, 度
   float gRoll;        // 云台横滚, 度
   float gYaw;         // 云台偏航, 度
-  float dYaw;         // 机头偏航, 度
+  float dYaw;         // 机头偏航, 度(采集记录; 是否执行看 yawAct)
   uint16_t satNum;    // 采集时可见卫星数
   uint8_t rtkSol;     // 采集时 RTK 解状态(50 = NARROW_INT 固定解)
   int64_t tsMs;       // 采集时刻, epoch 毫秒
+  // ---- 到位动作(v14 扩展, 旧文件缺字段按默认值, 向后兼容) ----
+  float dwellS = 0;   // 到位后停留秒数 [0,600], 0=不停留
+  uint8_t yawAct = 0; // 1=到位后把机头转到 dYaw(绝对角, 北0顺时针)
+  uint8_t photo = 0;  // 1=到位后单拍一张(失败只告警不中止)
 };
 
 /** 一条航迹: 名称 + 创建时间 + 有序航点 */

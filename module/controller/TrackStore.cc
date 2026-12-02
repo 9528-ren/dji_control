@@ -337,13 +337,20 @@ std::string TrackStore::Serialize(const S_Track &t) {
   char line[512];
   for (size_t i = 0; i < t.pts.size(); ++i) {
     const S_TrackPoint &p = t.pts[i];
+    // 基础 13 字段与旧版逐字节一致; 仅当该点带到位动作时追加 3 字段
+    // (dwellS yawAct photo), 旧解析器按字段数>=13 兼容, 新解析器缺省 0。
+    char act[64] = "";
+    if (p.dwellS > 0 || p.yawAct || p.photo) {
+      snprintf(act, sizeof(act), " %.1f %u %u", (double)p.dwellS,
+               (unsigned)p.yawAct, (unsigned)p.photo);
+    }
     int n = snprintf(line, sizeof(line),
                      "WP %u %.7f %.7f %.3f %.3f %.2f %.2f %.2f %.2f %u %u "
-                     "%lld\n",
+                     "%lld%s\n",
                      (unsigned)p.idx, p.lat, p.lon, p.altEll, (double)p.relH,
                      (double)p.gPitch, (double)p.gRoll, (double)p.gYaw,
                      (double)p.dYaw, (unsigned)p.satNum, (unsigned)p.rtkSol,
-                     (long long)p.tsMs);
+                     (long long)p.tsMs, act);
     if (n <= 0 || (size_t)n >= sizeof(line)) {
       MAICRO_ERROR("serialize WP line overflow at idx %u", (unsigned)p.idx);
       return std::string();
@@ -464,7 +471,9 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     wpBlock += "\n";
 
     std::vector<std::string> f = SplitSpace(lines[i]);
-    if (f.size() != kWpFieldCount || f[0] != "WP") {
+    // 13 字段=旧格式; 16 字段=带到位动作(dwellS yawAct photo)。其余拒绝。
+    if ((f.size() != kWpFieldCount && f.size() != kWpFieldCount + 3) ||
+        f[0] != "WP") {
       reason = "wp field count";
       return -3;
     }
@@ -494,6 +503,22 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.satNum = (uint16_t)sat;
     p.rtkSol = (uint8_t)sol;
     p.tsMs = (int64_t)tsms;
+    if (f.size() == kWpFieldCount + 3) {
+      double dwell = 0;
+      unsigned long ya = 0, ph = 0;
+      if (!ParseDouble(f[13], dwell) || !ParseUint(f[14], ya) ||
+          !ParseUint(f[15], ph)) {
+        reason = "wp action parse";
+        return -3;
+      }
+      if (dwell < 0 || dwell > 600 || ya > 1 || ph > 1) {
+        reason = "wp action range";
+        return -3;
+      }
+      p.dwellS = (float)dwell;
+      p.yawAct = (uint8_t)ya;
+      p.photo = (uint8_t)ph;
+    }
     pts.push_back(p);
   }
 

@@ -35,6 +35,15 @@ public:
   virtual int64_t SetGimbalMode(E_MaicroMountPosition pos,
                                 E_MaicroGimbalMode gimbalMode) = 0;
 
+  /**
+   * 单拍一张照片(航迹到位拍照用)。默认实现返回 -1 表示不支持;
+   * PSDK 子类经相机管理器实现。失败不影响飞行, 调用方只告警。
+   */
+  virtual int64_t ShootPhoto(E_MaicroMountPosition pos) {
+    (void)pos;
+    return -1;
+  }
+
   /******************************************************
    * 飞行控制
    *******************************************************/

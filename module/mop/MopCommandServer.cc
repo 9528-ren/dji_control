@@ -874,6 +874,17 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       p.lon = atof(f[6].c_str());
       p.relH = (float)atof(f[7].c_str());
       p.gPitch = (float)atof(f[8].c_str());
+      // 可选到位动作(v14): f[9]=停留秒, f[10]=机头朝向(空/-=不转), f[11]=拍照0/1
+      if (f.size() > 9 && !f[9].empty()) {
+        p.dwellS = (float)atof(f[9].c_str());
+        if (!(p.dwellS >= 0.0f && p.dwellS <= 600.0f)) { emitErr("point"); return; }
+      }
+      if (f.size() > 10 && !f[10].empty() && f[10] != "-") {
+        p.dYaw = (float)atof(f[10].c_str());
+        if (!(p.dYaw >= -360.0f && p.dYaw <= 720.0f)) { emitErr("point"); return; }
+        p.yawAct = 1;
+      }
+      if (f.size() > 11 && f[11] == "1") p.photo = 1;
       // 合理性预检(与存储导入同一套闸), 坏点当场拒绝而不是攒到最后
       if (!(fabs(p.lat) <= 90.0 && fabs(p.lon) <= 180.0) ||
           (fabs(p.lat) < 1e-6 && fabs(p.lon) < 1e-6) ||
