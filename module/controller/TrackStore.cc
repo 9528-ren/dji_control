@@ -351,11 +351,14 @@ std::string TrackStore::Serialize(const S_Track &t) {
     wpBlock += line;
   }
 
+  // imp=1 仅在外部导入航迹时写入头部(位于 name= 之前, 不破坏 name 取尾逻辑);
+  // 旧文件无此字段, Parse 按缺省 0 处理, 双向兼容。
   char header[512];
   int hn = snprintf(header, sizeof(header),
-                    "M3TRACK v=%d n=%zu ts=%lld sum=%08x name=%s\n",
+                    "M3TRACK v=%d n=%zu ts=%lld sum=%08x%s name=%s\n",
                     kHeaderVersion, t.pts.size(), (long long)t.createdAt,
-                    Fnv1a(wpBlock), EncodeName(t.name).c_str());
+                    Fnv1a(wpBlock), t.imported ? " imp=1" : "",
+                    EncodeName(t.name).c_str());
   if (hn <= 0 || (size_t)hn >= sizeof(header)) {
     MAICRO_ERROR("serialize header overflow, name='%s'", t.name.c_str());
     return std::string();
@@ -440,6 +443,17 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     reason = "name missing";
     return -3;
   }
+  // 可选 imp=1: 外部导入航迹标记(旧文件无此字段, 缺省 false)
+  std::string simp;
+  bool imported = false;
+  if (HeaderField(h, "imp", simp)) {
+    long long iv = 0;
+    if (!ParseInt64(simp, iv) || (iv != 0 && iv != 1)) {
+      reason = "bad imp field";
+      return -3;
+    }
+    imported = (iv == 1);
+  }
 
   // 重建 WP 块并校验校验和: 按文件里的原始行 + '\n' 拼接, 与序列化时逐字节一致
   std::string wpBlock;
@@ -505,6 +519,7 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
 
   out.name = DecodeName(sname);
   out.createdAt = (int64_t)ts;
+  out.imported = imported;
   out.pts.swap(pts);
   return 0;
 }
@@ -535,23 +550,32 @@ int TrackStore::SaveTrack(const std::string &name, bool force) {
   t.createdAt = (int64_t)time(nullptr);
 
   std::lock_guard<std::mutex> lk(fileMutex_);
+  return WriteTrackLocked(t, force);
+}
+
+/**
+ * 落盘公共段(调用方必须已持 fileMutex_): 就绪检查 -> 同名检查 ->
+ * 序列化 -> 写临时文件 -> fsync -> rename。SaveTrack 与 ImportTrack 共用,
+ * 保证两条路径的原子性与校验完全一致。
+ */
+int TrackStore::WriteTrackLocked(const S_Track &t, bool force) {
   if (!dirReady_) {
     MAICRO_ERROR("save track: store not ready, refuse to lose data");
     return -4;
   }
-  std::string path = FilePath(name);
+  std::string path = FilePath(t.name);
   if (!force) {
     struct stat st;
     if (::stat(path.c_str(), &st) == 0) {
       MAICRO_WARN("save track '%s': already exists, use FORCE to overwrite",
-                  name.c_str());
+                  t.name.c_str());
       return -3;
     }
   }
 
   std::string content = Serialize(t);
   if (content.empty()) {
-    MAICRO_ERROR("save track '%s': serialize failed", name.c_str());
+    MAICRO_ERROR("save track '%s': serialize failed", t.name.c_str());
     return -5;
   }
 
@@ -560,7 +584,7 @@ int TrackStore::SaveTrack(const std::string &name, bool force) {
   std::string tmpPath = path + ".tmp";
   int fd = ::open(tmpPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
   if (fd < 0) {
-    MAICRO_ERROR("save track '%s': open tmp failed: %s", name.c_str(),
+    MAICRO_ERROR("save track '%s': open tmp failed: %s", t.name.c_str(),
                  strerror(errno));
     return -4;
   }
@@ -569,7 +593,7 @@ int TrackStore::SaveTrack(const std::string &name, bool force) {
     ssize_t w = ::write(fd, content.data() + off, content.size() - off);
     if (w < 0) {
       if (errno == EINTR) continue;
-      MAICRO_ERROR("save track '%s': write failed: %s", name.c_str(),
+      MAICRO_ERROR("save track '%s': write failed: %s", t.name.c_str(),
                    strerror(errno));
       ::close(fd);
       ::unlink(tmpPath.c_str());
@@ -578,13 +602,13 @@ int TrackStore::SaveTrack(const std::string &name, bool force) {
     off += (size_t)w;
   }
   if (::fsync(fd) != 0) {
-    MAICRO_WARN("save track '%s': fsync failed: %s", name.c_str(),
+    MAICRO_WARN("save track '%s': fsync failed: %s", t.name.c_str(),
                 strerror(errno));
   }
   ::close(fd);
 
   if (::rename(tmpPath.c_str(), path.c_str()) != 0) {
-    MAICRO_ERROR("save track '%s': rename failed: %s", name.c_str(),
+    MAICRO_ERROR("save track '%s': rename failed: %s", t.name.c_str(),
                  strerror(errno));
     ::unlink(tmpPath.c_str());
     return -4;
@@ -596,9 +620,48 @@ int TrackStore::SaveTrack(const std::string &name, bool force) {
     ::close(dfd);
   }
 
-  MAICRO_INFO("track saved: '%s' points=%zu path=%s force=%d", name.c_str(),
-              t.pts.size(), path.c_str(), force ? 1 : 0);
+  MAICRO_INFO("track saved: '%s' points=%zu path=%s force=%d imported=%d",
+              t.name.c_str(), t.pts.size(), path.c_str(), force ? 1 : 0,
+              t.imported ? 1 : 0);
   return 0;
+}
+
+/**
+ * 导入外部航迹(网页编排喂入)。
+ * 逐点做与采集相同的合理性校验; rtkSol 统一填 kRtkFixed、altEll 填 0
+ * 作哨兵 —— 执行侧凭 imported 标记豁免"历史点固定解"与椭球高交叉校验,
+ * 但执行时 RTK 稳定固定解、段距限幅等运行时安全闸全部保留。
+ */
+int TrackStore::ImportTrack(const std::string &name,
+                            const std::vector<S_TrackPoint> &pts, bool force) {
+  if (!IsValidName(name)) {
+    MAICRO_ERROR("import track: invalid name '%s'", name.c_str());
+    return -1;
+  }
+  if (pts.empty() || pts.size() > kMaxPoints) {
+    MAICRO_ERROR("import track: bad point count %zu", pts.size());
+    return -2;
+  }
+  S_Track t;
+  t.name = name;
+  t.createdAt = (int64_t)time(nullptr);
+  t.imported = true;
+  t.pts = pts;
+  for (size_t i = 0; i < t.pts.size(); ++i) {
+    S_TrackPoint &p = t.pts[i];
+    p.idx = (uint16_t)(i + 1);
+    p.altEll = 0.0;             // 哨兵: 导入点无采集椭球高基准
+    p.rtkSol = kRtkFixed;       // 哨兵: 执行侧按 imported 豁免历史点检查
+    p.satNum = 0;
+    p.tsMs = (int64_t)t.createdAt * 1000;
+    if (!IsPointSane(p)) {
+      MAICRO_ERROR("import track: point %zu out of range (lat %.7f lon %.7f "
+                   "relH %.2f)", i + 1, p.lat, p.lon, (double)p.relH);
+      return -6;
+    }
+  }
+  std::lock_guard<std::mutex> lk(fileMutex_);
+  return WriteTrackLocked(t, force);
 }
 
 /**

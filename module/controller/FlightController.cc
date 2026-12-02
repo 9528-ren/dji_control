@@ -1091,8 +1091,10 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "corrupt";
     return -6;
   }
-  // 历史点必须是固定解采的, 否则坐标不可信, 拒绝执行整条航迹
-  if (TrackStore::HasNonFixedRtkPoint(t)) {
+  // 历史点必须是固定解采的, 否则坐标不可信, 拒绝执行整条航迹。
+  // 外部导入航迹(网页编排)豁免: 点非本机采集, 坐标可信度由编排者负责,
+  // 运行时 RTK 门控与段距限幅照常生效。
+  if (!t.imported && TrackStore::HasNonFixedRtkPoint(t)) {
     if (errToken) *errToken = "rtkpoint";
     return -7;
   }
@@ -1247,7 +1249,7 @@ bool FlightController::DoRunTrack(void) {
     PublishTrackEvent("ABORT");
     return false;
   }
-  if (TrackStore::HasNonFixedRtkPoint(t)) {
+  if (!t.imported && TrackStore::HasNonFixedRtkPoint(t)) {
     Notify("航迹执行中止: 航迹含非固定解采集点");
     trackState_.store((int)TrackState::FAILED);
     PublishTrackEvent("ERR");
@@ -1339,8 +1341,10 @@ bool FlightController::DoRunTrack(void) {
     target.altitude = curPos.altitude + (wp.relH - curRel);
     target.satelliteNum = curPos.satelliteNum;
 
-    // 交叉校验: 换算出的椭球高应与采集时的椭球高接近, 否则说明换了起飞点或基准漂移
-    if (fabs(target.altitude - wp.altEll) > conf_.trackAltCrossCheckM) {
+    // 交叉校验: 换算出的椭球高应与采集时的椭球高接近, 否则说明换了起飞点或基准漂移。
+    // 导入航迹无采集椭球高基准(altEll=0 哨兵), 豁免此项; 相对高换算仍生效。
+    if (!t.imported &&
+        fabs(target.altitude - wp.altEll) > conf_.trackAltCrossCheckM) {
       Notify("航迹执行中止: 第 %d 点高度基准漂移 %.1f m(椭球高不匹配)", k + 1,
              fabs(target.altitude - wp.altEll));
       trackState_.store((int)TrackState::ABORTED);

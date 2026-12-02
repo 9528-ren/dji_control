@@ -833,6 +833,83 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
+  // ==== 外部喂航迹(网页编排): PUT / PTP / PTE 三段式 ====
+  // PUT,<name>,<total>       开导入缓冲(同名检查在 PTE 落盘时做)
+  // PTP,<name>,<seq>,<lat>,<lon>,<relH>,<gPitch>  逐点喂入(1-based)
+  // PTE,<name>[,FORCE]       校验完整性并落盘为导入航迹
+  // 与机上采集会话完全独立, 不影响 BEGIN/CAPTURE/SAVE。
+  // 状态只在命令处理线程读写; MOP 与网络两路并发时由静态互斥保护。
+  if (verb == "PUT" || verb == "PTP" || verb == "PTE") {
+    static std::mutex s_putMutex;
+    static std::string s_putName;
+    static int s_putTotal = 0;
+    static std::vector<S_TrackPoint> s_putPts;
+    std::lock_guard<std::mutex> plk(s_putMutex);
+    if (verb == "PUT") {
+      if (f.size() < 5) { emitErr("badcmd"); return; }
+      std::string name = TrackStore::DecodeName(f[3]);
+      int total = atoi(f[4].c_str());
+      if (!TrackStore::IsValidName(name)) { emitErr("badname"); return; }
+      if (total < 1 || (size_t)total > TrackStore::kMaxPoints) {
+        emitErr("range"); return;
+      }
+      s_putName = name;
+      s_putTotal = total;
+      s_putPts.clear();
+      s_putPts.reserve((size_t)total);
+      snprintf(buf, sizeof(buf), "OK,%d", total);
+      emit(buf);
+      return;
+    }
+    if (verb == "PTP") {
+      if (f.size() < 9) { emitErr("badcmd"); return; }
+      std::string name = TrackStore::DecodeName(f[3]);
+      if (s_putName.empty() || name != s_putName) { emitErr("noput"); return; }
+      int seq = atoi(f[4].c_str());
+      if (seq != (int)s_putPts.size() + 1 || seq > s_putTotal) {
+        emitErr("seq"); return;
+      }
+      S_TrackPoint p{};
+      p.lat = atof(f[5].c_str());
+      p.lon = atof(f[6].c_str());
+      p.relH = (float)atof(f[7].c_str());
+      p.gPitch = (float)atof(f[8].c_str());
+      // 合理性预检(与存储导入同一套闸), 坏点当场拒绝而不是攒到最后
+      if (!(fabs(p.lat) <= 90.0 && fabs(p.lon) <= 180.0) ||
+          (fabs(p.lat) < 1e-6 && fabs(p.lon) < 1e-6) ||
+          !(p.relH >= 1.0f && p.relH <= 500.0f) ||
+          p.gPitch < -180.0f || p.gPitch > 180.0f) {
+        emitErr("point"); return;
+      }
+      s_putPts.push_back(p);
+      snprintf(buf, sizeof(buf), "OK,%d", seq);
+      emit(buf);
+      return;
+    }
+    // PTE
+    if (f.size() < 4) { emitErr("badcmd"); return; }
+    std::string name = TrackStore::DecodeName(f[3]);
+    if (s_putName.empty() || name != s_putName) { emitErr("noput"); return; }
+    if ((int)s_putPts.size() != s_putTotal) { emitErr("incomplete"); return; }
+    bool force = (f.size() >= 5 && f[4] == "FORCE");
+    int r = track_->ImportTrack(name, s_putPts, force);
+    s_putName.clear();
+    s_putTotal = 0;
+    s_putPts.clear();
+    if (r == 0) {
+      emit("OK,IMPORTED");
+    } else if (r == -1) {
+      emitErr("badname");
+    } else if (r == -3) {
+      emitErr("exists");
+    } else if (r == -6) {
+      emitErr("point");
+    } else {
+      emitErr("io");
+    }
+    return;
+  }
+
   if (verb == "CAPTURE") {
     S_TrackPoint pt{}; // 值初始化, 全零
     const char *errTok = "pos";
