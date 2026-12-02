@@ -67,7 +67,12 @@ int64_t PipelineM3Gimbal::Init(void) {
       std::string cert =
           conf_->GetStringPara("Net Info", "tls_cert", "");
       std::string key = conf_->GetStringPara("Net Info", "tls_key", "");
-      mopCmd_->StartNetBridge((uint16_t)port, cert, key);
+      std::string token = conf_->GetStringPara("Net Info", "token", "");
+      if (token.empty()) {
+        MAICRO_WARN("netbridge: no token configured; LAN use only, "
+                    "do NOT expose to public internet");
+      }
+      mopCmd_->StartNetBridge((uint16_t)port, cert, key, token);
     } else {
       MAICRO_INFO("netbridge: disabled by cfg");
     }

@@ -180,11 +180,13 @@ bool WriteN(const Conn &c, const uint8_t *p, size_t n) {
 namespace maicro {
 
 int NetBridge::Start(uint16_t port, LineHandler onLine,
-                     const std::string &tlsCert, const std::string &tlsKey) {
+                     const std::string &tlsCert, const std::string &tlsKey,
+                     const std::string &token) {
   port_ = port;
   onLine_ = std::move(onLine);
   tlsCert_ = tlsCert;
   tlsKey_ = tlsKey;
+  token_ = token;
   if (!tlsCert_.empty() && !tlsKey_.empty()) {
     LoadTls();
     if (g_tls.ok) {
@@ -291,6 +293,31 @@ bool NetBridge::Handshake(Client &c) {
     if (head.size() >= 4 &&
         head.compare(head.size() - 4, 4, "\r\n\r\n") == 0)
       break;
+  }
+  // ---- 访问令牌校验(token_ 非空时强制): GET /?token=xxx HTTP/1.1 ----
+  // 常量时间比较, 不匹配回 401。公网暴露时这是唯一门禁, 必须配置。
+  if (!token_.empty()) {
+    std::string got;
+    size_t tp = head.find("token=");
+    if (tp != std::string::npos) {
+      size_t ts = tp + 6;
+      size_t te = ts;
+      while (te < head.size() && head[te] != ' ' && head[te] != '&' &&
+             head[te] != '\r' && head[te] != '\n')
+        ++te;
+      got = head.substr(ts, te - ts);
+    }
+    bool ok = got.size() == token_.size();
+    unsigned char diff = (unsigned char)(got.size() ^ token_.size());
+    for (size_t i = 0; i < token_.size(); ++i)
+      diff |= (unsigned char)((i < got.size() ? got[i] : 0) ^ token_[i]);
+    if (!ok || diff != 0) {
+      MAICRO_WARN("netbridge: rejected handshake (bad token)");
+      const char *deny = "HTTP/1.1 401 Unauthorized\r\n"
+                         "Connection: close\r\nContent-Length: 0\r\n\r\n";
+      WriteN(conn, (const uint8_t *)deny, strlen(deny));
+      return false;
+    }
   }
   const std::string tag = "Sec-WebSocket-Key:";
   size_t pos = head.find(tag);

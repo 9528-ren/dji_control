@@ -28,8 +28,9 @@ extern thread_local uint64_t tl_netRouteGen;
  * (thread_local 路由, 见 MopCommandServer::QueueResponse);
  * HB/RTK/POS/EVT 等主动事件广播给所有连接。
  *
- * 安全边界: 仅面向受控内网(与 SSH 同暴露面), 无鉴权无 TLS;
- * 不得直接暴露公网。单帧上限 64KB, 连接数上限 4。
+ * 安全边界: token 非空时握手校验 ?token= 查询参数(常量时间比较),
+ * 不匹配直接拒绝; token 为空仅限受控内网。公网暴露必须设 token + TLS。
+ * 单帧上限 64KB, 连接数上限 4。
  */
 class NetBridge {
 public:
@@ -41,8 +42,10 @@ public:
   /// 启动监听线程。失败只返回非 0, 不影响载荷其余功能。
   /// tlsCert/tlsKey 非空且系统有 libssl 时, 同端口自动识别 TLS:
   /// 首字节 0x16 走 WSS(HTTPS 预览页可连), 否则走明文 WS。
+  /// token 非空时要求握手 URL 带 ?token=<值>, 否则 401 拒绝。
   int Start(uint16_t port, LineHandler onLine,
-            const std::string &tlsCert = "", const std::string &tlsKey = "");
+            const std::string &tlsCert = "", const std::string &tlsKey = "",
+            const std::string &token = "");
   void Stop();
 
   /// 广播一行给所有已握手连接(自动补 \n)。线程安全, 慢客户端丢行不阻塞。
@@ -74,6 +77,7 @@ private:
   std::atomic<bool> running_{false};
   void *sslCtx_ = nullptr; // SSL_CTX*, libssl 动态加载失败时为空(仅明文)
   std::string tlsCert_, tlsKey_;
+  std::string token_; // 访问令牌(空=不校验, 仅限内网)
   LineHandler onLine_;
   std::thread acceptThread_;
   std::mutex clientsMtx_;
