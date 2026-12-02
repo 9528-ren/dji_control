@@ -890,6 +890,17 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
         p.speed = (float)atof(f[12].c_str());
         if (!(p.speed >= 0.0f && p.speed <= 15.0f)) { emitErr("point"); return; }
       }
+      // f[13]=云台偏航(空/-=不动), f[14]=云台横滚(空/-=不动)
+      if (f.size() > 13 && !f[13].empty() && f[13] != "-") {
+        p.gYaw = (float)atof(f[13].c_str());
+        if (!(p.gYaw >= -180.0f && p.gYaw <= 180.0f)) { emitErr("point"); return; }
+        p.gYawAct = 1;
+      }
+      if (f.size() > 14 && !f[14].empty() && f[14] != "-") {
+        p.gRoll = (float)atof(f[14].c_str());
+        if (!(p.gRoll >= -45.0f && p.gRoll <= 45.0f)) { emitErr("point"); return; }
+        p.gRollAct = 1;
+      }
       // 合理性预检(与存储导入同一套闸), 坏点当场拒绝而不是攒到最后
       if (!(fabs(p.lat) <= 90.0 && fabs(p.lon) <= 180.0) ||
           (fabs(p.lat) < 1e-6 && fabs(p.lon) < 1e-6) ||
