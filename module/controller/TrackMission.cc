@@ -17,6 +17,13 @@ void Offset(const S_MaicroPosition &from, const S_MaicroPosition &to, double &n,
 }
 void TrackMission::Init(FlightContext *ctx, TrackMissionConfig config, Event event) {
   ctx_=ctx; conf_=config; event_=event;
+  // sim: 模拟器无真实云台/快门机械延迟, 收紧到位确认与等待节奏提速;
+  // 真机保持保守默认(拍照/构图稳定需要)。
+  if(conf_.simMode){
+    conf_.settleMs=150;
+    conf_.aimMoveWaitMs=150;
+    conf_.gimbalStableMs=100;
+  }
 }
 bool TrackMission::Cancelled() const { return abort_.load() || ctx_->Worker().HasPending(); }
 void TrackMission::Publish(const char *state, const char *detail, int index) {
@@ -348,7 +355,10 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
     // Keep the existing forward/level operation between legs. There is no
     // angle-confirmation wait and no angle-based failure path.
     Publish("RUN","heading_gimbal",i+1);
-    if(const char *err=LevelGimbal("heading",std::min(1500u,conf_.gimbalTimeoutMs)))return Finish(err);
+    // sim: 无真实云台, 回中+稳定等待纯耗时, 跳过; 真机保留(拍照构图需要)。
+    if(!conf_.simMode){
+      if(const char *err=LevelGimbal("heading",std::min(1500u,conf_.gimbalTimeoutMs)))return Finish(err);
+    }
     Publish("RUN","flying",i+1);
     // 每点速度(v16): wp.speed>0 用点速度(夹到设置合法域), 否则用全局
     float legSpeed=speed;

@@ -1231,7 +1231,8 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       emitErr("badname");
       return;
     }
-    TrackFlightSettings settings;float speed=0.3f;
+    // 默认 2m/s(原0.3过慢, 10m航迹要飞半分钟); 点速度/EXEC_V2 仍可覆盖。
+    TrackFlightSettings settings;float speed=2.0f;
     if(verb=="EXEC_V2") {
       if(!parseSettings(5,settings)){emitErr("badsettings");return;}
       speed=settings.horizontal;
