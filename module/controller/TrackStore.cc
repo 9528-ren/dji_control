@@ -553,16 +553,35 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.rtkSol = (uint8_t)sol;
     p.tsMs = (int64_t)tsms;
     // 拍照标记列位置随格式而异:
-    //  14 字段(对方 v2 基线): f[13]=拍照标记
-    //  16/19 字段(我方 v14/v16 旧文件): f[13]=dwell f[14]=yawAct f[15]=photo
+    //  新格式(合并后 Serialize 产物): 14/16/19 字段一律 f[13]=拍照标记;
+    //    16: f[14]=dwell f[15]=yawAct; 19: 再 + f[16]=speed f[17]=gYawAct f[18]=gRollAct
+    //  旧格式(我方 v14/v16 历史文件): 16/19 字段 f[13]=dwell f[14]=yawAct f[15]=photo
+    // 判别: 16/19 字段时 f[13] 为 0/1 整数 => 新格式; 含小数点 => 旧格式 dwell。
     // photo 与 takePhoto 双向同步。
-    if (f.size() == kWpFieldCount + 1) {
+    const bool newFmt = (f.size() == kWpFieldCount + 1) ||
+                        ((f.size() == kWpFieldCount + 3 ||
+                          f.size() == kWpFieldCount + 6) &&
+                         (f[13] == "0" || f[13] == "1"));
+    if (newFmt) {
       if (f[13] != "0" && f[13] != "1") { reason = "bad photo flag"; return -3; }
       p.photo = f[13] == "1" ? 1 : 0;
       p.takePhoto = p.photo != 0;
-    }
-    // 16/19 字段: 到位动作后缀 (dwellS yawAct photo)
-    if (f.size() >= kWpFieldCount + 3) {
+      if (f.size() >= kWpFieldCount + 3) {
+        double dwell = 0;
+        unsigned long ya = 0;
+        if (!ParseDouble(f[14], dwell) || !ParseUint(f[15], ya)) {
+          reason = "wp action parse";
+          return -3;
+        }
+        if (dwell < 0 || dwell > 600 || ya > 1) {
+          reason = "wp action range";
+          return -3;
+        }
+        p.dwellS = (float)dwell;
+        p.yawAct = (uint8_t)ya;
+      }
+    } else if (f.size() >= kWpFieldCount + 3) {
+      // 旧 16/19: 到位动作后缀 (dwellS yawAct photo)
       double dwell = 0;
       unsigned long ya = 0, ph = 0;
       if (!ParseDouble(f[13], dwell) || !ParseUint(f[14], ya) ||
