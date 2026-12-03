@@ -1396,6 +1396,86 @@ bool FlightController::DoRunTrack(void) {
       float s = wp.speed > 15.0f ? 15.0f : wp.speed;
       segSpeed = (uint8_t)(s < 1.0f ? 1.0f : s);
     }
+    if (conf_.simMode) {
+      // 模拟模式执行后端: 模拟器不支持航线规划任务接口(SetModeStartMission
+      // 恒拒 ret1/error4), 改用与闭环返航同款的地面系速度闭环逐点飞:
+      // 水平速度随距离收敛, 垂直速度随高度差收敛, 到位容差内稳定 0.5s。
+      // 真机(sim_mode=false)不走这里, 仍用飞控航线任务。
+      if (vehicle_->SetVelocityControlGround()) {
+        Notify("航迹执行中止: 第 %d 点速度控制不可用", k + 1);
+        trackState_.store((int)TrackState::FAILED);
+        trackIdx_.store(k);
+        PublishTrackEvent("ERR");
+        trackRunning_.store(false);
+        return false;
+      }
+      trackIdx_.store(k + 1);
+      const double kR = 6378137.0;
+      const double kDeg = kR * M_PI / 180.0;
+      uint32_t timeout = conf_.trackPointTimeoutS;
+      double estSec = (segSpeed > 0) ? (segDist / segSpeed) * 2 + 30 : 60;
+      if (estSec > timeout) timeout = (uint32_t)estSec;
+      const int maxCycles = (int)timeout * 10;  // 100ms 周期
+      int settled = 0, cycles = 0;
+      bool segOk = false, ctrlFailed = false;
+      while (cycles++ < maxCycles) {
+        if (abortTrack_.load() || worker_.HasPending()) break;
+        S_MaicroPosition cp;
+        float32_t cr = 0;
+        if (vehicle_->QueryDronePosition(cp) != 0 ||
+            vehicle_->QueryDroneRelativeHeight(cr) != 0)
+          break;
+        const double dN = (wp.lat - cp.latitude) * kDeg;
+        const double dE = (wp.lon - cp.longitude) * kDeg *
+                          cos(cp.latitude * M_PI / 180.0);
+        const double dh = sqrt(dN * dN + dE * dE);
+        const double dz = (double)wp.relH - (double)cr;
+        if (dh <= 1.0 && fabs(dz) <= 0.5) {
+          vehicle_->FeedVelocityVector(0, 0, 0, 0);
+          if (++settled >= 5) {
+            segOk = true;
+            break;
+          }
+          if (!worker_.SleepMs(100)) break;
+          continue;
+        }
+        settled = 0;
+        double sp = dh * 0.5;
+        if (sp < 0.3) sp = 0.3;
+        if (sp > (double)segSpeed) sp = (double)segSpeed;
+        float32_t vN = dh > 1e-6 ? (float32_t)(dN / dh * sp) : 0;
+        float32_t vE = dh > 1e-6 ? (float32_t)(dE / dh * sp) : 0;
+        float32_t vz = (float32_t)(dz * 1.0);
+        if (vz > 2.0f) vz = 2.0f;
+        if (vz < -2.0f) vz = -2.0f;
+        if (vehicle_->FeedVelocityVector(vN, vE, vz, 0)) {
+          ctrlFailed = true;
+          break;
+        }
+        if (cycles % 20 == 0) PublishTrackEvent("RUN");
+        if (!worker_.SleepMs(100)) break;
+      }
+      for (int i = 0; i < 5; ++i) {
+        vehicle_->FeedVelocityVector(0, 0, 0, 0);
+        worker_.SleepMs(50);
+      }
+      if (!segOk) {
+        if (abortTrack_.load() || worker_.HasPending()) {
+          Notify("航迹执行中止于第 %d 点", k + 1);
+          trackState_.store((int)TrackState::ABORTED);
+        } else if (ctrlFailed) {
+          Notify("航迹执行中止: 第 %d 点速度指令被拒", k + 1);
+          trackState_.store((int)TrackState::FAILED);
+        } else {
+          Notify("航迹执行中止: 第 %d 点飞行超时", k + 1);
+          trackState_.store((int)TrackState::ABORTED);
+        }
+        trackIdx_.store(k);
+        PublishTrackEvent(ctrlFailed ? "ERR" : "ABORT");
+        trackRunning_.store(false);
+        return false;
+      }
+    } else {
     if (vehicle_->FlyToPosition(target, mea, segSpeed)) {
       // 拒飞是系统性故障(不在空中/GPS无效/模式冲突), 跳过无意义, 中止整条
       Notify("航迹执行中止: 第 %d 点飞控拒绝任务", k + 1);
@@ -1465,6 +1545,7 @@ bool FlightController::DoRunTrack(void) {
         return false;
       }
     }
+    }  // end else(真机航线任务后端)
 
     // 云台回放: 只用相对角, 绝不触碰 roll/yaw(绝对模式会把它们归零)
     S_MaicroGimbalAngles now;
