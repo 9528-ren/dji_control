@@ -155,9 +155,11 @@ bool FlightController::PostCmd(FlightCmd cmd, bool *ignored) {
   // that only on the worker was too late: MarkInterrupted had cleared its
   // prepared flags and permanently locked formation first.
   if (cmd == FlightCmd::TAKEOFF && vehicle_) {
-    VehicleTelemetry sample{};
-    if (vehicle_->ReadTelemetry(sample) &&
-        sample.status == MAICRO_FLIGHT_STATUS_IN_AIR) {
+    // 用实时查询而非遥测槽: 载荷重启后模拟器把飞机重置回地面, 但遥测槽
+    // 可能残留重启前的"空中"旧值, 用槽判重会把必要起飞误忽略。
+    E_MaicroFlightStatus st = MAICRO_FLIGHT_STATUS_STOPED;
+    if (vehicle_->QueryDroneStatus(st) == 0 &&
+        st == MAICRO_FLIGHT_STATUS_IN_AIR) {
       if (ignored) *ignored = true;
       MAICRO_INFO("VOICE_FORMATION_STATE_V2 ignored TAKEOFF: already airborne; "
                   "voice generation and formation reference unchanged");
