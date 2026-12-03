@@ -552,26 +552,32 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.satNum = (uint16_t)sat;
     p.rtkSol = (uint8_t)sol;
     p.tsMs = (int64_t)tsms;
-    // 第14列=拍照标记(对方 v2 基线)。photo 与 takePhoto 双向同步。
-    if (f.size() >= kWpFieldCount + 1) {
+    // 拍照标记列位置随格式而异:
+    //  14 字段(对方 v2 基线): f[13]=拍照标记
+    //  16/19 字段(我方 v14/v16 旧文件): f[13]=dwell f[14]=yawAct f[15]=photo
+    // photo 与 takePhoto 双向同步。
+    if (f.size() == kWpFieldCount + 1) {
       if (f[13] != "0" && f[13] != "1") { reason = "bad photo flag"; return -3; }
       p.photo = f[13] == "1" ? 1 : 0;
       p.takePhoto = p.photo != 0;
     }
-    // 16/19 字段: 到位动作后缀 (dwellS yawAct)
+    // 16/19 字段: 到位动作后缀 (dwellS yawAct photo)
     if (f.size() >= kWpFieldCount + 3) {
       double dwell = 0;
-      unsigned long ya = 0;
-      if (!ParseDouble(f[14], dwell) || !ParseUint(f[15], ya)) {
+      unsigned long ya = 0, ph = 0;
+      if (!ParseDouble(f[13], dwell) || !ParseUint(f[14], ya) ||
+          !ParseUint(f[15], ph)) {
         reason = "wp action parse";
         return -3;
       }
-      if (dwell < 0 || dwell > 600 || ya > 1) {
+      if (dwell < 0 || dwell > 600 || ya > 1 || ph > 1) {
         reason = "wp action range";
         return -3;
       }
       p.dwellS = (float)dwell;
       p.yawAct = (uint8_t)ya;
+      p.photo = (uint8_t)ph;
+      p.takePhoto = ph != 0;
     }
     // 19 字段: 飞行规格后缀 (speed gYawAct gRollAct)
     if (f.size() == kWpFieldCount + 6) {
