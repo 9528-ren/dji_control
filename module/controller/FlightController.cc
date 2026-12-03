@@ -1255,6 +1255,15 @@ bool FlightController::DoRunTrack(void) {
     trackState_.store((int)TrackState::ABORTED);
     return false;
   }
+  // 取得飞行控制权: 指点飞行任务(SetModeStartMission)要求载荷持有控制权,
+  // 否则飞控拒绝(ret 1 / error 4)。与 DoGoHome 一致; 执行期间不释放,
+  // 供逐点任务与到位后的机头转向/速度刹停使用, 降落/返航命令会自行重新取得。
+  if (vehicle_->StartFlightControl()) {
+    Notify("航迹执行中止: 获取飞行控制权失败");
+    trackState_.store((int)TrackState::FAILED);
+    PublishTrackEvent("ERR");
+    return false;
+  }
   uint8_t sol = 0;
   if (!WaitRtkStable(5, 200, sol)) {
     Notify("航迹执行中止: RTK 未达稳定固定解(状态 %u)", sol);
