@@ -193,6 +193,8 @@ void MopCommandServer::AcceptLoop(void) {
         sendQueue_.clear();
         detSlot_.clear();  // P2 槽同样清: 旧会话的框不得串到新客户端
         rtkSlot_.clear();
+        posSlot_.clear();
+        fltSlot_.clear();
         lastBusySend_ = std::chrono::steady_clock::time_point{};
       }
       if (evicted) {
@@ -315,6 +317,8 @@ void MopCommandServer::HandleClient(T_DjiMopChannelHandle clientCn,
     sendQueue_.clear();
     detSlot_.clear();  // 同上: 会话结束清 P2 槽
     rtkSlot_.clear();
+    posSlot_.clear();
+    fltSlot_.clear();
     lastBusySend_ = std::chrono::steady_clock::time_point{};
   }
 
@@ -415,7 +419,8 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
       auto nextHb = lastHb + std::chrono::milliseconds(kHeartbeatIntervalMs);
       sendCond_.wait_until(lk, nextHb, [&] {
         return !urgent_.empty() || !sendQueue_.empty() || !detSlot_.empty() ||
-               !rtkSlot_.empty() || !sessionValid();
+               !rtkSlot_.empty() || !posSlot_.empty() || !fltSlot_.empty() ||
+               !sessionValid();
       });
       if (!sessionValid())
         return;
@@ -450,6 +455,39 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
         rtkSlot_ = rbuf;  // 独立 P2 槽, 不与 DET 互相覆盖
         sendCond_.notify_one();
       }
+      // **约 2Hz 主动上报位置与飞行状态**(POS/FLT)。
+      // 网络口 NetPushLoop 早就推这两条; MOP 口此前只推 RTK, 导致经 App 桥接
+      // 上云的网页拿不到位置/状态。这里补齐, 格式与网络口完全一致。
+      // POS 需要有效定位才发(无定位时经纬度为 0, 发了反而污染地图)。
+      if (std::chrono::steady_clock::now() - lastPosPush_ >=
+          std::chrono::milliseconds(500)) {
+        lastPosPush_ = std::chrono::steady_clock::now();
+        if (flight_) {
+          E_MaicroFlightStatus fs = flight_->Status();
+          char fbuf[32];
+          snprintf(fbuf, sizeof(fbuf), "FLT,%u\n", (unsigned)fs);
+          fltSlot_ = fbuf;
+        }
+        if (vehicle_) {
+          S_MaicroPosition pos;
+          float32_t relH = 0, yaw = 0;
+          if (vehicle_->QueryDronePosition(pos) == 0 &&
+              (fabs(pos.latitude) > 1e-6 || fabs(pos.longitude) > 1e-6)) {
+            vehicle_->QueryDroneRelativeHeight(relH);
+            vehicle_->QueryDroneYaw(yaw);
+            uint8_t sol = 0, net = 0;
+            bool fixed = false;
+            uint16_t sat = 0;
+            if (flight_) flight_->QueryRtkStatus(sol, fixed, sat, net);
+            char pbuf[128];
+            snprintf(pbuf, sizeof(pbuf), "POS,%.7f,%.7f,%.1f,%.0f,%u\n",
+                     pos.latitude, pos.longitude, (double)relH, (double)yaw,
+                     (unsigned)sol);
+            posSlot_ = pbuf;
+          }
+        }
+        sendCond_.notify_one();
+      }
       // **取条目时必须连带复核会话号**: 条件等待醒来与真正取出之间可能已被接管,
       // 此时条目属于新会话, 旧会话不得取走。
       if (sessionSeq_.load() != session) {
@@ -476,6 +514,17 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
         // RTK 优先于 DET: 1Hz 低频且是用户要看的状态, 不能被 30fps 框饿死。
         item = std::move(rtkSlot_);
         rtkSlot_.clear();
+      } else if (!posSlot_.empty() &&
+                 nowTp - lastBusySend_ >=
+                     std::chrono::milliseconds(kIdleGapMs)) {
+        // POS 次之: 地图标点要靠它, 约 2Hz。
+        item = std::move(posSlot_);
+        posSlot_.clear();
+      } else if (!fltSlot_.empty() &&
+                 nowTp - lastBusySend_ >=
+                     std::chrono::milliseconds(kIdleGapMs)) {
+        item = std::move(fltSlot_);
+        fltSlot_.clear();
       } else if (!detSlot_.empty() &&
                  nowTp - lastBusySend_ >=
                      std::chrono::milliseconds(kIdleGapMs)) {
@@ -485,7 +534,8 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
       } else {
         // 无可发或 P2 尚未到空闲窗口: 回到条件等待。
         // 若槽非空只是在等空闲窗口, 需定时醒来复查, 否则会睡到下次心跳。
-        if (!detSlot_.empty() || !rtkSlot_.empty()) {
+        if (!detSlot_.empty() || !rtkSlot_.empty() || !posSlot_.empty() ||
+            !fltSlot_.empty()) {
           sendCond_.wait_for(lk, std::chrono::milliseconds(kIdleGapMs));
         }
         continue;

@@ -128,8 +128,14 @@ private:
   // 星数冲掉, 导致星数几乎发不出去。
   std::string detSlot_;
   std::string rtkSlot_;
+  // POS(位置/相对高/机头朝向)与 FLT(飞行状态)各自独立 P2 槽。
+  // 经 App 桥接上云时网页地图/状态条要靠它们, 与网络口 NetPushLoop 同格式。
+  std::string posSlot_;
+  std::string fltSlot_;
   // 上次 1Hz RTK 上报时刻(SendLoop 局部即可, 但放成员便于将来其他路径复用)。
   std::chrono::steady_clock::time_point lastRtkPush_{};
+  // POS/FLT 约 2Hz 推送节流点(独立于 RTK 的 1Hz)。
+  std::chrono::steady_clock::time_point lastPosPush_{};
   // 上次发送 P0/P1 的时刻, 用于 P2 空闲门控(距上次业务发送足够久才发高频)。
   std::chrono::steady_clock::time_point lastBusySend_{};
   std::mutex sendMutex_;
