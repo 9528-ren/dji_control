@@ -19,6 +19,7 @@ struct TrackMissionConfig {
   unsigned gimbalRetryMs = 200;
   unsigned aimMoveWaitMs = 600;
   bool autoConfirmLanding = false;
+  bool simMode = false;  // 模拟器: 控制权确认宽容(事件上报慢/缺失)
 };
 struct TrackMissionStatus {
   std::string state = "IDLE", detail = "-", name;

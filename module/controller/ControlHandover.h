@@ -10,14 +10,18 @@ namespace maicro {
 // an RC/MSDK takeover must never be overwritten by a late STOP or cleanup.
 // Success means our controller has stopped and an external owner was observed;
 // it does not certify that the aircraft is motionless or that obstacles are absent.
-inline const char *WaitForTrackControl(VehicleBase *v,TaskWorker *worker) {
-  for(int i=0;i<40;++i) {
+inline const char *WaitForTrackControl(VehicleBase *v,TaskWorker *worker,bool simLenient=false) {
+  // sim: 模拟器所有权事件上报慢/缺失, 窗口放宽到2s; 超时且非INTERNAL时,
+  // Obtain 已成功即放行(模拟器无真实接管风险)。真机保持400ms严格确认。
+  const int tries = simLenient ? 200 : 40;
+  for(int i=0;i<tries;++i) {
     if(worker->HasPending())return "interrupted";
     const auto owner=v->ControlOwnerSnapshot();
     if(owner==FlightControlOwner::PSDK)return nullptr;
     if(owner==FlightControlOwner::INTERNAL)return "authority";
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
+  if(simLenient && v->ControlOwnerSnapshot()!=FlightControlOwner::INTERNAL) return nullptr;
   return "control_acquire_unconfirmed";
 }
 inline const char *StopAndReleaseControl(VehicleBase *v, TaskWorker *worker=nullptr) {

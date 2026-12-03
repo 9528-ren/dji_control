@@ -320,7 +320,7 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
   externalLoss_=ctx_->Vehicle()->ExternalControlLossCount();
   if (ctx_->Vehicle()->StartFlightControl()) return Finish("authority");
   acquired_=true;
-  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker()))return Finish(err);
+  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker(),conf_.simMode))return Finish(err);
   if (ctx_->Vehicle()->SetVelocityControlGround()) return Finish("mode");
   // Commit a new origin only once the replay really has flight control. A
   // rejected attempt must not replace the previous valid return reference.
@@ -389,7 +389,7 @@ bool TrackMission::ReturnToStart(const TrackHomeReturn &request) {
   loss_=ctx_->Vehicle()->ControlLossCount();externalLoss_=ctx_->Vehicle()->ExternalControlLossCount();
   if(ctx_->Vehicle()->StartFlightControl())return Finish("authority");
   acquired_=true;
-  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker()))return Finish(err);
+  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker(),conf_.simMode))return Finish(err);
   if(ctx_->Vehicle()->SetVelocityControlGround())return Finish("mode");
   if(trace_.Page("-",0,0).runId=="-") {
     S_Track empty;empty.name="航迹返航";

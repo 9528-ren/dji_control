@@ -98,6 +98,7 @@ int64_t FlightController::Init(VehicleBase *vehicle, const S_FlightConf &conf) {
   trackConfig.altitudeCrossCheck=conf_.trackAltCrossCheckM;
   trackConfig.autoConfirmLanding=conf_.autoConfirmLanding;
   trackConfig.gimbalSettleMs=conf_.trackGimbalSettleMs;
+  trackConfig.simMode=conf_.simMode;
   trackMission_.Init(this,trackConfig,[this](const TrackMissionStatus &s) {
     // Older cleanup cannot overwrite the next queued command's status.
     if (worker_.HasPending()) return;
