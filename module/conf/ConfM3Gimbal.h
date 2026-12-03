@@ -48,6 +48,7 @@ class ConfM3Gimbal : public ConfBase {
   bool trackRequireNetworkRtk;   // 是否额外要求负载网络RTK处于传输态
   bool trackStopOnRtkLoss;       // 掉解时是否用最后可信坐标强制停住
   bool simMode;                  // 模拟模式: 航迹执行豁免RTK门槛(仅模拟器)
+  bool trackLinklossAbort;       // 失联保护: 执行中控制链路全断5s自动中止
 
  private:
   double GetDoublePara(const std::string &s_type, const std::string &key_words,

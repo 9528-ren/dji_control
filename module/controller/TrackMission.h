@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <mutex>
 #include "FlightContext.h"
@@ -20,6 +21,7 @@ struct TrackMissionConfig {
   unsigned aimMoveWaitMs = 600;
   bool autoConfirmLanding = false;
   bool simMode = false;  // 模拟器: 控制权确认宽容(事件上报慢/缺失)
+  bool linklossAbort = true;  // 失联保护: 控制链路全断5s自动中止刹停
 };
 struct TrackMissionStatus {
   std::string state = "IDLE", detail = "-", name;
@@ -76,5 +78,6 @@ class TrackMission {
   std::string photoReceiptFingerprint_;
   int photoReceiptIndex_=0;
   uint32_t photoReceiptLandings_=0;
+  mutable std::chrono::steady_clock::time_point linkDownSince_{};
 };
 } // namespace maicro

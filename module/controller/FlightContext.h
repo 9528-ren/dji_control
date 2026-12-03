@@ -50,6 +50,8 @@ public:
 
   /// 向 Pilot 浮窗推送一条提示
   virtual void Notify(const std::string &msg) = 0;
+  /// 任一控制链路(MOP/网口)存活。失联保护判据; 默认 true(无注入时不误杀)。
+  virtual bool ControlLinkAlive() { return true; }
   virtual bool ReadGroundHome(GroundTakeoffPoint &out) {
     return Vehicle()->ReadGroundTakeoffPoint(out);
   }

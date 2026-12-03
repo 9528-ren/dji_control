@@ -73,6 +73,13 @@ public:
   /// 网络指令入口(NetBridge 收线程调用), 语义与 MOP 收包一行完全一致。
   void DispatchNetLine(const std::string &line);
 
+  /// 任一控制链路存活(MOP 会话或网络口客户端)。失联保护判据, 线程安全。
+  bool HasControlLink() {
+    if (clientAlive_.load()) return true;
+    if (net_ && net_->ClientCount() > 0) return true;
+    return false;
+  }
+
 private:
   void NetPushLoop();
   void InitAndAccept(void);

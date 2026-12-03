@@ -73,6 +73,9 @@ typedef struct {
   // RTK 门槛(预检/入口复检/逐点复检)。在空中校验、段距限幅、卡死检测、
   // 中止抢占等其余安全检查全部保留。默认 false, 真机行为不变。
   bool simMode = false;
+  // 失联保护: 航迹执行期间 MOP 会话与网口客户端全断持续 5s → 自动中止刹停。
+  // 四机编队时某台 4G 断链不能让它闷头继续飞。默认开。
+  bool trackLinklossAbort = true;
 } S_FlightConf;
 
 /** 一次航迹执行的计划(预检产物, 不含航点数据) */
@@ -151,6 +154,9 @@ class FlightController : public FlightContext {
   E_MaicroFlightStatus Status() override { return GetStatus(); }
   uint8_t DisplayMode() override { return GetDisplayMode(); }
   void Notify(const std::string &msg) override;
+  bool ControlLinkAlive() override;
+  /// 注入 MOP 服务端(失联保护查询控制链路)。Pipeline 在双方创建后接线。
+  void SetLinkSource(class MopCommandServer *m) { linkSource_ = m; }
 
   // ==================== 航迹功能 ====================
 
@@ -266,6 +272,7 @@ class FlightController : public FlightContext {
 
  private:
   VehicleBase *vehicle_ = nullptr;
+  class MopCommandServer *linkSource_ = nullptr;  // 失联保护链路查询
   S_FlightConf conf_;
   TaskWorker worker_;
   Notifier notifier_ = nullptr;

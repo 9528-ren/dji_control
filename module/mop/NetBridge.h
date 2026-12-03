@@ -50,6 +50,11 @@ public:
 
   /// 广播一行给所有已握手连接(自动补 \n)。线程安全, 慢客户端丢行不阻塞。
   void Broadcast(const std::string &line);
+  /// 当前已握手客户端数(失联保护判据)。线程安全。
+  size_t ClientCount() {
+    std::lock_guard<std::mutex> lk(clientsMtx_);
+    return clients_.size();
+  }
   /// 只发给当前指令发起连接(在指令处理线程内调用)。无路由时静默丢弃。
   void SendToDispatcher(const std::string &line);
 

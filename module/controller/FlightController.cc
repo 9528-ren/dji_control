@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "MaicroLogger.inl"
+#include "mop/MopCommandServer.h"
 
 namespace maicro {
 // 离地高度低于该值时视为触发降落保护, 需确认降落(参考 PSDK 官方 sample)
@@ -99,6 +100,7 @@ int64_t FlightController::Init(VehicleBase *vehicle, const S_FlightConf &conf) {
   trackConfig.autoConfirmLanding=conf_.autoConfirmLanding;
   trackConfig.gimbalSettleMs=conf_.trackGimbalSettleMs;
   trackConfig.simMode=conf_.simMode;
+  trackConfig.linklossAbort=conf_.trackLinklossAbort;
   trackMission_.Init(this,trackConfig,[this](const TrackMissionStatus &s) {
     // Older cleanup cannot overwrite the next queued command's status.
     if (worker_.HasPending()) return;
@@ -1035,6 +1037,11 @@ E_MaicroFlightStatus FlightController::GetStatus(void) {
   E_MaicroFlightStatus status = MAICRO_FLIGHT_STATUS_STOPED;
   vehicle_->QueryDroneStatus(status);
   return status;
+}
+
+/// 任一控制链路存活(MOP 会话或网口客户端)。未注入时按存活处理, 不误杀。
+bool FlightController::ControlLinkAlive() {
+  return linkSource_ ? linkSource_->HasControlLink() : true;
 }
 
 /// 查询当前飞行模式码(见 E_MaicroDisplayMode)。

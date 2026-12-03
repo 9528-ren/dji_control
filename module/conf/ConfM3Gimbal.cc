@@ -80,6 +80,9 @@ int ConfM3Gimbal::ParseConfFile(const std::string &filePath) {
     MAICRO_WARN("[Track Info] sim_mode=1: 航迹执行不要求 RTK 固定解, "
                 "仅限模拟器使用, 真机务必关闭!");
   }
+  // 失联保护: 执行期间控制链路全断5s自动中止刹停。默认开。
+  trackLinklossAbort =
+      GetBoolPara("Track Info", "track_linkloss_abort", true);
 
   if (userAppName.empty() || userAppID.empty() || userAppKey.empty() ||
       userAppLicense.empty() || userDeveloperAccount.empty()) {

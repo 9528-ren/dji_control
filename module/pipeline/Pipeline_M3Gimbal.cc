@@ -50,6 +50,8 @@ int64_t PipelineM3Gimbal::Init(void) {
     MAICRO_ERROR("mop cmd server init error");
     // 不阻止启动, widget 仍可用
   }
+  // 失联保护: 航迹执行期间经 MOP 查询控制链路(MOP会话/网口客户端)存活。
+  if (flight_ && mopCmd_) flight_->SetLinkSource(mopCmd_.get());
 
   // 视觉(拉流+检测+画框): 必须在 StartApplication 之后, 且失败不阻止启动。
   // 只加载模型不自动拉流 —— 拉流会占图传带宽, 由 MOP 指令按需开启。
@@ -339,6 +341,7 @@ int64_t PipelineM3Gimbal::InitFlight(void) {
   flightConf.trackRequireNetworkRtk = conf_->trackRequireNetworkRtk;
   flightConf.trackStopOnRtkLoss = conf_->trackStopOnRtkLoss;
   flightConf.simMode = conf_->simMode;
+  flightConf.trackLinklossAbort = conf_->trackLinklossAbort;
 
   // 航迹存储: 先于 flight_ 创建, 因为 flight_ 与 mopCmd_ 都持有它的指针。
   // Init 失败(目录不可建)不阻止服务启动 —— 云台/飞行按键仍可用,

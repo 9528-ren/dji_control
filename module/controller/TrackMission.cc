@@ -25,7 +25,23 @@ void TrackMission::Init(FlightContext *ctx, TrackMissionConfig config, Event eve
     conf_.gimbalStableMs=100;
   }
 }
-bool TrackMission::Cancelled() const { return abort_.load() || ctx_->Worker().HasPending(); }
+bool TrackMission::Cancelled() const {
+  if (abort_.load() || ctx_->Worker().HasPending()) return true;
+  // 失联保护: 控制链路(MOP会话/网口客户端)全断持续5s → 视为中止,
+  // Move/HoldWait 的 Sample 每周期都查, 退出路径会零速刹停并释放控制权。
+  if (conf_.linklossAbort) {
+    if (ctx_->ControlLinkAlive()) {
+      linkDownSince_ = Clock::time_point{};
+    } else {
+      if (linkDownSince_ == Clock::time_point{}) linkDownSince_ = Clock::now();
+      else if (Clock::now() - linkDownSince_ >= std::chrono::seconds(5)) {
+        MAICRO_ERROR("TRACK_LINKLOSS_ABORT_V1 control link down >=5s, aborting");
+        return true;
+      }
+    }
+  }
+  return false;
+}
 void TrackMission::Publish(const char *state, const char *detail, int index) {
   TrackMissionStatus value;
   { std::lock_guard<std::mutex> lock(mutex_);

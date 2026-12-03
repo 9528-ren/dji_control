@@ -480,10 +480,15 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
             bool fixed = false;
             uint16_t sat = 0;
             if (flight_) flight_->QueryRtkStatus(sol, fixed, sat, net);
-            char pbuf[128];
-            snprintf(pbuf, sizeof(pbuf), "POS,%.7f,%.7f,%.1f,%.0f,%u\n",
+            char pbuf[160];
+            // 第6列=采样时刻 epoch 毫秒(编队防撞按时间戳判滞后; 旧解析按列数兼容)
+            const long long posMs =
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::system_clock::now().time_since_epoch())
+                    .count();
+            snprintf(pbuf, sizeof(pbuf), "POS,%.7f,%.7f,%.1f,%.0f,%u,%lld\n",
                      pos.latitude, pos.longitude, (double)relH, (double)yaw,
-                     (unsigned)sol);
+                     (unsigned)sol, posMs);
             posSlot_ = pbuf;
           }
         }
@@ -1749,9 +1754,13 @@ void MopCommandServer::NetPushLoop() {
             (fabs(pos.latitude) > 1e-6 || fabs(pos.longitude) > 1e-6)) {
           vehicle_->QueryDroneRelativeHeight(relH);
           vehicle_->QueryDroneYaw(yaw);
-          snprintf(buf, sizeof(buf), "POS,%.7f,%.7f,%.1f,%.0f,%u\n",
+          const long long posMs =
+              std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::system_clock::now().time_since_epoch())
+                  .count();
+          snprintf(buf, sizeof(buf), "POS,%.7f,%.7f,%.1f,%.0f,%u,%lld\n",
                    pos.latitude, pos.longitude, (double)relH, (double)yaw,
-                   (unsigned)sol);
+                   (unsigned)sol, posMs);
           net_->Broadcast(buf);
         }
       }
