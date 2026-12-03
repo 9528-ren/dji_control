@@ -60,6 +60,10 @@ typedef struct {
   float32_t trackAltCrossCheckM = 10.0f; // 椭球高交叉校验容差(m)
   bool trackRequireNetworkRtk = false;   // 是否额外要求负载网络RTK处于传输态
   bool trackStopOnRtkLoss = false;       // 掉解时是否用最后可信坐标强制停住
+  // 模拟模式(DJI Assistant 模拟器等无 RTK 固定解环境): 仅豁免航迹执行链路的
+  // RTK 门槛(预检/入口复检/逐点复检)。在空中校验、段距限幅、卡死检测、
+  // 中止抢占等其余安全检查全部保留。默认 false, 真机行为不变。
+  bool simMode = false;
 } S_FlightConf;
 
 /** 一次航迹执行的计划(预检产物, 不含航点数据) */

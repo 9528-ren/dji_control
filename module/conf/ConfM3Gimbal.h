@@ -47,6 +47,7 @@ class ConfM3Gimbal : public ConfBase {
   int trackMaxPoints;            // 单条航迹最大航点数(仅日志提示, 上限由 TrackStore 强制)
   bool trackRequireNetworkRtk;   // 是否额外要求负载网络RTK处于传输态
   bool trackStopOnRtkLoss;       // 掉解时是否用最后可信坐标强制停住
+  bool simMode;                  // 模拟模式: 航迹执行豁免RTK门槛(仅模拟器)
 
  private:
   double GetDoublePara(const std::string &s_type, const std::string &key_words,

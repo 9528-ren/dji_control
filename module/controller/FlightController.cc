@@ -972,6 +972,12 @@ void FlightController::QueryRtkStatus(uint8_t &solution, bool &fixed,
  */
 bool FlightController::WaitRtkStable(int times, uint32_t intervalMs,
                                      uint8_t &lastSol) {
+  // 模拟模式: 模拟器无 RTK 固定解, 豁免稳定性门控(仍回填真实解状态供显示)。
+  // 仅影响航迹执行链路; 其余安全检查在空中校验/段距限幅/卡死检测处照常。
+  if (conf_.simMode) {
+    QueryRtkFixed(lastSol);
+    return true;
+  }
   for (int i = 0; i < times; ++i) {
     if (!QueryRtkFixed(lastSol)) return false;
     S_MaicroPosition pos;
@@ -1099,18 +1105,25 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     return -7;
   }
 
-  // RTK 单次门控(执行线程入口还会连续复检)
+  // RTK 单次门控(执行线程入口还会连续复检)。
+  // 模拟模式豁免: 模拟器无固定解; 其余门槛(在空中/位置有效/段距)照常。
   uint8_t sol = 0;
-  if (!QueryRtkFixed(sol)) {
-    if (errToken) *errToken = "rtk";
-    return -8;
-  }
-  if (conf_.trackRequireNetworkRtk) {
-    uint8_t ns = 0;
-    if (vehicle_->QueryNetworkRtkState(ns) != 0 || ns != 2) {
+  if (!conf_.simMode) {
+    if (!QueryRtkFixed(sol)) {
       if (errToken) *errToken = "rtk";
-      return -9;
+      return -8;
     }
+    if (conf_.trackRequireNetworkRtk) {
+      uint8_t ns = 0;
+      if (vehicle_->QueryNetworkRtkState(ns) != 0 || ns != 2) {
+        if (errToken) *errToken = "rtk";
+        return -9;
+      }
+    }
+  } else {
+    QueryRtkFixed(sol);
+    MAICRO_WARN("track precheck: sim_mode, RTK gate bypassed (sol=%u)",
+                (unsigned)sol);
   }
 
   S_MaicroPosition cur;

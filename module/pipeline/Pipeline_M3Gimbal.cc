@@ -336,6 +336,7 @@ int64_t PipelineM3Gimbal::InitFlight(void) {
   flightConf.trackAltCrossCheckM = conf_->trackAltCrossCheckM;
   flightConf.trackRequireNetworkRtk = conf_->trackRequireNetworkRtk;
   flightConf.trackStopOnRtkLoss = conf_->trackStopOnRtkLoss;
+  flightConf.simMode = conf_->simMode;
 
   // 航迹存储: 先于 flight_ 创建, 因为 flight_ 与 mopCmd_ 都持有它的指针。
   // Init 失败(目录不可建)不阻止服务启动 —— 云台/飞行按键仍可用,
