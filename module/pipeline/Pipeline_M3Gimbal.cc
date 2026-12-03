@@ -262,6 +262,8 @@ void PipelineM3Gimbal::DeInit(void) {
     mopCmd_->DeInit();   // 停 accept/收包/发送线程
     mopCmd_.reset();
   }
+  // Stop the manual gimbal writer before destroying the flight guard it reads.
+  if(gimbal_)gimbal_->DeInit();
   if (flight_) {
     flight_->DeInit();   // 停飞行执行线程
     flight_.reset();
@@ -354,6 +356,8 @@ int64_t PipelineM3Gimbal::InitFlight(void) {
   // 注入探测结果而非配置原值: 配置为 0 表示自动探测, 原值不可直接使用
   flight_->SetTrackStore(track_.get());
   flight_->SetGimbalMountPos(vehicle_->QueryGimbalMountPos());
+  if(gimbal_)gimbal_->SetRouteGuard([this]{return flight_->IsTrackRunning();},
+                                  [this]{return flight_->TrackGimbalEpoch();});
   return ret;
 }
 

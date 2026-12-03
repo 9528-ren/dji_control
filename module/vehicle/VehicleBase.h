@@ -53,6 +53,8 @@ public:
   virtual int64_t StartFlightControl(void) = 0;
   // 停止飞行控制(释放控制权)
   virtual int64_t StopFlightControl(void) = 0;
+  // Observed SDK authority owner; UNKNOWN must not be treated as confirmed RC control.
+  virtual FlightControlOwner ControlOwnerSnapshot() const { return FlightControlOwner::UNKNOWN; }
   // 起飞
   virtual int64_t FlightControlTakeoff(void) = 0;
   // 降落
@@ -61,6 +63,16 @@ public:
   virtual int64_t FlightControlConfirmLanding(void) = 0;
   // 返航
   virtual int64_t FlightControlGoHome(void) = 0;
+  // Explicit emergency hover; implementations must report unsupported/failure.
+  virtual int64_t EmergencyBrake(void) { return -1; }
+  virtual int64_t CancelAutoLanding() { return -1; }
+  // Latched from fresh ground telemetry at this flight's takeoff; never an
+  // execution-start position or a previous flight's origin.
+  virtual bool ReadGroundTakeoffPoint(GroundTakeoffPoint &out) { out={}; return false; }
+  // 相机保存位置沿用相机自身设置，返回成功仅代表拍照指令受理。
+  virtual int64_t StartTrackPhoto() { return -1; }
+  // 0=空闲/拍摄流程结束，1=拍摄中，-1=无法核实。
+  virtual int TrackPhotoState() { return -1; }
   // 飞往指定点(飞控自主规划航线), target 经纬度单位为度, 高度为椭球高
   virtual int64_t FlyToPosition(const S_MaicroPosition &target,
                                 float32_t minEnrouteHeight, uint8_t speed) = 0;
@@ -112,6 +124,9 @@ public:
   virtual int64_t QueryDroneHeightFusion(float32_t &height) = 0;
   // 查询云台角度
   virtual int64_t QueryGimbalAngles(S_MaicroGimbalAngles &angles) = 0;
+  virtual int64_t QueryTrackGimbalAngles(S_MaicroGimbalAngles &angles) { return QueryGimbalAngles(angles); }
+  // Monotonic identity of the latest received gimbal sample; 0 for legacy adapters.
+  virtual uint64_t TrackGimbalSampleSequence() const { return 0; }
   // 查询机头航向角, 单位: 度, 北为0顺时针[0,360)
   virtual int64_t QueryDroneYaw(float32_t &yawDeg) = 0;
   /*******************************************************
@@ -135,6 +150,9 @@ public:
    * 与具体业务无关, 任何闭环飞行都需要。
    */
   virtual uint32_t ControlLossCount() const { return 0; }
+  // Automatic landing may hand joystick authority to INTERNAL. Distinguish
+  // that expected transition from a person/MSDK taking over during landing.
+  virtual uint32_t ExternalControlLossCount() const { return ControlLossCount(); }
 
   // 查询 RTK 定位解状态(50=窄区固定解), 见
   // E_DjiFcSubscriptionPositionSolutionProperty

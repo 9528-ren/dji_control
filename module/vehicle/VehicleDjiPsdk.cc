@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 #include "VehicleDjiPsdk.h"
+#include "GroundTakeoffTracker.h"
+#include "controller/GimbalModePolicy.h"
 
 #include <unistd.h>
 #include <math.h>
@@ -38,6 +40,10 @@ template <class T> struct TelemetrySlot {
     return received != TelemetryClock::time_point{} &&
            now - received <= std::chrono::milliseconds(600);
   }
+  uint32_t AgeMs(TelemetryClock::time_point now) const {
+    if (received==TelemetryClock::time_point{}) return UINT32_MAX;
+    return static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now-received).count());
+  }
 };
 
 std::mutex telemetryMutex;
@@ -46,8 +52,29 @@ TelemetrySlot<T_DjiFcSubscriptionDisplaymode> slotDisplayMode;
 TelemetrySlot<T_DjiFcSubscriptionPositionFused> slotPosition;
 TelemetrySlot<T_DjiFcSubscriptionAltitudeFused> slotAltitude;
 TelemetrySlot<T_DjiFcSubscriptionQuaternion> slotAttitude;
+TelemetrySlot<T_DjiFcSubscriptionRtkPositionInfo> slotRtkSolution;
+TelemetrySlot<T_DjiFcSubscriptionGimbalAngles> slotTrackGimbalAngles;
+// Optional, observational only: unsupported diagnostics never alter flight admission.
+TelemetrySlot<T_DjiFcSubscriptionControlDevice> slotDiagControl;
+TelemetrySlot<T_DjiFcSubscriptionRCWithFlagData> slotDiagRc;
+TelemetrySlot<T_DjiFcSubscriptionVelocity> slotDiagVelocity;
+TelemetrySlot<T_DjiFcSubscriptionAvoidData> slotDiagAvoid;
 uint32_t landingCount = 0;
+GroundTakeoffTracker groundTracker;
+// telemetryMutex is held by every caller.
+void ObserveGroundPosition() {
+  const auto now=TelemetryClock::now();
+  if(!slotFlightStatus.Fresh(now))return;
+  const auto &p=slotPosition.data;
+  S_MaicroPosition position{RAD2DEG(p.longitude),RAD2DEG(p.latitude),p.altitude,p.visibleSatelliteNumber};
+  groundTracker.Observe(static_cast<E_MaicroFlightStatus>(slotFlightStatus.data),landingCount,position,
+    slotPosition.Fresh(now),std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count());
+}
 std::atomic<uint32_t> controlLossCount{0};
+std::atomic<uint32_t> externalControlLossCount{0};
+std::atomic<int> observedControlOwner{-1};
+std::atomic<uint64_t> authorityObservationSequence{0};
+std::mutex authorityObservationMutex;
 
 template <class T>
 bool StoreTelemetrySlot(TelemetrySlot<T> &slot, const uint8_t *data, uint16_t bytes,
@@ -69,6 +96,7 @@ T_DjiReturnCode OnTelemetryTopic(const uint8_t *data, uint16_t bytes,
                              const T_DjiDataTimestamp *timestamp) {
   std::lock_guard<std::mutex> lock(telemetryMutex);
   StoreTelemetrySlot(*Slot, data, bytes, timestamp);
+  ObserveGroundPosition();
   return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
 }
 
@@ -76,13 +104,64 @@ T_DjiReturnCode OnFlightStatusTopic(const uint8_t *data, uint16_t bytes,
                               const T_DjiDataTimestamp *timestamp) {
   std::lock_guard<std::mutex> lock(telemetryMutex);
   auto previous = slotFlightStatus.data;
-  if (StoreTelemetrySlot(slotFlightStatus, data, bytes, timestamp) &&
-      previous == MAICRO_FLIGHT_STATUS_IN_AIR &&
+  if (!StoreTelemetrySlot(slotFlightStatus, data, bytes, timestamp))
+    return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  if (previous == MAICRO_FLIGHT_STATUS_IN_AIR &&
       (slotFlightStatus.data == MAICRO_FLIGHT_STATUS_ON_GROUND ||
        slotFlightStatus.data == MAICRO_FLIGHT_STATUS_STOPED)) {
     ++landingCount;
   }
+  ObserveGroundPosition();
   return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+}
+
+T_DjiReturnCode OnDisplayModeTopic(const uint8_t *data, uint16_t bytes,
+                                 const T_DjiDataTimestamp *timestamp) {
+  bool changed = false;
+  int previous = -1, current = -1, status = -1;
+  {
+    std::lock_guard<std::mutex> lock(telemetryMutex);
+    if (slotDisplayMode.received != TelemetryClock::time_point{})
+      previous = slotDisplayMode.data;
+    if (StoreTelemetrySlot(slotDisplayMode, data, bytes, timestamp)) {
+      current = slotDisplayMode.data;
+      changed = previous != current;
+      if (slotFlightStatus.Fresh(TelemetryClock::now())) status = slotFlightStatus.data;
+    }
+  }
+  // Logging stays outside the snapshot lock and only runs on mode changes.
+  if (changed) {
+    MAICRO_INFO("VOICE_MODE_DIAG_V1 transition previous=%d display_mode=%d flight_status=%d",
+                previous, current, status);
+  }
+  return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+}
+
+void LogJoystickExecution(float x,float y,float z,float yaw,T_DjiReturnCode rc) {
+  static std::mutex diagnosticMutex;
+  static TelemetryClock::time_point last{};
+  static uint64_t sequence=0;
+  std::lock_guard<std::mutex> serial(diagnosticMutex);++sequence;
+  const auto now=TelemetryClock::now();
+  if(!rc && last!=TelemetryClock::time_point{} && now-last<std::chrono::seconds(1))return;
+  last=now;
+  T_DjiFcSubscriptionControlDevice control{};T_DjiFcSubscriptionRCWithFlagData sticks{};
+  T_DjiFcSubscriptionVelocity velocity{};T_DjiFcSubscriptionAvoidData avoid{};
+  int mode=-1;uint32_t controlAge,rcAge,velocityAge,avoidAge;
+  {std::lock_guard<std::mutex> lock(telemetryMutex);
+    control=slotDiagControl.data;sticks=slotDiagRc.data;velocity=slotDiagVelocity.data;avoid=slotDiagAvoid.data;
+    controlAge=slotDiagControl.AgeMs(now);rcAge=slotDiagRc.AgeMs(now);
+    velocityAge=slotDiagVelocity.AgeMs(now);avoidAge=slotDiagAvoid.AgeMs(now);
+    if(slotDisplayMode.Fresh(now))mode=slotDisplayMode.data;
+  }
+  MAICRO_INFO("SDK_JOYSTICK_DIAG_V1 seq=%llu sent_xyz=%.3f,%.3f,%.3f yaw_rate=%.3f sdk_rc=0x%llX owner_event=%d mode=%d",
+    (unsigned long long)sequence,(double)x,(double)y,(double)z,(double)yaw,(unsigned long long)rc,observedControlOwner.load(),mode);
+  MAICRO_INFO("SDK_JOYSTICK_DIAG_V1 topic_owner_raw=%u reason=%u age=%u rc_sticks=%.3f,%.3f,%.3f,%.3f rc_age=%u velocity_raw=%.3f,%.3f,%.3f health=%u velocity_age=%u",
+    control.controlAuthority,control.controlAuthorityChangeReason,controlAge,(double)sticks.pitch,(double)sticks.roll,(double)sticks.yaw,(double)sticks.throttle,rcAge,
+    (double)velocity.data.x,(double)velocity.data.y,(double)velocity.data.z,velocity.health,velocityAge);
+  MAICRO_INFO("SDK_JOYSTICK_DIAG_V1 obstacle_m_frblud=%.2f,%.2f,%.2f,%.2f,%.2f,%.2f health_frblud=%u,%u,%u,%u,%u,%u age=%u (sensor distances are not an FC restriction-reason code)",
+    (double)avoid.front,(double)avoid.right,(double)avoid.back,(double)avoid.left,(double)avoid.up,(double)avoid.down,
+    avoid.frontHealth,avoid.rightHealth,avoid.backHealth,avoid.leftHealth,avoid.upHealth,avoid.downHealth,avoidAge);
 }
 } // namespace
 
@@ -192,6 +271,10 @@ int64_t VehicleDjiPsdk::StartApplication(void) {
 }
 
 void VehicleDjiPsdk::DeInitVehicleObject(void) {
+  { std::lock_guard<std::mutex> lock(trackCameraMutex_);
+    if (trackCameraReady_) { DjiCameraManager_DeInit(); trackCameraReady_=false; }
+  }
+
   if (flightCtrlReady_) {
     DjiFlightController_AntiRegisterOpenMisInfoCallBack();
     DjiFlightController_DeInit();
@@ -303,12 +386,19 @@ int64_t VehicleDjiPsdk::ShootPhoto(E_MaicroMountPosition pos) {
  * 飞行控制
  *******************************************************/
 int64_t VehicleDjiPsdk::StartFlightControl(void) {
+  uint64_t before;
+  {std::lock_guard<std::mutex> lock(authorityObservationMutex);before=authorityObservationSequence.load();}
   T_DjiReturnCode returnCode =
       DjiFlightController_ObtainJoystickCtrlAuthority();
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Obtain joystick authority failed, error code: 0x%08llX",
                  returnCode);
     return -1;
+  }
+  // Do not retain a stale RC owner after an obtain ACK without its event.
+  // Missing observation is UNKNOWN, never a successful manual handover.
+  {std::lock_guard<std::mutex> lock(authorityObservationMutex);
+    if(authorityObservationSequence.load()==before) observedControlOwner.store(-1);
   }
   MAICRO_INFO("Obtain joystick authority success");
   return 0;
@@ -324,6 +414,16 @@ int64_t VehicleDjiPsdk::StopFlightControl(void) {
   }
   MAICRO_INFO("Release joystick authority success");
   return 0;
+}
+
+FlightControlOwner VehicleDjiPsdk::ControlOwnerSnapshot() const {
+  switch (observedControlOwner.load()) {
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_RC: return FlightControlOwner::RC;
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_MSDK: return FlightControlOwner::MSDK;
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_INTERNAL: return FlightControlOwner::INTERNAL;
+    case DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_OSDK: return FlightControlOwner::PSDK;
+    default: return FlightControlOwner::UNKNOWN;
+  }
 }
 
 int64_t VehicleDjiPsdk::FlightControlTakeoff(void) {
@@ -353,6 +453,10 @@ int64_t VehicleDjiPsdk::FlightControlConfirmLanding(void) {
     return -1;
   }
   return 0;
+}
+
+int64_t VehicleDjiPsdk::EmergencyBrake(void) {
+  return static_cast<int64_t>(DjiFlightController_ExecuteEmergencyBrakeAction());
 }
 
 int64_t VehicleDjiPsdk::FlightControlGoHome(void) {
@@ -468,6 +572,7 @@ int64_t VehicleDjiPsdk::FeedVelocity(const VelocityVector &v,
 
   T_DjiFlightControllerJoystickCommand command = {x, y, z, yaw};
   const T_DjiReturnCode rc = DjiFlightController_ExecuteJoystickAction(command);
+  LogJoystickExecution(x,y,z,yaw,rc);
   if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_DEBUG("execute joy stick action failed, error code: 0x%08X", rc);
     return -1;
@@ -544,6 +649,20 @@ int64_t VehicleDjiPsdk::QueryGimbalAngles(S_MaicroGimbalAngles &angles) {
   angles.yaw = gimbalAngles.z;
   return 0;
 }
+int64_t VehicleDjiPsdk::QueryTrackGimbalAngles(S_MaicroGimbalAngles &angles) {
+  std::lock_guard<std::mutex> lock(telemetryMutex);
+  if (!slotTrackGimbalAngles.Fresh(TelemetryClock::now())) return -1;
+  const auto value=slotTrackGimbalAngles.data;
+  angles.pitch=value.x; angles.roll=value.y; angles.yaw=value.z;
+  return 0;
+}
+
+uint64_t VehicleDjiPsdk::TrackGimbalSampleSequence() const {
+  std::lock_guard<std::mutex> lock(telemetryMutex);
+  if (slotTrackGimbalAngles.received==TelemetryClock::time_point{}) return 0;
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+      slotTrackGimbalAngles.received.time_since_epoch()).count();
+}
 
 int64_t VehicleDjiPsdk::QueryDroneYaw(float32_t &yawDeg) {
   // 四元数转欧拉角取 z 分量, 公式同 PSDK 官方 sample
@@ -566,10 +685,12 @@ int64_t VehicleDjiPsdk::QueryDroneYaw(float32_t &yawDeg) {
 bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
   std::lock_guard<std::mutex> lock(telemetryMutex);
   const auto now = TelemetryClock::now();
-  if (!slotFlightStatus.Fresh(now) || !slotDisplayMode.Fresh(now) ||
-      !slotPosition.Fresh(now) || !slotAltitude.Fresh(now) ||
-      !slotAttitude.Fresh(now))
-    return false;
+  const bool complete=slotFlightStatus.Fresh(now) && slotDisplayMode.Fresh(now) &&
+      slotPosition.Fresh(now) && slotAltitude.Fresh(now) && slotAttitude.Fresh(now);
+  out.positionAgeMs=slotPosition.AgeMs(now);
+  out.attitudeAgeMs=slotAttitude.AgeMs(now);
+  out.rtkAgeMs=slotRtkSolution.AgeMs(now);
+  // Individual ages are diagnostic, never permission to fly a stale frame.
 
   const auto q = slotAttitude.data;
   const double norm = q.q0 * q.q0 + q.q1 * q.q1 + q.q2 * q.q2 + q.q3 * q.q3;
@@ -585,11 +706,27 @@ bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
                   pos.visibleSatelliteNumber};
   out.altitude = slotAltitude.data;
   out.landingCount = landingCount;
-  return true;
+  out.rtkSolutionFresh = slotRtkSolution.Fresh(now);
+  out.rtkSolution = slotRtkSolution.data;
+  const auto velocity=slotDiagVelocity.data;
+  out.velocityFresh=slotDiagVelocity.Fresh(now) && velocity.health &&
+    std::isfinite(velocity.data.x) && std::isfinite(velocity.data.y) && std::isfinite(velocity.data.z);
+  out.groundSpeed=out.velocityFresh ? std::hypot(velocity.data.x,velocity.data.y) : 0;
+  out.verticalSpeed=out.velocityFresh ? -velocity.data.z : 0; // SDK NED -> up-positive.
+  return complete;
+}
+
+bool VehicleDjiPsdk::ReadGroundTakeoffPoint(GroundTakeoffPoint &out) {
+  std::lock_guard<std::mutex> lock(telemetryMutex);
+  out=groundTracker.Read(landingCount);
+  return out.valid;
 }
 
 uint32_t VehicleDjiPsdk::ControlLossCount() const {
   return controlLossCount.load();
+}
+uint32_t VehicleDjiPsdk::ExternalControlLossCount() const {
+  return externalControlLossCount.load();
 }
 
 int64_t VehicleDjiPsdk::QueryRtkSolution(uint8_t &solution) {
@@ -714,11 +851,9 @@ int64_t VehicleDjiPsdk::InitVehicleModule(void) {
   gimbalReady_ = true;
   MAICRO_INFO("gimbal manager init success");
 
-  // 设置云台模式
-  if (SetGimbalMode(mainCameraMountPos_, MAICRO_GIMBAL_MODE_FREE) ==
-      DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_INFO("set gimbal manager mode to free success");
-  }
+  const auto gimbalMode=ConfigureForwardGimbal(this,mainCameraMountPos_);
+  MAICRO_INFO("TRACK_GIMBAL_MODE_V3 selected=%d follow_sdk_rc=0x%llx final_sdk_rc=0x%llx",
+    (int)gimbalMode.selected,(unsigned long long)gimbalMode.followResult,(unsigned long long)gimbalMode.finalResult);
 
   // 以下为飞控相关, 失败时不影响云台功能
   // 初始化FcSubscription
@@ -795,7 +930,7 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "flight status", true, OnFlightStatusTopic},
       {DJI_FC_SUBSCRIPTION_TOPIC_STATUS_DISPLAYMODE,
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "display mode", true,
-       OnTelemetryTopic<T_DjiFcSubscriptionDisplaymode, &slotDisplayMode>},
+       OnDisplayModeTopic},
       {DJI_FC_SUBSCRIPTION_TOPIC_HEIGHT_FUSION,
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "height fusion", true},
       {DJI_FC_SUBSCRIPTION_TOPIC_POSITION_FUSED,
@@ -808,17 +943,40 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
        DJI_DATA_SUBSCRIPTION_TOPIC_1_HZ, "altitude of home point", true},
       // 云台角度话题只支持 50Hz
       {DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES,
-       DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, "gimbal angles", false},
+       DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, "gimbal angles", false,
+       mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1 ?
+         OnTelemetryTopic<T_DjiFcSubscriptionGimbalAngles, &slotTrackGimbalAngles> : nullptr},
       // 机头航向(四元数), 方向平移按键计算目标点用; 订阅失败时按键会提示重试
       {DJI_FC_SUBSCRIPTION_TOPIC_QUATERNION, DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
        "quaternion", false,
        OnTelemetryTopic<T_DjiFcSubscriptionQuaternion, &slotAttitude>},
       // RTK 定位解状态, RTK返航按键校验用; 无RTK的机型订阅失败不影响其他功能
       {DJI_FC_SUBSCRIPTION_TOPIC_RTK_POSITION_INFO,
-       DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "rtk position info", false},
+       DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ, "rtk position info", false,
+       OnTelemetryTopic<T_DjiFcSubscriptionRtkPositionInfo, &slotRtkSolution>},
+      {DJI_FC_SUBSCRIPTION_TOPIC_CONTROL_DEVICE,DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,"diagnostic control device",false,
+       OnTelemetryTopic<T_DjiFcSubscriptionControlDevice,&slotDiagControl>},
+      {DJI_FC_SUBSCRIPTION_TOPIC_RC_WITH_FLAG_DATA,DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,"diagnostic RC sticks",false,
+       OnTelemetryTopic<T_DjiFcSubscriptionRCWithFlagData,&slotDiagRc>},
+      {DJI_FC_SUBSCRIPTION_TOPIC_VELOCITY,DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,"diagnostic measured velocity",false,
+       OnTelemetryTopic<T_DjiFcSubscriptionVelocity,&slotDiagVelocity>},
+      {DJI_FC_SUBSCRIPTION_TOPIC_AVOID_DATA,DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,"diagnostic obstacle distances",false,
+       OnTelemetryTopic<T_DjiFcSubscriptionAvoidData,&slotDiagAvoid>},
   };
 
   int64_t ret = 0;
+  // On multi-port aircraft the generic gimbal topic is not the selected camera.
+  // Add a fresh, port-specific subscription for track photo aiming only.
+  if (gimbalAvailable_ && mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1) {
+    E_DjiFcSubscriptionTopic topic=DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO2;
+    if (mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO3)
+      topic=DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO3;
+    else if (mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO4)
+      topic=DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO4;
+    const auto code=DjiFcSubscription_SubscribeTopic(topic,DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
+      OnTelemetryTopic<T_DjiFcSubscriptionGimbalAngles, &slotTrackGimbalAngles>);
+    MAICRO_INFO("TRACK_PHOTO_RETURN_V1 port gimbal subscription mount=%d result=0x%llX",(int)mainCameraMountPos_,(unsigned long long)code);
+  }
   for (auto &t : topics) {
     // 机身没有相机云台时订阅云台角度必然失败(0x000000E1 模块不存在),
     // 直接跳过并说明原因, 避免启动日志里出现看似故障的红色错误
@@ -849,6 +1007,13 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
 T_DjiReturnCode
 VehicleDjiPsdk::FlightControlJoystickCtrlAuthSwitchEventCallback(
     T_DjiFlightControllerJoystickCtrlAuthorityEventInfo eventData) {
+  {std::lock_guard<std::mutex> lock(authorityObservationMutex);
+    observedControlOwner.store(static_cast<int>(eventData.curJoystickCtrlAuthority));
+    authorityObservationSequence.fetch_add(1);
+  }
+  if (eventData.curJoystickCtrlAuthority!=DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_OSDK &&
+      eventData.curJoystickCtrlAuthority!=DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_INTERNAL)
+    externalControlLossCount.fetch_add(1);
   if (eventData.curJoystickCtrlAuthority !=
       DJI_FLIGHT_CONTROLLER_JOYSTICK_CTRL_AUTHORITY_OSDK) {
     controlLossCount.fetch_add(1);
@@ -991,5 +1156,50 @@ E_MaicroMountPosition VehicleDjiPsdk::DetectGimbalMountPos(void) {
   if (camMgrReady)
     DjiCameraManager_DeInit();
   return found;
+}
+
+int64_t VehicleDjiPsdk::CancelAutoLanding() {
+  return DjiFlightController_CancelLanding()==DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS ? 0 : -1;
+}
+int64_t VehicleDjiPsdk::StartTrackPhoto() {
+  std::lock_guard<std::mutex> lock(trackCameraMutex_);
+  if (!gimbalAvailable_) return -1;
+  if (!trackCameraReady_) {
+    auto rc=DjiCameraManager_Init();
+    if (rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+      MAICRO_ERROR("TRACK_PHOTO_RETURN_V1 camera init error=0x%llX",(unsigned long long)rc); return -1;
+    }
+    trackCameraReady_=true;
+  }
+  const auto port=MountPositionConvert(mainCameraMountPos_);
+  E_DjiCameraManagerWorkMode mode;
+  auto rc=DjiCameraManager_GetMode(port,&mode);
+  if (rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) return -1;
+  if (mode!=DJI_CAMERA_MANAGER_WORK_MODE_SHOOT_PHOTO) {
+    E_DjiCameraManagerRecordingState recording;
+    if (DjiCameraManager_GetRecordingState(port,&recording)!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS ||
+        recording!=DJI_CAMERA_MANAGER_RECORDING_STATE_IDLE) return -1;
+    rc=DjiCameraManager_SetMode(port,DJI_CAMERA_MANAGER_WORK_MODE_SHOOT_PHOTO);
+    if (rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) return -1;
+  }
+  T_DjiCameraManagerStorageInfo storage{};
+  rc=DjiCameraManager_GetStorageInfo(port,&storage);
+  if (rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS || storage.remainCapacity==0) {
+    MAICRO_ERROR("TRACK_PHOTO_RETURN_V1 storage unavailable rc=0x%llX remaining=%u",(unsigned long long)rc,storage.remainCapacity);
+    return -1;
+  }
+  rc=DjiCameraManager_SetShootPhotoMode(port,DJI_CAMERA_MANAGER_SHOOT_PHOTO_MODE_SINGLE);
+  if (rc==DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+    rc=DjiCameraManager_StartShootPhoto(port,DJI_CAMERA_MANAGER_SHOOT_PHOTO_MODE_SINGLE);
+  MAICRO_INFO("TRACK_PHOTO_RETURN_V1 shutter result=0x%llX mount=%d",(unsigned long long)rc,(int)port);
+  return rc==DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS ? 0 : -1;
+}
+int VehicleDjiPsdk::TrackPhotoState() {
+  std::lock_guard<std::mutex> lock(trackCameraMutex_);
+  if (!trackCameraReady_) return -1;
+  E_DjiCameraManagerCapturingState state;
+  const auto rc=DjiCameraManager_GetCapturingState(MountPositionConvert(mainCameraMountPos_),&state);
+  if (rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) return -1;
+  return state==DJI_CAMERA_MANAGER_CAPTURING_STATE_IDLE ? 0 : 1;
 }
 } // namespace maicro

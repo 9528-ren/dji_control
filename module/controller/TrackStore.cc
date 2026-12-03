@@ -28,7 +28,7 @@ const uint8_t TrackStore::kRtkFixed;
 namespace {
 
 const char *kFileExt = ".trk";
-const int kHeaderVersion = 1;
+const int kHeaderVersion = 2;
 
 /** 每个 WP 行的字段数: WP + idx + lat + lon + altEll + relH + gPitch + gRoll + gYaw + dYaw + sat + rtkSol + tsMs */
 const size_t kWpFieldCount = 13;
@@ -162,6 +162,7 @@ int TrackStore::BeginSession() {
   std::lock_guard<std::mutex> lk(sessionMutex_);
   size_t old = session_.size();
   session_.clear();
+  sessionName_.clear();sessionDirty_=false;
   if (old > 0) {
     MAICRO_WARN("track session cleared, %zu unsaved points discarded", old);
   }
@@ -173,7 +174,6 @@ int TrackStore::BeginSession() {
  *   -1 会话已满(kMaxPoints)
  *   -2 位置无效: 越界或经纬度双近零(未定位时飞控会给 0.0000005 这类值,
  *      存下来回放会让飞机飞向赤道原点)
- *   -3 RTK 非固定解: 精度只到米级甚至更差, 回放没有价值
  *   -4 相对高度越界
  * 通过则按当前会话长度分配 1-based 序号并返回该序号。
  */
@@ -192,12 +192,8 @@ int TrackStore::AddPoint(const S_TrackPoint &pt) {
                  pt.lon);
     return -2;
   }
-  // RTK 非固定解时采的点精度只到米级甚至更差, 回放没有价值, 直接拒绝
-  if (pt.rtkSol != kRtkFixed) {
-    MAICRO_WARN("rtk solution %u != %u(NARROW_INT), reject point", pt.rtkSol,
-                kRtkFixed);
-    return -3;
-  }
+  // FlightController validates the live PREPARE/GPS policy before capture.
+  // Storage records satellite and RTK quality without adding a second gate.
   if (!(pt.relH >= kRelHMin && pt.relH <= kRelHMax)) {
     MAICRO_ERROR("relative height %.2f out of [%.0f,%.0f], reject point",
                  pt.relH, kRelHMin, kRelHMax);
@@ -207,6 +203,7 @@ int TrackStore::AddPoint(const S_TrackPoint &pt) {
   S_TrackPoint p = pt;
   p.idx = (uint16_t)(session_.size() + 1);
   session_.push_back(p);
+  sessionDirty_=true;
   MAICRO_INFO("track point #%u recorded: lat %.7f lon %.7f altEll %.3f "
               "relH %.2f gPitch %.2f sat %u rtk %u",
               p.idx, p.lat, p.lon, p.altEll, p.relH, p.gPitch, p.satNum,
@@ -218,6 +215,43 @@ int TrackStore::AddPoint(const S_TrackPoint &pt) {
 int TrackStore::SessionPointCount() {
   std::lock_guard<std::mutex> lk(sessionMutex_);
   return (int)session_.size();
+}
+
+std::vector<S_TrackPoint> TrackStore::SessionPoints() {
+  std::lock_guard<std::mutex> lock(sessionMutex_);
+  return session_;
+}
+
+int TrackStore::SetSessionPhoto(uint16_t idx, int64_t expectedTimestamp, bool enabled) {
+  std::lock_guard<std::mutex> lock(sessionMutex_);
+  if (idx == 0 || idx > session_.size()) return -1;
+  auto &point = session_[idx-1];
+  if (point.tsMs != expectedTimestamp) return -2;
+  if (point.takePhoto!=enabled) sessionDirty_=true;
+  point.takePhoto = enabled;
+  point.photo = enabled ? 1 : 0;  // 与 v14 photo 字段双向同步
+  return 0;
+}
+
+int TrackStore::LoadSession(const std::string &name) {
+  S_Track value;
+  const int result=LoadTrack(name,value);
+  if (result) return result;
+  std::lock_guard<std::mutex> lock(sessionMutex_);
+  session_=value.pts;
+  sessionName_=name;sessionDirty_=false;
+  return 0;
+}
+std::string TrackStore::SessionName() { std::lock_guard<std::mutex> lock(sessionMutex_);return sessionName_; }
+bool TrackStore::SessionDirty() { std::lock_guard<std::mutex> lock(sessionMutex_);return sessionDirty_; }
+std::string TrackStore::SessionFingerprint() {
+  S_Track value{};value.pts=SessionPoints();return Fingerprint(value);
+}
+std::string TrackStore::Fingerprint(const S_Track &value) {
+  const auto content=Serialize(value);
+  const auto newline=content.find('\n');
+  char result[16];snprintf(result,sizeof(result),"%08x",Fnv1a(content.substr(newline+1)));
+  return result;
 }
 
 // ==================== 文件操作 ====================
@@ -337,30 +371,33 @@ std::string TrackStore::Serialize(const S_Track &t) {
   char line[512];
   for (size_t i = 0; i < t.pts.size(); ++i) {
     const S_TrackPoint &p = t.pts[i];
-    // 基础 13 字段与旧版逐字节一致。扩展分两级:
-    //  +3 (dwellS yawAct photo) = 16 字段(v14 到位动作);
-    //  +6 (… speed gYawAct gRollAct) = 19 字段(v16 飞行规格)。
-    // 只有动作无规格时仍写 16, 保持 v14 文件逐字节兼容。
+    // 合并格式: 14 字段基线(第14=拍照标记, 与对方 v2 文件逐字节一致)。
+    // 有到位动作 +2 (dwellS yawAct) = 16; 再有飞行规格 +3 = 19。
+    // photo 已进基线第14列, 后缀不再重复。
     char act[96] = "";
-    bool hasAct = p.dwellS > 0 || p.yawAct || p.photo;
+    bool hasAct = p.dwellS > 0 || p.yawAct;
     bool hasSpec = p.speed > 0 || p.gYawAct || p.gRollAct;
     if (hasAct || hasSpec) {
       if (hasSpec) {
-        snprintf(act, sizeof(act), " %.1f %u %u %.1f %u %u", (double)p.dwellS,
-                 (unsigned)p.yawAct, (unsigned)p.photo, (double)p.speed,
+        snprintf(act, sizeof(act), " %.1f %u %.1f %u %u", (double)p.dwellS,
+                 (unsigned)p.yawAct, (double)p.speed,
                  (unsigned)p.gYawAct, (unsigned)p.gRollAct);
       } else {
-        snprintf(act, sizeof(act), " %.1f %u %u", (double)p.dwellS,
-                 (unsigned)p.yawAct, (unsigned)p.photo);
+        snprintf(act, sizeof(act), " %.1f %u", (double)p.dwellS,
+                 (unsigned)p.yawAct);
       }
     }
     int n = snprintf(line, sizeof(line),
                      "WP %u %.7f %.7f %.3f %.3f %.2f %.2f %.2f %.2f %u %u "
-                     "%lld%s\n",
+                     // 合并格式: 14 字段基线(第14=拍照标记, 与对方 v2 逐字节一致),
+                     // 有到位动作再 +2(dwell yawAct), 有飞行规格再 +3(speed gYawAct gRollAct)。
+                     // photo 与 takePhoto 双向同步, 两条写入路径产物一致。
+                     "%lld %u%s\n",
                      (unsigned)p.idx, p.lat, p.lon, p.altEll, (double)p.relH,
                      (double)p.gPitch, (double)p.gRoll, (double)p.gYaw,
                      (double)p.dYaw, (unsigned)p.satNum, (unsigned)p.rtkSol,
-                     (long long)p.tsMs, act);
+                     (long long)p.tsMs,
+                     (p.photo || p.takePhoto) ? 1u : 0u, act);
     if (n <= 0 || (size_t)n >= sizeof(line)) {
       MAICRO_ERROR("serialize WP line overflow at idx %u", (unsigned)p.idx);
       return std::string();
@@ -425,7 +462,7 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     return -3;
   }
   long long ver = 0, nPts = 0, ts = 0;
-  if (!ParseInt64(sv, ver) || ver != kHeaderVersion) {
+  if (!ParseInt64(sv, ver) || (ver != 1 && ver != kHeaderVersion)) {
     reason = "unsupported version";
     return -3;
   }
@@ -481,14 +518,15 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     wpBlock += "\n";
 
     std::vector<std::string> f = SplitSpace(lines[i]);
-    // 13=旧格式; 16=+到位动作; 19=+飞行规格(speed gYawAct gRollAct)。其余拒绝。
-    if ((f.size() != kWpFieldCount && f.size() != kWpFieldCount + 3 &&
-         f.size() != kWpFieldCount + 6) ||
+    // 合并格式: 13=我方旧文件; 14=基线+拍照标记(对方v2); 16=+到位动作;
+    // 19=+飞行规格。按字段数判定, 与头部版本号解耦。其余拒绝。
+    if ((f.size() != kWpFieldCount && f.size() != kWpFieldCount + 1 &&
+         f.size() != kWpFieldCount + 3 && f.size() != kWpFieldCount + 6) ||
         f[0] != "WP") {
       reason = "wp field count";
       return -3;
     }
-    S_TrackPoint p;
+    S_TrackPoint p{};
     unsigned long idx = 0, sat = 0, sol = 0;
     long long tsms = 0;
     double lat = 0, lon = 0, altEll = 0, relH = 0, gp = 0, gr = 0, gy = 0,
@@ -514,22 +552,28 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.satNum = (uint16_t)sat;
     p.rtkSol = (uint8_t)sol;
     p.tsMs = (int64_t)tsms;
+    // 第14列=拍照标记(对方 v2 基线)。photo 与 takePhoto 双向同步。
+    if (f.size() >= kWpFieldCount + 1) {
+      if (f[13] != "0" && f[13] != "1") { reason = "bad photo flag"; return -3; }
+      p.photo = f[13] == "1" ? 1 : 0;
+      p.takePhoto = p.photo != 0;
+    }
+    // 16/19 字段: 到位动作后缀 (dwellS yawAct)
     if (f.size() >= kWpFieldCount + 3) {
       double dwell = 0;
-      unsigned long ya = 0, ph = 0;
-      if (!ParseDouble(f[13], dwell) || !ParseUint(f[14], ya) ||
-          !ParseUint(f[15], ph)) {
+      unsigned long ya = 0;
+      if (!ParseDouble(f[14], dwell) || !ParseUint(f[15], ya)) {
         reason = "wp action parse";
         return -3;
       }
-      if (dwell < 0 || dwell > 600 || ya > 1 || ph > 1) {
+      if (dwell < 0 || dwell > 600 || ya > 1) {
         reason = "wp action range";
         return -3;
       }
       p.dwellS = (float)dwell;
       p.yawAct = (uint8_t)ya;
-      p.photo = (uint8_t)ph;
     }
+    // 19 字段: 飞行规格后缀 (speed gYawAct gRollAct)
     if (f.size() == kWpFieldCount + 6) {
       double spd = 0;
       unsigned long gya = 0, gra = 0;
@@ -675,6 +719,12 @@ int TrackStore::WriteTrackLocked(const S_Track &t, bool force) {
   MAICRO_INFO("track saved: '%s' points=%zu path=%s force=%d imported=%d",
               t.name.c_str(), t.pts.size(), path.c_str(), force ? 1 : 0,
               t.imported ? 1 : 0);
+  {
+    // 保存的正是当前会话内容时, 记录会话名并清脏标记(对方 LOAD_SESSION 语义)
+    std::lock_guard<std::mutex> lock(sessionMutex_);
+    S_Track current{};current.pts=session_;
+    if (Fingerprint(current)==Fingerprint(t)) {sessionName_=t.name;sessionDirty_=false;}
+  }
   return 0;
 }
 

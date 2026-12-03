@@ -20,6 +20,9 @@ class GimbalController {
   // 投递命令(线程安全, 非阻塞)
   void PostCmd(GimbalCmd cmd);
 
+  void SetRouteGuard(std::function<bool()> busy,std::function<uint64_t()> epoch) {
+    routeBusy_=busy;routeEpoch_=epoch;
+  }
   void SetCmdDoneCallback(CmdDoneCallback cb) { cmdDoneCb_ = cb; }
 
   static const char *CmdName(GimbalCmd cmd);
@@ -35,6 +38,8 @@ class GimbalController {
   float pitchStep_ = 10.0f;
   float rotateTime_ = 1.0f;
   TaskWorker worker_;
+  std::function<bool()> routeBusy_;
+  std::function<uint64_t()> routeEpoch_;
   CmdDoneCallback cmdDoneCb_ = nullptr;
 };
 }  // namespace maicro

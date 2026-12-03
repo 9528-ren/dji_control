@@ -5,6 +5,7 @@
 #include <string>
 
 #include "FlightContext.h"
+#include "FormationPlan.h"
 #include "vehicle/VehicleTypes.h"
 
 namespace maicro {
@@ -17,6 +18,9 @@ enum class VoiceFlightStage {
   ASCENDING,
   READY,
   DEPARTING,
+  FORMING,
+  HOLDING,
+  HELD,
   COMPLETE,
   FAILED,
 };
@@ -31,7 +35,9 @@ struct VoiceFlightStatus {
 /**
  * 语音飞行脚本(业务模块)。
  *
- * 三段式流程: 准备(地面起飞) -> 升高(相对爬升 1m) -> 出发(斜爬+平飞)。
+ * 保留三段式流程: 准备(地面起飞) -> 升高(相对爬升 1m) -> 出发(斜爬+平飞)。
+ * 出发后可按固定参考帧执行 前后 -> 上下 -> 原点; STOP 优先中断并请求
+ * 飞控原地悬停。无机间通信，本模块只能检查本机轨迹和健康状态。
  * 所有业务参数(距离/角度/速度/容差)都集中在本模块的 .cc 内, 硬件层与
  * FlightController 都不认识它们。
  *
@@ -57,16 +63,18 @@ public:
 
   /**
    * 受理一条脚本请求(MOP 线程)。
-   * @param cmd    脚本命令(准备/升高/出发)
+   * @param cmd    脚本命令(准备/升高/出发/三种变阵/停止)
    * @param request 请求 id, 用于幂等与去重
    * @param out    受理成功时回填状态
    * @param latest true 表示"以最新为准"(可抢占), false 表示忙则拒绝
    * @param generation 由 FlightController 分配的新令牌
+   * @param aircraftId 变阵必须为1/2/3；本轮首次变阵后锁定机号
+   * @param posted 是否真正投递了工作项；幂等回执不能推进全局令牌
    * @return nullptr 表示受理; 否则为协议错误码字面量
    */
   const char *Request(int cmd, const std::string &request,
                       VoiceFlightStatus &out, bool latest,
-                      uint64_t generation);
+                      uint64_t generation, int aircraftId = 0, bool *posted = nullptr);
 
   /** 读取状态(MOP 线程); 会在发现已落地时把 PREPARED/READY 降级为 FAILED */
   VoiceFlightStatus Status();
@@ -75,7 +83,7 @@ public:
   void Execute(int cmd);
 
   /** 被按键等新指令抢占时调用, 把进行中的脚本标记为中断 */
-  void MarkInterrupted();
+  void MarkInterrupted(const char *cause);
 
   static const char *StageName(VoiceFlightStage stage);
 
@@ -84,6 +92,14 @@ private:
   const char *Move(const VehicleTelemetry &origin, double north, double east,
                    double up, float32_t speed, uint32_t controlLossCount,
                    bool passThrough = false);
+  const char *RunFormation(int cmd, uint32_t landings);
+  const char *RunStop();
+  const char *MoveFormation(const formation::Leg &leg, uint32_t controlLossCount);
+  formation::Point FormationOffset(const VehicleTelemetry &sample) const;
+  const char *FormationHealth(const VehicleTelemetry &sample) const;
+  const char *FormationPlanFromCurrent(const VehicleTelemetry &sample, int cmd,
+      int role, formation::Plan &plan, std::size_t &firstLeg) const;
+  void RememberRequest(const std::string &request);
   void Publish(const VoiceFlightStatus &status);
 
   FlightContext *ctx_ = nullptr;
@@ -95,6 +111,17 @@ private:
   uint32_t roundLandings_ = 0;
   uint64_t generation_ = 0;
   std::deque<std::string> recentRequests_;
+  // The frame is immutable during a flight. It is captured ONLY after a
+  // successful DEPART; no ASR repeat can recapture or accumulate a 5m offset.
+  VehicleTelemetry formationFrame_{};
+  bool formationFrameValid_ = false;
+  int formationRole_ = 0;
+  formation::Pose formationPose_ = formation::Pose::ORIGIN;
+  // Interruption preserves the immutable frame and the remaining legal legs.
+  // Only a new explicit request resumes; STOP never starts motion itself.
+  int formationTransition_ = 0;
+  formation::Plan formationPlan_{};
+  std::size_t formationNextLeg_ = 0;
 };
 
 }  // namespace maicro

@@ -49,7 +49,12 @@ void GimbalController::DeInit(void) { worker_.Stop(); }
  * 连点"上仰"时后一次会取代尚未执行的前一次, 并打 WARN 提示被覆盖的命令。
  */
 void GimbalController::PostCmd(GimbalCmd cmd) {
-  int oldCmd = worker_.Post((int)cmd);
+  const auto epoch=routeEpoch_ ? routeEpoch_():0;
+  if(routeBusy_ && routeBusy_()) {
+    MAICRO_INFO("TRACK_GIMBAL_PRIORITY_V1 ignored manual command %s during route",CmdName(cmd));
+    return;
+  }
+  int oldCmd = worker_.Post((int)cmd,epoch);
   if (oldCmd) {
     MAICRO_WARN("gimbal cmd %s not executed yet, replaced by %s",
                 CmdName((GimbalCmd)oldCmd), CmdName(cmd));
@@ -62,6 +67,11 @@ void GimbalController::PostCmd(GimbalCmd cmd) {
  * 完成后经 cmdDoneCb_ 回调结果, 供上层向 Pilot 浮窗提示成败。
  */
 void GimbalController::Execute(int cmd) {
+  if((routeBusy_ && routeBusy_()) || (routeEpoch_ && routeEpoch_()!=worker_.ExecutingToken())) {
+    MAICRO_INFO("TRACK_GIMBAL_PRIORITY_V1 discarded old manual command %s",CmdName((GimbalCmd)cmd));
+    if(cmdDoneCb_)cmdDoneCb_((GimbalCmd)cmd,-2);
+    return;
+  }
   int64_t ret = 0;
   switch ((GimbalCmd)cmd) {
     case GimbalCmd::PITCH_UP:

@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <chrono>
 #include <ctime>
+#include <cmath>
 #include <mutex>
 #include <stdio.h>
 #include <stdlib.h>
@@ -718,7 +719,10 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
     return;
   }
   if (spec->target == CmdTarget::FLIGHT) {
-    flight_->PostCmd(static_cast<FlightCmd>(spec->code));
+    if (!flight_->PostCmd(static_cast<FlightCmd>(spec->code))) {
+      QueueResponse("ERROR:stop_pending\n");
+      return;
+    }
   } else {
     gimbal_->PostCmd(static_cast<GimbalCmd>(spec->code));
   }
@@ -745,6 +749,8 @@ std::vector<std::string> SplitComma(const std::string &s) {
 // 航迹状态的线上短标记, 与 EVT 事件用同一套词汇(RUN/DONE/ABORT/ERR)
 const char *TrackStateName(TrackState s) {
   switch (s) {
+    case TrackState::RETURNING: return "RETURN";
+    case TrackState::LANDED: return "LANDED";
   case TrackState::RUNNING:
     return "RUN";
   case TrackState::DONE:
@@ -780,7 +786,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
   const std::string &verb = f[2];
-  char buf[256];
+  char buf[768];
 
   // HELLO 只用于探测服务端是否已升级, 不依赖 track_/flight_, 最先处理
   if (verb == "HELLO") {
@@ -819,8 +825,12 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       emitErr("badcmd");
       return;
     }
-    flight_->PostCmd(action);
-    emit("OK,QUEUED");
+    bool ignored = false;
+    if (!flight_->PostCmd(action, &ignored)) {
+      emitErr("stop_pending");
+      return;
+    }
+    emit(ignored ? "OK,IGNORED,already_airborne" : "OK,QUEUED");
     return;
   }
   if (verb == "VOICE" || verb == "VOICE_LATEST") {
@@ -833,7 +843,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     if (f.size() == 4 && f[3] == "STATUS") {
       status = flight_->GetVoiceFlightStatus();
     } else {
-      if (f.size() != 5 || f[4].size() != 32 ||
+      if ((f.size() != 5 && f.size() != 6) || f[4].size() != 32 ||
           f[4].find_first_not_of("0123456789abcdef") != std::string::npos) {
         emitErr("badrequest");
         return;
@@ -845,12 +855,33 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
         action = FlightCmd::VOICE_ASCEND;
       else if (f[3] == "DEPART")
         action = FlightCmd::VOICE_DEPART;
+      else if (f[3] == "FORM_FRONT")
+        action = FlightCmd::VOICE_FORM_FRONT;
+      else if (f[3] == "FORM_VERTICAL")
+        action = FlightCmd::VOICE_FORM_VERTICAL;
+      else if (f[3] == "FORM_ORIGIN")
+        action = FlightCmd::VOICE_FORM_ORIGIN;
+      else if (f[3] == "STOP")
+        action = FlightCmd::VOICE_STOP;
       else {
         emitErr("badcmd");
         return;
       }
+      const bool formation = action == FlightCmd::VOICE_FORM_FRONT ||
+          action == FlightCmd::VOICE_FORM_VERTICAL || action == FlightCmd::VOICE_FORM_ORIGIN;
+      int role = 0;
+      if (formation) {
+        if (f.size() != 6 || f[5].size() != 1 || f[5][0] < '1' || f[5][0] > '3') {
+          emitErr("formation_role");
+          return;
+        }
+        role = f[5][0]-'0';
+      } else if (f.size() != 5) {
+        emitErr("badrequest");
+        return;
+      }
       if (const char *error =
-              flight_->RequestVoiceFlight(action, f[4], status, latest)) {
+              flight_->RequestVoiceFlight(action, f[4], status, latest, role)) {
         emitErr(error);
         return;
       }
@@ -865,6 +896,19 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
+  // Batch point pages into one queued payload; UTF-8/newline framing is unchanged.
+  auto emitPoints=[&](const std::string &name,const std::vector<S_TrackPoint> &points,int offset,int count,const std::string &fingerprint,bool dirty=false) {
+    std::string reply;
+    auto line=[&](const std::string &value) {reply+="TRK,"+rid+","+value+"\n";};
+    snprintf(buf,sizeof(buf),"GETOK,%s,%u,%d,%d,%s,%d",TrackStore::EncodeName(name).c_str(),(unsigned)points.size(),offset,count,fingerprint.c_str(),dirty?1:0);line(buf);
+    for(int i=offset;i<offset+count;++i) {
+      const auto &v=points[i];
+      snprintf(buf,sizeof(buf),"PT,%u,%.9f,%.9f,%.3f,%.3f,%.2f,%.2f,%.2f,%u,%u,%lld",
+        v.idx,v.lat,v.lon,(double)v.relH,v.altEll,(double)v.gPitch,(double)v.gYaw,
+        (double)v.dYaw,v.rtkSol,v.takePhoto?1u:0u,(long long)v.tsMs);line(buf);
+    }
+    line("GETEND");QueueResponse(reply);
+  };
   if (verb == "RTK") {
     uint8_t sol = 0, net = 0;
     bool fixed = false;
@@ -876,6 +920,83 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
+  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1"); return; }
+  if (verb == "LOAD_SESSION") {
+    if(f.size()!=4){emitErr("badcmd");return;}
+    if(flight_->IsTrackRunning()){emitErr("busy");return;}
+    const int result=track_->LoadSession(TrackStore::DecodeName(f[3]));
+    if(result){emitErr(result==-2?"notfound":"corrupt");return;}
+    emit("OK,"+std::to_string(track_->SessionPointCount())+","+track_->SessionFingerprint());return;
+  }
+  if (verb == "TRACE") {
+    if(f.size()!=6){emitErr("badcmd");return;}
+    char *end=nullptr;const auto offset=strtoul(f[4].c_str(),&end,10);
+    if(f[4].empty() || *end || f[4][0]=='-' || offset>36000){emitErr("badidx");return;}
+    const auto count=strtoul(f[5].c_str(),&end,10);
+    if(f[5].empty() || *end || count<1 || count>128){emitErr("badidx");return;}
+    auto page=flight_->ReadTrackTrace(f[3],offset,count);
+    if(page.runId=="changed"){emitErr("trace_changed");return;}
+    if(page.runId=="bad_offset"){emitErr("badidx");return;}
+    if(page.finished) flight_->PersistTrackTrace();
+    std::string reply;
+    auto line=[&](const std::string &value){reply+="TRK,"+rid+","+value+"\n";};
+    snprintf(buf,sizeof(buf),"TRACEOK,%s,%s,%s,%u,%u,%u,%d,%d,%s,%s",
+      page.runId.c_str(),TrackStore::EncodeName(page.name).c_str(),page.fingerprint.c_str(),
+      page.offset,(unsigned)page.points.size(),page.total,page.finished?1:0,page.truncated?1:0,
+      page.state.c_str(),page.detail.c_str());line(buf);
+    for(const auto &v:page.points) {
+      snprintf(buf,sizeof(buf),"TP,%u,%lld,%.9f,%.9f,%.3f,%.3f,%.2f,%u,%s,%d",
+        v.sequence,(long long)v.elapsedMs,v.lat,v.lon,v.relativeHeight,v.altitude,v.yaw,
+        v.rtkSolution,v.phase.c_str(),v.target);line(buf);
+    }
+    line("TRACEEND");QueueResponse(reply);return;
+  }
+  if (verb == "SESSION") {
+    auto points=track_->SessionPoints();
+    if (f.size()>4) { emitErr("badcmd"); return; }
+    char *end=nullptr;
+    long parsed=f.size()==4 ? strtol(f[3].c_str(),&end,10) : 0;
+    if ((f.size()==4 && (f[3].empty() || *end)) || parsed<0 || parsed>(long)points.size()) { emitErr("badidx"); return; }
+    const int off=static_cast<int>(parsed);
+    int count=std::min(20,std::max(0,static_cast<int>(points.size())-off));
+    emitPoints(track_->SessionName(),points,off,count,track_->SessionFingerprint(),track_->SessionDirty());return;
+  }
+  if (verb == "PHOTO_FLAG") {
+    if (f.size()!=6 || (f[5]!="0" && f[5]!="1")) { emitErr("badcmd"); return; }
+    char *end=nullptr; long idx=strtol(f[3].c_str(),&end,10);
+    if (f[3].empty() || *end || idx<1 || idx>200) { emitErr("badidx"); return; }
+    long long stamp=strtoll(f[4].c_str(),&end,10);
+    if (f[4].empty() || *end || stamp<=0) { emitErr("badrequest"); return; }
+    if (flight_->IsTrackRunning()) { emitErr("busy"); return; }
+    int r=track_->SetSessionPhoto(idx,stamp,f[5]=="1");
+    if (r) emitErr(r==-2 ? "stale_point" : "badidx");
+    else { snprintf(buf,sizeof(buf),"OK,%ld,%s,%s",idx,f[5].c_str(),track_->SessionFingerprint().c_str()); emit(buf); }
+    return;
+  }
+  auto parseSettings=[&](size_t at,TrackFlightSettings &settings)->bool {
+    if(f.size()!=at+5)return false;
+    float *values[]={&settings.horizontal,&settings.up,&settings.down,&settings.rtkTolerance,&settings.gpsTolerance};
+    for(size_t i=0;i<5;++i){char *end=nullptr;*values[i]=strtof(f[at+i].c_str(),&end);
+      if(f[at+i].empty() || *end || !std::isfinite(*values[i]))return false;}
+    return settings.Valid();
+  };
+  if(verb=="TRACK_STOP") {
+    if(f.size()!=3){emitErr("badcmd");return;}
+    if(!flight_->IsTrackRunning()) {
+      S_TrackRunStatus st;flight_->GetTrackStatus(st);
+      if(st.mission.controlReleased){emit("OK,IDLE");return;}
+    }
+    if(!flight_->RequestTrackStop())emitErr("stop_pending");else emit("OK,QUEUED");
+    return;
+  }
+  if (verb == "TRACK_RETURN") {
+    TrackFlightSettings settings;
+    if(f.size()!=9 || f[3].size()!=1 || f[3][0]<'1' || f[3][0]>'3' || !parseSettings(4,settings)){emitErr("badsettings");return;}
+    const int aircraft=f[3][0]-'0';
+    if (const char *error=flight_->RequestTrackReturn(aircraft,settings)) emitErr(error);
+    else emit("OK,QUEUED,"+std::to_string(aircraft)+","+std::to_string(aircraft*10));
+    return;
+  }
   if (verb == "BEGIN" || verb == "CLEAR") {
     track_->BeginSession();
     snprintf(buf, sizeof(buf), "OK,%d", track_->SessionPointCount());
@@ -994,9 +1115,9 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       emitErr(errTok);
       return;
     }
-    snprintf(buf, sizeof(buf), "OK,%u,%.7f,%.7f,%.2f,%.2f,%u", (unsigned)pt.idx,
-             pt.lat, pt.lon, (double)pt.relH, (double)pt.gPitch,
-             (unsigned)pt.rtkSol);
+    snprintf(buf,sizeof(buf),"OK,%u,%.9f,%.9f,%.3f,%.2f,%u,%.3f,%.2f,%.2f,%lld,%u,%s",
+      pt.idx,pt.lat,pt.lon,(double)pt.relH,(double)pt.gPitch,pt.rtkSol,pt.altEll,
+      (double)pt.gYaw,(double)pt.dYaw,(long long)pt.tsMs,pt.satNum,track_->SessionFingerprint().c_str());
     emit(buf);
     return;
   }
@@ -1078,18 +1199,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     int ret = 0;
     for (int i = off; i < total && i < off + cnt; ++i)
       ret++;
-    snprintf(buf, sizeof(buf), "GETOK,%s,%d,%d,%d",
-             TrackStore::EncodeName(t.name).c_str(), total, off, ret);
-    emit(buf);
-    for (int i = off; i < total && i < off + cnt; ++i) {
-      const S_TrackPoint &p = t.pts[i];
-      snprintf(buf, sizeof(buf), "PT,%u,%.7f,%.7f,%.2f,%.3f,%.2f,%.2f,%.2f,%u",
-               (unsigned)p.idx, p.lat, p.lon, (double)p.relH, p.altEll,
-               (double)p.gPitch, (double)p.gYaw, (double)p.dYaw,
-               (unsigned)p.rtkSol);
-      emit(buf);
-    }
-    emit("GETEND");
+    emitPoints(t.name,t.pts,off,ret,TrackStore::Fingerprint(t));
     return;
   }
 
@@ -1116,10 +1226,20 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
-  if (verb == "EXEC") {
+  if (verb == "EXEC" || verb=="EXEC_V2") {
     if (f.size() < 4) {
       emitErr("badname");
       return;
+    }
+    TrackFlightSettings settings;float speed=0.3f;
+    if(verb=="EXEC_V2") {
+      if(!parseSettings(5,settings)){emitErr("badsettings");return;}
+      speed=settings.horizontal;
+    }
+    if(verb=="EXEC" && f.size()>6){emitErr("badcmd");return;}
+    if(verb=="EXEC" && f.size()==6) {
+      char *end=nullptr;speed=strtof(f[5].c_str(),&end);
+      if(f[5].empty() || *end || !std::isfinite(speed) || speed<0.3f || speed>3.0f){emitErr("badspeed");return;}
     }
     std::string name = TrackStore::DecodeName(f[3]);
     int startIdx = (f.size() > 4) ? atoi(f[4].c_str()) : 0; // <=0 自动取最近点
@@ -1129,9 +1249,12 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       emitErr(errTok);
       return;
     }
-    flight_->RequestTrackRun(plan.name, plan.startIdx);
-    snprintf(buf, sizeof(buf), "OK,%d,%d,%.1f", plan.startIdx, plan.total,
-             plan.nearestDist);
+    flight_->PersistTrackTrace();
+    if(verb=="EXEC")settings.horizontal=speed;
+    if (!flight_->RequestTrackRun(plan.name, plan.startIdx,settings)) { emitErr("stop_pending"); return; }
+    snprintf(buf,sizeof(buf),"OK,%d,%d,%.1f,%.3f,%.3f,%.3f,%.3f,%.3f",plan.startIdx,plan.total,
+      plan.nearestDist,(double)speed,(double)settings.up,(double)settings.down,
+      (double)settings.rtkTolerance,(double)settings.gpsTolerance);
     emit(buf);
     return;
   }
@@ -1152,10 +1275,24 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
   if (verb == "STAT") {
     S_TrackRunStatus st;
     flight_->GetTrackStatus(st);
-    snprintf(buf, sizeof(buf), "OK,%s,%s,%d,%d,%u", TrackStateName(st.state),
-             TrackStore::EncodeName(st.name).c_str(), st.curIdx, st.total,
-             (unsigned)st.rtkSol);
-    emit(buf);
+    const auto &nav=st.navigation;const auto &v=nav.frame;
+    snprintf(buf,sizeof(buf),"OK,%s,%s,%d,%d,%u,%s,%d,%d,%d,%u,%u,%d,%.3f,%.9f,%.9f,%.3f,%.2f,%u,%u,%u,%u,%u,%.3f,%s",
+      TrackStateName(st.state),TrackStore::EncodeName(st.name).c_str(),st.curIdx,st.total,st.rtkSol,
+      st.detail.c_str(),st.returnReady?1:0,nav.telemetryFresh?1:0,v.rtkSolutionFresh?1:0,
+      v.position.satelliteNum,(unsigned)v.status,nav.relativeHeightValid?1:0,(double)nav.relativeHeight,
+      v.position.latitude,v.position.longitude,(double)v.altitude,(double)v.yawDeg,v.displayMode,
+      v.rtkAgeMs,v.positionAgeMs,v.attitudeAgeMs,nav.networkState,(double)st.replaySpeed,st.runId.c_str());
+    const auto &m=st.mission;const auto &settings=m.settings;
+    char more[384];
+    snprintf(more,sizeof(more),",%.3f,%.3f,%.3f,%.3f,%d,%.9f,%.9f,%.3f,%.3f,%.3f,%d,%d,%.3f,%.3f",
+      (double)settings.up,(double)settings.down,(double)settings.rtkTolerance,(double)settings.gpsTolerance,
+      m.targetValid?1:0,m.targetLat,m.targetLon,m.targetRelativeHeight,m.distance,m.heightError,
+      m.controlReleased?1:0,v.velocityFresh?1:0,(double)v.groundSpeed,(double)v.verticalSpeed);
+    emit(std::string(buf)+more);
+    static std::atomic<int64_t> lastDiagnostic{0};
+    const auto now=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    auto previous=lastDiagnostic.load();
+    if(now-previous>2000 && lastDiagnostic.compare_exchange_strong(previous,now)) flight_->ReadTrackNavigation(true);
     return;
   }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include <mutex>
 #include <atomic>
 #include <string>
 
@@ -40,10 +41,12 @@ public:
   bool IsFlightCtrlReady(void) { return flightCtrlReady_; }
   int64_t StartFlightControl(void);
   int64_t StopFlightControl(void);
+  FlightControlOwner ControlOwnerSnapshot() const override;
   int64_t FlightControlTakeoff(void);
   int64_t FlightControlLanding(void);
   int64_t FlightControlConfirmLanding(void);
   int64_t FlightControlGoHome(void);
+  int64_t EmergencyBrake(void) override;
   int64_t FlyToPosition(const S_MaicroPosition &target,
                         float32_t minEnrouteHeight, uint8_t speed);
   uint8_t QueryFlyToMissionState(void) { return s_flyToMissionState; }
@@ -62,9 +65,13 @@ public:
   int64_t QueryDroneRelativeHeight(float32_t &height);
   int64_t QueryDroneHeightFusion(float32_t &height);
   int64_t QueryGimbalAngles(S_MaicroGimbalAngles &angles);
+  int64_t QueryTrackGimbalAngles(S_MaicroGimbalAngles &angles) override;
+  uint64_t TrackGimbalSampleSequence() const override;
   int64_t QueryDroneYaw(float32_t &yawDeg);
   bool ReadTelemetry(VehicleTelemetry &out) override;
+  bool ReadGroundTakeoffPoint(GroundTakeoffPoint &out) override;
   uint32_t ControlLossCount() const override;
+  uint32_t ExternalControlLossCount() const override;
   int64_t QueryRtkSolution(uint8_t &solution);
 
   /**
@@ -127,6 +134,13 @@ private:
 
 private:
   bool gimbalReady_ = false;
+  std::mutex trackCameraMutex_;
+  bool trackCameraReady_ = false;
+ public:
+  int64_t StartTrackPhoto() override;
+  int TrackPhotoState() override;
+  int64_t CancelAutoLanding() override;
+ private:
   bool fcSubscriptionReady_ = false;
   bool flightCtrlReady_ = false;
   /** 相机管理器常驻初始化成功(拍照用); 探测流程内的临时 Init 不置位 */

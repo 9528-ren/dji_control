@@ -3,6 +3,8 @@
 
 namespace maicro {
 
+enum class FlightControlOwner { UNKNOWN=-1, RC=0, MSDK=1, INTERNAL=2, PSDK=4 };
+
 /**
  * 一帧飞机遥测快照(通用, 与任何具体业务无关)。
  *
@@ -20,6 +22,22 @@ struct VehicleTelemetry {
   float32_t altitude = 0.0f;
   float32_t yawDeg = 0.0f;
   uint32_t landingCount = 0;
+  // Optional RTK quality in the SAME snapshot. Only formation requires it;
+  // ordinary voice/takeoff/return behaviour continues to use existing checks.
+  bool rtkSolutionFresh = false;
+  uint8_t rtkSolution = 0;
+  // Diagnostic ages only; callers must still honor ReadTelemetry's result.
+  uint32_t positionAgeMs = UINT32_MAX;
+  uint32_t attitudeAgeMs = UINT32_MAX;
+  uint32_t rtkAgeMs = UINT32_MAX;
+  bool velocityFresh = false;
+  float groundSpeed = 0, verticalSpeed = 0;
+};
+
+struct GroundTakeoffPoint {
+  S_MaicroPosition position{};
+  uint32_t landingCount = 0;
+  bool valid = false;
 };
 
 /**

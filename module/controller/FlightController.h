@@ -10,6 +10,7 @@
 #include "TaskWorker.h"
 #include "VoiceFlightScript.h"
 #include "TrackStore.h"
+#include "TrackMission.h"
 #include "vehicle/VehicleBase.h"
 
 namespace maicro {
@@ -28,6 +29,12 @@ enum class FlightCmd {
   VOICE_PREPARE,
   VOICE_ASCEND,
   VOICE_DEPART,
+  VOICE_FORM_FRONT,
+  VOICE_FORM_VERTICAL,
+  VOICE_FORM_ORIGIN,
+  VOICE_STOP,
+  TRACK_RETURN, // 航迹专用：按机号+10/20/30m，返回地面起飞点
+  TRACK_STOP,   // 航迹普通停止，与语音STOP独立
 };
 
 /** 航迹执行状态机(供 App 轮询 STAT 与 EVT 推送) */
@@ -37,6 +44,8 @@ enum class TrackState {
   DONE,      // 全部航点飞完
   ABORTED,   // 被中止(用户 ABORT / RTK 掉解 / 偏差过大 / 卡死)
   FAILED,    // 执行出错(飞控拒飞等)
+  RETURNING,
+  LANDED,
 };
 
 // 飞行配置
@@ -74,6 +83,14 @@ typedef struct {
   double nearestDist = 0.0;  // 当前位置到最近航点的水平距离, m
 } S_TrackRunPlan;
 
+struct S_TrackNavigation {
+  VehicleTelemetry frame{};
+  bool telemetryFresh=false, fixed=false, positionValid=false;
+  bool relativeHeightValid=false;
+  float relativeHeight=0;
+  uint8_t networkState=255;
+};
+
 /** 航迹执行的实时状态(供 STAT 查询与 EVT 推送) */
 typedef struct {
   TrackState state = TrackState::IDLE;
@@ -81,6 +98,12 @@ typedef struct {
   int curIdx = 0;   // 1-based, 正在飞/已完成的航点
   int total = 0;
   uint8_t rtkSol = 0;
+  std::string detail = "-";
+  bool returnReady = false;
+  float replaySpeed=0.3f;
+  std::string runId="-";
+  TrackMissionStatus mission;
+  S_TrackNavigation navigation;
 } S_TrackRunStatus;
 
 // 飞行控制: 起飞/降落/飞往目标点/返航/航迹执行.
@@ -98,8 +121,9 @@ class FlightController : public FlightContext {
   int64_t Init(VehicleBase *vehicle, const S_FlightConf &conf);
   void DeInit(void);
 
-  // 投递命令(线程安全, 非阻塞)
-  void PostCmd(FlightCmd cmd);
+  // 投递命令(线程安全, 非阻塞)。已在空中的重复起飞不投递、不抢占。
+  // ignored 回填这种已处理的无动作请求, 供MOP如实回报。
+  bool PostCmd(FlightCmd cmd, bool *ignored = nullptr);
 
   // 状态提示(显示到 Pilot 浮窗)
   void SetNotifier(Notifier notifier) { notifier_ = notifier; }
@@ -110,7 +134,8 @@ class FlightController : public FlightContext {
   // 实现见 VoiceFlightScript。本类只负责: 分配 generation 令牌、
   // 提供共享执行上下文(FlightContext)、把事件接到 MOP 输出。
   const char *RequestVoiceFlight(FlightCmd cmd, const std::string &request,
-                                 VoiceFlightStatus &out, bool latest = false);
+                                 VoiceFlightStatus &out, bool latest = false,
+                                 int aircraftId = 0);
   VoiceFlightStatus GetVoiceFlightStatus();
   static const char *VoiceStageName(VoiceFlightStage stage);
 
@@ -132,6 +157,9 @@ class FlightController : public FlightContext {
   /** 注入航迹存储(由 Pipeline 在 Init 之后调用, 生命周期长于本对象) */
   void SetTrackStore(TrackStore *store) { track_ = store; }
   TrackStore *GetTrackStore(void) const { return track_; }
+  S_TrackNavigation ReadTrackNavigation(bool diagnose=false);
+  TrackTracePage ReadTrackTrace(const std::string &id,uint32_t offset,uint32_t count) { return trackMission_.TracePage(id,offset,count); }
+  void PersistTrackTrace() { if(track_)trackMission_.PersistTrace(track_->Directory()); }
 
   /**
    * 注入主云台挂载位置(由 Pipeline 从配置传入, 与 GimbalController 同一来源)。
@@ -170,10 +198,18 @@ class FlightController : public FlightContext {
                        S_TrackRunPlan &plan, const char **errToken);
 
   /** 记录执行计划并投递 TRACK_RUN 到工作线程 */
-  void RequestTrackRun(const std::string &name, int startIdx);
+  bool RequestTrackRun(const std::string &name, int startIdx, float speed=0.3f);
+  bool RequestTrackRun(const std::string &name,int startIdx,const TrackFlightSettings &settings);
+  const char *RequestTrackReturn(int aircraftId,const TrackFlightSettings &settings);
+  bool RequestTrackStop();
+  bool ReadGroundHome(GroundTakeoffPoint &out) override;
+  bool RunTrackHomeReturn(const TrackHomeReturn &request,const TrackHomeObserver &observer,const char **error) override {
+    return DoGoHome(&request,observer,error);
+  }
 
   /** 是否正在执行航迹(用于挡住重复 EXEC, 避免航迹被反复重启) */
   bool IsTrackRunning(void) const { return trackRunning_.load(); }
+  uint64_t TrackGimbalEpoch() const { return trackGimbalEpoch_.load(); }
 
   /** 读取航迹执行状态(线程安全) */
   void GetTrackStatus(S_TrackRunStatus &out);
@@ -197,7 +233,7 @@ class FlightController : public FlightContext {
   bool DoFlyToTarget(void);
   // 返航: 按起飞时记录的起飞点坐标, 用地面坐标系(NEU)速度闭环飞回, **确认水平到位后**
   // 才降落。不区分 RTK/GPS —— 两者都执行, 仅按当前定位解质量放宽到位判据。
-  bool DoGoHome(void);
+  bool DoGoHome(const TrackHomeReturn *track=nullptr, const TrackHomeObserver &observer={}, const char **error=nullptr);
   // 原生返航回退路径: 仅当起飞点未记录(如程序启动时飞机已在空中)时使用,
   // 交由飞控自主返航降落, 本函数只监控到落地为止, 不自行宣告"已到达"。
   bool DoGoHomeNative(void);
@@ -212,15 +248,14 @@ class FlightController : public FlightContext {
   bool IsHomePositionSane(const S_MaicroPosition &pos);
   // 查询 RTK 定位解状态, 返回 false 表示非固定解(RTK 异常)
   bool QueryRtkFixed(uint8_t &solution);
-  // 连续 times 次、间隔 intervalMs 全为固定解且卫星数达标才返回 true
-  bool WaitRtkStable(int times, uint32_t intervalMs, uint8_t &lastSol);
   // 推送一行航迹事件给 App
   void PublishTrackEvent(const char *stateName);
 
   // 等待进入指定飞行模式
   bool WaitDisplayMode(uint8_t mode, uint8_t altMode, uint32_t timeoutMs);
   // 等待降落完成, 按配置在降落保护时自动确认降落
-  bool WaitLanded(uint32_t timeoutS);
+  bool WaitLanded(uint32_t timeoutS, const std::function<bool()> &observer={});
+  void MarkTrackInterrupted();
   // 当前位置到目标点的水平距离, m
   static double HorizontalDistance(double lat1, double lon1, double lat2,
                                    double lon2);
@@ -236,21 +271,27 @@ class FlightController : public FlightContext {
   Notifier notifier_ = nullptr;
   EventSink eventSink_ = nullptr;
   // 起飞成功时记录的位置(RTK融合坐标), RTK返航的目的地
-  S_MaicroPosition homePos_;
+  S_MaicroPosition homePos_{};
   bool homePosValid_ = false;
+  uint32_t homeLandingCount_=0;
+  bool homeEpochKnown_=false;
+  std::mutex homeMutex_;
 
   // 语音脚本业务对象(状态/参数/流程都在它内部)。
   // generation 仍由本类持有: 按键 PostCmd 与脚本 Request 必须共用同一个
   // 递增计数, 否则抢占令牌会错位。voiceMutex_ 只保护 generation_ 本身。
   VoiceFlightScript voiceScript_;
+  TrackMission trackMission_;
   std::mutex voiceMutex_;
   uint64_t voiceGeneration_ = 0;
+  bool safetyStopPending_ = false;
 
   // ---- 航迹执行状态 ----
   TrackStore *track_ = nullptr;
   // 主云台挂载位置(航迹回放转云台用), 由 Pipeline 注入
   E_MaicroMountPosition gimbalMountPos_ = MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1;
   std::atomic<bool> abortTrack_{false};    // 中止请求(MOP 线程置位, 执行线程轮询)
+  std::atomic<uint64_t> trackGimbalEpoch_{0};
   std::atomic<bool> trackRunning_{false};  // 正在执行航迹
   std::atomic<int> trackState_{(int)TrackState::IDLE};
   std::atomic<int> trackIdx_{0};
@@ -258,7 +299,13 @@ class FlightController : public FlightContext {
 
   mutable std::mutex trackMutex_;  // 保护下面的字符串与计划字段
   std::string trackName_;          // 当前/最近一次执行的航迹名
+  TrackFlightSettings pendingTrackSettings_;
+  TrackHomeReturn pendingTrackReturn_;
+  float pendingReplaySpeed_=0.3f;
+  float trackReplaySpeed_=0.3f;
   std::string pendingName_;        // 待执行的航迹名(RequestTrackRun 设置)
   int pendingStartIdx_ = 0;
+  std::string trackDetail_ = "-";
+  std::atomic<bool> trackReturnQueued_{false};
 };
 }  // namespace maicro

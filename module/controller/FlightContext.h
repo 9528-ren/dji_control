@@ -5,6 +5,7 @@
 
 #include "TaskWorker.h"
 #include "vehicle/VehicleBase.h"
+#include "TrackFlightSettings.h"
 
 namespace maicro {
 
@@ -49,6 +50,13 @@ public:
 
   /// 向 Pilot 浮窗推送一条提示
   virtual void Notify(const std::string &msg) = 0;
+  virtual bool ReadGroundHome(GroundTakeoffPoint &out) {
+    return Vehicle()->ReadGroundTakeoffPoint(out);
+  }
+  virtual bool RunTrackHomeReturn(const TrackHomeReturn &, const TrackHomeObserver &,
+                                  const char **error) {
+    if(error)*error="return_unsupported"; return false;
+  }
 };
 
 }  // namespace maicro
