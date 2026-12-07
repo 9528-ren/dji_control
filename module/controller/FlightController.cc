@@ -189,6 +189,16 @@ bool FlightController::PostCmd(FlightCmd cmd, bool *ignored) {
  * 执行前后各打一条日志, 形成 "start / end, result" 配对, 便于判断动作
  * 是正常结束还是被中断。
  */
+bool FlightController::PostRosCommand(FlightCmd cmd) {
+  if (cmd != FlightCmd::TAKEOFF && cmd != FlightCmd::LANDING) return false;
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if (safetyStopPending_) return false;
+  const auto generation = voiceGeneration_ + 1;
+  if (!worker_.PostIfIdle(static_cast<int>(cmd), generation)) return false;
+  voiceGeneration_ = generation;
+  return true;
+}
+
 void FlightController::Execute(int cmd) {
   {
     std::lock_guard<std::mutex> lock(voiceMutex_);

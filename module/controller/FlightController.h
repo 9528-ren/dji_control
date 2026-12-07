@@ -128,6 +128,9 @@ class FlightController : public FlightContext {
   // ignored 回填这种已处理的无动作请求, 供MOP如实回报。
   bool PostCmd(FlightCmd cmd, bool *ignored = nullptr);
 
+  // ROS 桥(控制台)投递起飞/降落: 只在 worker 空闲时接受, 不抢占既有任务。
+  bool PostRosCommand(FlightCmd cmd);
+
   // 状态提示(显示到 Pilot 浮窗)
   void SetNotifier(Notifier notifier) { notifier_ = notifier; }
 

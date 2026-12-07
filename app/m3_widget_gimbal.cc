@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <condition_variable>
+#include <cstdlib>
 #include <mutex>
 #include <string>
 
@@ -72,7 +73,11 @@ int main(int argc, char *argv[]) {
 
   // 若 App 已上传完新程序(UPG,END 成功), 在这里替换自身并 exec 新程序:
   // 遥控器上点"重启无人机" -> 本程序重新启动 -> 应用更新, 全程不需要登录设备。
-  maicro::upgrade::ApplyPendingAndExec(argc, argv);
+  // M400 ROS 桥模式: 不做自升级 exec(控制台经 socket 操控, 升级走部署流程)。
+  const char *bridgeSocket = std::getenv("M4E_ROS_BRIDGE_SOCKET");
+  if (!bridgeSocket || !*bridgeSocket) {
+    maicro::upgrade::ApplyPendingAndExec(argc, argv);
+  }
 
   signal(SIGINT, handleSig);
   signal(SIGTERM, handleSig);

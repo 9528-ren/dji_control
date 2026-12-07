@@ -12,6 +12,7 @@
 #include "recon/ReconService.h"
 
 namespace maicro {
+class RosFlightBridge;
 class PipelineM3Gimbal {
  public:
   explicit PipelineM3Gimbal(const std::string &cfgPath);
@@ -78,5 +79,8 @@ class PipelineM3Gimbal {
   /// 建图服务。声明在 vision_ 之后 => 析构先于 vision_, 保证取帧回调
   /// 不会指向已销毁对象。
   std::unique_ptr<ReconService> recon_;
+  /// M400 ROS 桥(控制台 socket 服务)。裸指针+DeInit 显式 delete:
+  /// 须先于 flight_/vehicle_ 停掉 socket 线程, 避免回调悬空。
+  RosFlightBridge *rosBridge_ = nullptr;
 };
 }  // namespace maicro

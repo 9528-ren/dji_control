@@ -1,6 +1,9 @@
 #include "Pipeline_M3Gimbal.h"
 
+#include <cstdlib>
+
 #include "MaicroLogger.inl"
+#include "mop/RosFlightBridge.h"
 #include "vision/YoloTrtDetector.h"
 
 namespace maicro {
@@ -18,6 +21,10 @@ PipelineM3Gimbal::~PipelineM3Gimbal() { DeInit(); }
  * MOP 初始化失败不阻止启动 —— Pilot 控件仍可用。
  */
 int64_t PipelineM3Gimbal::Init(void) {
+  // M400: 设置 M4E_ROS_BRIDGE_SOCKET 时进入桥模式 —— 跳过云台/控件
+  // (M400 无相机云台且控制台经 socket 操控), 但保留 MOP(网页/App 链路)。
+  const char *socketPath = std::getenv("M4E_ROS_BRIDGE_SOCKET");
+  const bool bridgeMode = socketPath && *socketPath;
   if (InitConf()) {
     MAICRO_ERROR("init conf error");
     return -1;
@@ -26,7 +33,7 @@ int64_t PipelineM3Gimbal::Init(void) {
     MAICRO_ERROR("init vehicle error");
     return -2;
   }
-  if (InitGimbal()) {
+  if (!bridgeMode && InitGimbal()) {
     MAICRO_ERROR("init gimbal error");
     return -3;
   }
@@ -35,7 +42,7 @@ int64_t PipelineM3Gimbal::Init(void) {
     return -4;
   }
   // 控件回调会投递云台/飞行命令, 必须在两者就绪之后注册
-  if (InitWidget()) {
+  if (!bridgeMode && InitWidget()) {
     MAICRO_ERROR("init widget error");
     return -5;
   }
@@ -43,6 +50,18 @@ int64_t PipelineM3Gimbal::Init(void) {
   if (vehicle_->StartApplication()) {
     MAICRO_ERROR("start application error");
     return -6;
+  }
+  // M400 桥模式: 起控制台 socket 服务(起飞/降落/状态), 与 MOP 并存。
+  if (bridgeMode) {
+    const char *mode = std::getenv("M4E_ROS_BRIDGE_READ_ONLY");
+    rosBridge_ = new RosFlightBridge(*flight_, *vehicle_, mode && std::string(mode) == "1");
+    if (!rosBridge_->Start(socketPath)) {
+      MAICRO_ERROR("start local ROS flight bridge failed at %s", socketPath);
+      delete rosBridge_;
+      rosBridge_ = nullptr;
+      return -7;
+    }
+    MAICRO_INFO("ROS flight bridge listening at %s", socketPath);
   }
   // 初始化 MOP 命令服务端 (接收 App 端指令)
   mopCmd_ = std::make_unique<MopCommandServer>();
@@ -245,6 +264,9 @@ int64_t PipelineM3Gimbal::InitVision(void) {
  * -> 反初始化硬件。详见函数体内的分步说明与头文件的声明顺序注释。
  */
 void PipelineM3Gimbal::DeInit(void) {
+  // ROS 桥最先停: 它的 socket 线程会投递飞行命令, 必须先于 flight_ 销毁。
+  delete rosBridge_;
+  rosBridge_ = nullptr;
   // 内存释放已由 unique_ptr 按声明逆序自动完成(见头文件注释)。
   // 这里只做**必须在析构前显式完成**的事: 停掉会回调进这些对象的线程。
   // 顺序仍是先切断命令来源, 再停被引用的执行器 —— 否则工作线程可能在
