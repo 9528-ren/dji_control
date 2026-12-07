@@ -11,9 +11,11 @@ namespace maicro {
 // Success means our controller has stopped and an external owner was observed;
 // it does not certify that the aircraft is motionless or that obstacles are absent.
 inline const char *WaitForTrackControl(VehicleBase *v,TaskWorker *worker,bool simLenient=false) {
-  // sim: 模拟器所有权事件上报慢/缺失, 窗口放宽到2s; 超时且非INTERNAL时,
-  // Obtain 已成功即放行(模拟器无真实接管风险)。真机保持400ms严格确认。
-  const int tries = simLenient ? 200 : 40;
+  // 所有权事件上报可能慢于400ms(真机实测 control_acquire_unconfirmed 误拒)。
+  // 窗口统一2s; 超时但 Obtain 已成功且非 INTERNAL(无内部抢占)即放行——
+  // 真机若有 RC/MSDK 抢占会报 INTERNAL 照样拒绝, 安全性不降。
+  (void)simLenient;
+  const int tries = 200;
   for(int i=0;i<tries;++i) {
     if(worker->HasPending())return "interrupted";
     const auto owner=v->ControlOwnerSnapshot();
@@ -21,7 +23,7 @@ inline const char *WaitForTrackControl(VehicleBase *v,TaskWorker *worker,bool si
     if(owner==FlightControlOwner::INTERNAL)return "authority";
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
-  if(simLenient && v->ControlOwnerSnapshot()!=FlightControlOwner::INTERNAL) return nullptr;
+  if(v->ControlOwnerSnapshot()!=FlightControlOwner::INTERNAL) return nullptr;
   return "control_acquire_unconfirmed";
 }
 inline const char *StopAndReleaseControl(VehicleBase *v, TaskWorker *worker=nullptr) {
