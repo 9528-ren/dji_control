@@ -229,7 +229,6 @@ int TrackStore::SetSessionPhoto(uint16_t idx, int64_t expectedTimestamp, bool en
   if (point.tsMs != expectedTimestamp) return -2;
   if (point.takePhoto!=enabled) sessionDirty_=true;
   point.takePhoto = enabled;
-  point.photo = enabled ? 1 : 0;  // 与 v14 photo 字段双向同步
   return 0;
 }
 
@@ -371,33 +370,13 @@ std::string TrackStore::Serialize(const S_Track &t) {
   char line[512];
   for (size_t i = 0; i < t.pts.size(); ++i) {
     const S_TrackPoint &p = t.pts[i];
-    // 合并格式: 14 字段基线(第14=拍照标记, 与对方 v2 文件逐字节一致)。
-    // 有到位动作 +2 (dwellS yawAct) = 16; 再有飞行规格 +3 = 19。
-    // photo 已进基线第14列, 后缀不再重复。
-    char act[96] = "";
-    bool hasAct = p.dwellS > 0 || p.yawAct;
-    bool hasSpec = p.speed > 0 || p.gYawAct || p.gRollAct;
-    if (hasAct || hasSpec) {
-      if (hasSpec) {
-        snprintf(act, sizeof(act), " %.1f %u %.1f %u %u", (double)p.dwellS,
-                 (unsigned)p.yawAct, (double)p.speed,
-                 (unsigned)p.gYawAct, (unsigned)p.gRollAct);
-      } else {
-        snprintf(act, sizeof(act), " %.1f %u", (double)p.dwellS,
-                 (unsigned)p.yawAct);
-      }
-    }
     int n = snprintf(line, sizeof(line),
                      "WP %u %.7f %.7f %.3f %.3f %.2f %.2f %.2f %.2f %u %u "
-                     // 合并格式: 14 字段基线(第14=拍照标记, 与对方 v2 逐字节一致),
-                     // 有到位动作再 +2(dwell yawAct), 有飞行规格再 +3(speed gYawAct gRollAct)。
-                     // photo 与 takePhoto 双向同步, 两条写入路径产物一致。
-                     "%lld %u%s\n",
+                     "%lld %u\n",
                      (unsigned)p.idx, p.lat, p.lon, p.altEll, (double)p.relH,
                      (double)p.gPitch, (double)p.gRoll, (double)p.gYaw,
                      (double)p.dYaw, (unsigned)p.satNum, (unsigned)p.rtkSol,
-                     (long long)p.tsMs,
-                     (p.photo || p.takePhoto) ? 1u : 0u, act);
+                     (long long)p.tsMs, p.takePhoto ? 1u : 0u);
     if (n <= 0 || (size_t)n >= sizeof(line)) {
       MAICRO_ERROR("serialize WP line overflow at idx %u", (unsigned)p.idx);
       return std::string();
@@ -405,14 +384,11 @@ std::string TrackStore::Serialize(const S_Track &t) {
     wpBlock += line;
   }
 
-  // imp=1 仅在外部导入航迹时写入头部(位于 name= 之前, 不破坏 name 取尾逻辑);
-  // 旧文件无此字段, Parse 按缺省 0 处理, 双向兼容。
   char header[512];
   int hn = snprintf(header, sizeof(header),
-                    "M3TRACK v=%d n=%zu ts=%lld sum=%08x%s name=%s\n",
+                    "M3TRACK v=%d n=%zu ts=%lld sum=%08x name=%s\n",
                     kHeaderVersion, t.pts.size(), (long long)t.createdAt,
-                    Fnv1a(wpBlock), t.imported ? " imp=1" : "",
-                    EncodeName(t.name).c_str());
+                    Fnv1a(wpBlock), EncodeName(t.name).c_str());
   if (hn <= 0 || (size_t)hn >= sizeof(header)) {
     MAICRO_ERROR("serialize header overflow, name='%s'", t.name.c_str());
     return std::string();
@@ -497,17 +473,6 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     reason = "name missing";
     return -3;
   }
-  // 可选 imp=1: 外部导入航迹标记(旧文件无此字段, 缺省 false)
-  std::string simp;
-  bool imported = false;
-  if (HeaderField(h, "imp", simp)) {
-    long long iv = 0;
-    if (!ParseInt64(simp, iv) || (iv != 0 && iv != 1)) {
-      reason = "bad imp field";
-      return -3;
-    }
-    imported = (iv == 1);
-  }
 
   // 重建 WP 块并校验校验和: 按文件里的原始行 + '\n' 拼接, 与序列化时逐字节一致
   std::string wpBlock;
@@ -518,11 +483,7 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     wpBlock += "\n";
 
     std::vector<std::string> f = SplitSpace(lines[i]);
-    // 合并格式: 13=我方旧文件; 14=基线+拍照标记(对方v2); 16=+到位动作;
-    // 19=+飞行规格。按字段数判定, 与头部版本号解耦。其余拒绝。
-    if ((f.size() != kWpFieldCount && f.size() != kWpFieldCount + 1 &&
-         f.size() != kWpFieldCount + 3 && f.size() != kWpFieldCount + 6) ||
-        f[0] != "WP") {
+    if (f.size() != kWpFieldCount + (ver == 2 ? 1 : 0) || f[0] != "WP") {
       reason = "wp field count";
       return -3;
     }
@@ -552,68 +513,9 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.satNum = (uint16_t)sat;
     p.rtkSol = (uint8_t)sol;
     p.tsMs = (int64_t)tsms;
-    // 拍照标记列位置随格式而异:
-    //  新格式(合并后 Serialize 产物): 14/16/19 字段一律 f[13]=拍照标记;
-    //    16: f[14]=dwell f[15]=yawAct; 19: 再 + f[16]=speed f[17]=gYawAct f[18]=gRollAct
-    //  旧格式(我方 v14/v16 历史文件): 16/19 字段 f[13]=dwell f[14]=yawAct f[15]=photo
-    // 判别: 16/19 字段时 f[13] 为 0/1 整数 => 新格式; 含小数点 => 旧格式 dwell。
-    // photo 与 takePhoto 双向同步。
-    const bool newFmt = (f.size() == kWpFieldCount + 1) ||
-                        ((f.size() == kWpFieldCount + 3 ||
-                          f.size() == kWpFieldCount + 6) &&
-                         (f[13] == "0" || f[13] == "1"));
-    if (newFmt) {
+    if (ver == 2) {
       if (f[13] != "0" && f[13] != "1") { reason = "bad photo flag"; return -3; }
-      p.photo = f[13] == "1" ? 1 : 0;
-      p.takePhoto = p.photo != 0;
-      if (f.size() >= kWpFieldCount + 3) {
-        double dwell = 0;
-        unsigned long ya = 0;
-        if (!ParseDouble(f[14], dwell) || !ParseUint(f[15], ya)) {
-          reason = "wp action parse";
-          return -3;
-        }
-        if (dwell < 0 || dwell > 600 || ya > 1) {
-          reason = "wp action range";
-          return -3;
-        }
-        p.dwellS = (float)dwell;
-        p.yawAct = (uint8_t)ya;
-      }
-    } else if (f.size() >= kWpFieldCount + 3) {
-      // 旧 16/19: 到位动作后缀 (dwellS yawAct photo)
-      double dwell = 0;
-      unsigned long ya = 0, ph = 0;
-      if (!ParseDouble(f[13], dwell) || !ParseUint(f[14], ya) ||
-          !ParseUint(f[15], ph)) {
-        reason = "wp action parse";
-        return -3;
-      }
-      if (dwell < 0 || dwell > 600 || ya > 1 || ph > 1) {
-        reason = "wp action range";
-        return -3;
-      }
-      p.dwellS = (float)dwell;
-      p.yawAct = (uint8_t)ya;
-      p.photo = (uint8_t)ph;
-      p.takePhoto = ph != 0;
-    }
-    // 19 字段: 飞行规格后缀 (speed gYawAct gRollAct)
-    if (f.size() == kWpFieldCount + 6) {
-      double spd = 0;
-      unsigned long gya = 0, gra = 0;
-      if (!ParseDouble(f[16], spd) || !ParseUint(f[17], gya) ||
-          !ParseUint(f[18], gra)) {
-        reason = "wp spec parse";
-        return -3;
-      }
-      if (spd < 0 || spd > 15 || gya > 1 || gra > 1) {
-        reason = "wp spec range";
-        return -3;
-      }
-      p.speed = (float)spd;
-      p.gYawAct = (uint8_t)gya;
-      p.gRollAct = (uint8_t)gra;
+      p.takePhoto = f[13] == "1";
     }
     pts.push_back(p);
   }
@@ -640,7 +542,6 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
 
   out.name = DecodeName(sname);
   out.createdAt = (int64_t)ts;
-  out.imported = imported;
   out.pts.swap(pts);
   return 0;
 }
@@ -651,33 +552,6 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
  * 原子, 掉电只会留下完整旧文件或完整新文件, 不会出现半截文件。
  * 返回 0 成功; -1 名字非法; -2 会话为空; -3 已存在且未指定 force;
  * -4 存储不可用或 IO 失败; -5 序列化失败。
- */
-int TrackStore::SaveTrack(const std::string &name, bool force) {
-  if (!IsValidName(name)) {
-    MAICRO_ERROR("save track: invalid name '%s'", name.c_str());
-    return -1;
-  }
-
-  S_Track t;
-  {
-    std::lock_guard<std::mutex> lk(sessionMutex_);
-    if (session_.empty()) {
-      MAICRO_WARN("save track: session empty");
-      return -2;
-    }
-    t.name = name;
-    t.pts = session_;
-  }
-  t.createdAt = (int64_t)time(nullptr);
-
-  std::lock_guard<std::mutex> lk(fileMutex_);
-  return WriteTrackLocked(t, force);
-}
-
-/**
- * 落盘公共段(调用方必须已持 fileMutex_): 就绪检查 -> 同名检查 ->
- * 序列化 -> 写临时文件 -> fsync -> rename。SaveTrack 与 ImportTrack 共用,
- * 保证两条路径的原子性与校验完全一致。
  */
 int TrackStore::WriteTrackLocked(const S_Track &t, bool force) {
   if (!dirReady_) {
@@ -752,13 +626,6 @@ int TrackStore::WriteTrackLocked(const S_Track &t, bool force) {
   }
   return 0;
 }
-
-/**
- * 导入外部航迹(网页编排喂入)。
- * 逐点做与采集相同的合理性校验; rtkSol 统一填 kRtkFixed、altEll 填 0
- * 作哨兵 —— 执行侧凭 imported 标记豁免"历史点固定解"与椭球高交叉校验,
- * 但执行时 RTK 稳定固定解、段距限幅等运行时安全闸全部保留。
- */
 int TrackStore::ImportTrack(const std::string &name,
                             const std::vector<S_TrackPoint> &pts, bool force) {
   if (!IsValidName(name)) {
@@ -789,6 +656,96 @@ int TrackStore::ImportTrack(const std::string &name,
   }
   std::lock_guard<std::mutex> lk(fileMutex_);
   return WriteTrackLocked(t, force);
+}
+
+int TrackStore::SaveTrack(const std::string &name, bool force) {
+  if (!IsValidName(name)) {
+    MAICRO_ERROR("save track: invalid name '%s'", name.c_str());
+    return -1;
+  }
+
+  S_Track t;
+  {
+    std::lock_guard<std::mutex> lk(sessionMutex_);
+    if (session_.empty()) {
+      MAICRO_WARN("save track: session empty");
+      return -2;
+    }
+    t.name = name;
+    t.pts = session_;
+  }
+  t.createdAt = (int64_t)time(nullptr);
+
+  std::lock_guard<std::mutex> lk(fileMutex_);
+  if (!dirReady_) {
+    MAICRO_ERROR("save track: store not ready, refuse to lose data");
+    return -4;
+  }
+  std::string path = FilePath(name);
+  if (!force) {
+    struct stat st;
+    if (::stat(path.c_str(), &st) == 0) {
+      MAICRO_WARN("save track '%s': already exists, use FORCE to overwrite",
+                  name.c_str());
+      return -3;
+    }
+  }
+
+  std::string content = Serialize(t);
+  if (content.empty()) {
+    MAICRO_ERROR("save track '%s': serialize failed", name.c_str());
+    return -5;
+  }
+
+  // 写临时文件 → fsync → rename: rename 在同一文件系统内原子,
+  // 掉电只会留下完整旧文件或完整新文件
+  std::string tmpPath = path + ".tmp";
+  int fd = ::open(tmpPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (fd < 0) {
+    MAICRO_ERROR("save track '%s': open tmp failed: %s", name.c_str(),
+                 strerror(errno));
+    return -4;
+  }
+  size_t off = 0;
+  while (off < content.size()) {
+    ssize_t w = ::write(fd, content.data() + off, content.size() - off);
+    if (w < 0) {
+      if (errno == EINTR) continue;
+      MAICRO_ERROR("save track '%s': write failed: %s", name.c_str(),
+                   strerror(errno));
+      ::close(fd);
+      ::unlink(tmpPath.c_str());
+      return -4;
+    }
+    off += (size_t)w;
+  }
+  if (::fsync(fd) != 0) {
+    MAICRO_WARN("save track '%s': fsync failed: %s", name.c_str(),
+                strerror(errno));
+  }
+  ::close(fd);
+
+  if (::rename(tmpPath.c_str(), path.c_str()) != 0) {
+    MAICRO_ERROR("save track '%s': rename failed: %s", name.c_str(),
+                 strerror(errno));
+    ::unlink(tmpPath.c_str());
+    return -4;
+  }
+  // 尽力把目录项也落盘, 失败不致命(文件已就位)
+  int dfd = ::open(dir_.c_str(), O_RDONLY);
+  if (dfd >= 0) {
+    ::fsync(dfd);
+    ::close(dfd);
+  }
+
+  MAICRO_INFO("track saved: '%s' points=%zu path=%s force=%d", name.c_str(),
+              t.pts.size(), path.c_str(), force ? 1 : 0);
+  {
+    std::lock_guard<std::mutex> lock(sessionMutex_);
+    S_Track current{};current.pts=session_;
+    if (Fingerprint(current)==Fingerprint(t)) {sessionName_=name;sessionDirty_=false;}
+  }
+  return 0;
 }
 
 /**

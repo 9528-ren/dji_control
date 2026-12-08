@@ -25,7 +25,7 @@ struct S_TrackPoint {
   float gPitch;       // 云台俯仰, 度
   float gRoll;        // 云台横滚, 度
   float gYaw;         // 云台偏航, 度
-  float dYaw;         // 机头偏航, 度(采集记录; 是否执行看 yawAct)
+  float dYaw;         // 机头偏航, 度
   uint16_t satNum;    // 采集时可见卫星数
   uint8_t rtkSol;     // 采集时 RTK 解状态(50 = NARROW_INT 固定解)
   int64_t tsMs;       // 采集时刻, epoch 毫秒
@@ -47,14 +47,7 @@ struct S_Track {
   std::string name;
   int64_t createdAt = 0;  // epoch 秒
   std::vector<S_TrackPoint> pts;
-  /**
-   * 外部导入航迹(网页 TRK,PUT 喂入)。与机上采集航迹的区别:
-   * - 点不是本机固定解采的, 豁免"历史点必须固定解"检查;
-   * - 没有采集时椭球高基准, 豁免逐点椭球高交叉校验(altEll 填 0 作哨兵)。
-   * 其余安全闸全部保留: 执行时 RTK 必须稳定固定解、逐点段距限幅、
-   * 相对高 [1,500] 区间、坐标合理性、文件校验和。
-   */
-  bool imported = false;
+  bool imported = false;  // 网页/CLI 导入航迹(豁免采集椭球高交叉校验)
 };
 
 /** 航迹列表条目(供 LIST 分页回传, 不加载航点以免读大文件) */
@@ -146,17 +139,6 @@ class TrackStore {
   int SaveTrack(const std::string &name, bool force);
 
   /**
-   * 导入外部航迹(网页编排喂入)。逐点做与采集相同的合理性校验
-   * (坐标范围/相对高区间/俯仰范围), 点内 rtkSol/altEll 由实现统一填
-   * 哨兵值, 文件头带 imp=1 标记。
-   * @param force 同名是否覆盖
-   * @return 0 成功; -1 名称非法; -2 点集为空或超上限; -3 同名已存在;
-   *         -4 IO 错误; -5 序列化失败; -6 存在不合理航点。
-   */
-  int ImportTrack(const std::string &name, const std::vector<S_TrackPoint> &pts,
-                  bool force);
-
-  /**
    * 加载并校验一条航迹。
    * @return 0 成功; -1 名称非法; -2 文件不存在; -3 文件损坏(校验和或字段不合法)。
    */
@@ -174,6 +156,10 @@ class TrackStore {
    * @return 0 成功; -1 名称非法; -2 文件不存在; -4 删除失败。
    */
   int DeleteTrack(const std::string &name);
+
+  int WriteTrackLocked(const S_Track &t, bool force);
+  int ImportTrack(const std::string &name, const std::vector<S_TrackPoint> &pts,
+                  bool force);
 
   /** 航迹是否存在 */
   bool Exists(const std::string &name);
@@ -204,9 +190,6 @@ class TrackStore {
 
  private:
   std::string FilePath(const std::string &name) const;
-
-  /** 落盘公共段(须已持 fileMutex_): 就绪/同名检查+序列化+原子写。 */
-  int WriteTrackLocked(const S_Track &t, bool force);
 
   /** 序列化航迹为文件内容(不含末尾换行以外的修饰) */
   static std::string Serialize(const S_Track &t);

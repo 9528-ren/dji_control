@@ -288,10 +288,6 @@ void VehicleDjiPsdk::DeInitVehicleObject(void) {
     DjiGimbalManager_Deinit();
     gimbalReady_ = false;
   }
-  if (camMgrReady_) {
-    DjiCameraManager_DeInit();
-    camMgrReady_ = false;
-  }
 }
 
 /*******************************************************
@@ -350,36 +346,6 @@ int64_t VehicleDjiPsdk::SetGimbalMode(E_MaicroMountPosition pos,
     MAICRO_ERROR("set gimbal mode failed, 0x%08llX", returnCode);
   }
   return returnCode;
-}
-
-/**
- * 单拍一张(航迹到位拍照)。相机管理器在启动探测后被 DeInit, 这里首次
- * 拍照时懒初始化并常驻(camMgrReady_), 之后复用。失败只告警不中止飞行。
- */
-int64_t VehicleDjiPsdk::ShootPhoto(E_MaicroMountPosition pos) {
-  if (!EnsureGimbalAvailable("shoot photo"))
-    return -1;
-  if (!camMgrReady_) {
-    T_DjiReturnCode rc = DjiCameraManager_Init();
-    if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-      MAICRO_WARN("shoot photo: camera manager init failed 0x%08llX",
-                  (unsigned long long)rc);
-      return -1;
-    }
-    camMgrReady_ = true;
-  }
-  E_DjiMountPosition djiPos = MountPositionConvert(pos);
-  // 单拍模式(幂等设置, 失败不阻断 —— 有些机型默认即单拍)
-  DjiCameraManager_SetShootPhotoMode(djiPos,
-                                     DJI_CAMERA_MANAGER_SHOOT_PHOTO_MODE_SINGLE);
-  T_DjiReturnCode rc = DjiCameraManager_StartShootPhoto(
-      djiPos, DJI_CAMERA_MANAGER_SHOOT_PHOTO_MODE_SINGLE);
-  if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    MAICRO_WARN("shoot photo failed 0x%08llX", (unsigned long long)rc);
-    return -1;
-  }
-  MAICRO_INFO("shoot photo ok (pos=%d)", (int)pos);
-  return 0;
 }
 
 /******************************************************

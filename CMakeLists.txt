@@ -57,7 +57,7 @@ if(MAICRO_ENABLE_TENSORRT)
     set(MAICRO_VISION_LIBS ${OpenCV_LIBS} yolo_trt)
     message(STATUS "Vision: TensorRT inference ENABLED")
 else()
-    message(STATUS "Vision: inference disabled (stream + box path only)")
+    message(STATUS "Vision: native TensorRT backend loaded on demand through runtime ABI (no cross GPU link)")
 endif()
 
 # ==================== 三维建图模块(整合自 PointMeasure3D) ====================

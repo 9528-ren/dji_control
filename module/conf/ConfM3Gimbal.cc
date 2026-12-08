@@ -73,14 +73,7 @@ int ConfM3Gimbal::ParseConfFile(const std::string &filePath) {
       GetBoolPara("Track Info", "track_require_network_rtk", false);
   trackStopOnRtkLoss =
       GetBoolPara("Track Info", "track_stop_on_rtk_loss", false);
-  // 模拟模式: 无 RTK 固定解环境(模拟器)下豁免航迹执行的 RTK 门槛。
-  // 默认关; 开启即打 WARN, 防止真机误开后无人察觉。
   simMode = GetBoolPara("Track Info", "sim_mode", false);
-  if (simMode) {
-    MAICRO_WARN("[Track Info] sim_mode=1: 航迹执行不要求 RTK 固定解, "
-                "仅限模拟器使用, 真机务必关闭!");
-  }
-  // 失联保护: 执行期间控制链路全断5s自动中止刹停。默认开。
   trackLinklossAbort =
       GetBoolPara("Track Info", "track_linkloss_abort", true);
 

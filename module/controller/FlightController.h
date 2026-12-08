@@ -11,6 +11,7 @@
 #include "VoiceFlightScript.h"
 #include "TrackStore.h"
 #include "TrackMission.h"
+#include "VisualFollowMission.h"
 #include "vehicle/VehicleBase.h"
 
 namespace maicro {
@@ -35,6 +36,8 @@ enum class FlightCmd {
   VOICE_STOP,
   TRACK_RETURN, // 航迹专用：按机号+10/20/30m，返回地面起飞点
   TRACK_STOP,   // 航迹普通停止，与语音STOP独立
+  VISUAL_FOLLOW,
+  VISUAL_FOLLOW_STOP,
 };
 
 /** 航迹执行状态机(供 App 轮询 STAT 与 EVT 推送) */
@@ -69,13 +72,8 @@ typedef struct {
   float32_t trackAltCrossCheckM = 10.0f; // 椭球高交叉校验容差(m)
   bool trackRequireNetworkRtk = false;   // 是否额外要求负载网络RTK处于传输态
   bool trackStopOnRtkLoss = false;       // 掉解时是否用最后可信坐标强制停住
-  // 模拟模式(DJI Assistant 模拟器等无 RTK 固定解环境): 仅豁免航迹执行链路的
-  // RTK 门槛(预检/入口复检/逐点复检)。在空中校验、段距限幅、卡死检测、
-  // 中止抢占等其余安全检查全部保留。默认 false, 真机行为不变。
-  bool simMode = false;
-  // 失联保护: 航迹执行期间 MOP 会话与网口客户端全断持续 5s → 自动中止刹停。
-  // 四机编队时某台 4G 断链不能让它闷头继续飞。默认开。
-  bool trackLinklossAbort = true;
+  bool simMode = false;                  // 模拟模式: 豁免RTK/新鲜度门槛(仅模拟器)
+  bool trackLinklossAbort = true;        // 失联保护: 控制链路全断5s自动中止
 } S_FlightConf;
 
 /** 一次航迹执行的计划(预检产物, 不含航点数据) */
@@ -157,13 +155,14 @@ class FlightController : public FlightContext {
   E_MaicroFlightStatus Status() override { return GetStatus(); }
   uint8_t DisplayMode() override { return GetDisplayMode(); }
   void Notify(const std::string &msg) override;
-  bool ControlLinkAlive() override;
-  /// 注入 MOP 服务端(失联保护查询控制链路)。Pipeline 在双方创建后接线。
-  void SetLinkSource(class MopCommandServer *m) { linkSource_ = m; }
 
   // ==================== 航迹功能 ====================
 
   /** 注入航迹存储(由 Pipeline 在 Init 之后调用, 生命周期长于本对象) */
+  bool ControlLinkAlive() override;
+  /// 注入 MOP 服务端(失联保护查询控制链路)。Pipeline 在双方创建后接线。
+  void SetLinkSource(class MopCommandServer *m) { linkSource_ = m; }
+
   void SetTrackStore(TrackStore *store) { track_ = store; }
   TrackStore *GetTrackStore(void) const { return track_; }
   S_TrackNavigation ReadTrackNavigation(bool diagnose=false);
@@ -219,6 +218,15 @@ class FlightController : public FlightContext {
   /** 是否正在执行航迹(用于挡住重复 EXEC, 避免航迹被反复重启) */
   bool IsTrackRunning(void) const { return trackRunning_.load(); }
   uint64_t TrackGimbalEpoch() const { return trackGimbalEpoch_.load(); }
+  void SetVisualTracker(VisualTrackStore*t){std::lock_guard<std::mutex>l(voiceMutex_);follow_.Configure(this,t);}
+  void SetFollowEvents(VisualFollowMission::Event e){follow_.SetEvent(std::move(e));}
+  const char *RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings&settings);
+  const char *RequestVisualRecon(const ReconRequest&,const FollowSettings&);
+  bool RequestVisualFollowStop();
+  void KeepVisualFollowAlive(){follow_.KeepAlive();}
+  bool IsVisualFollowing()const{return followBusy_.load();}
+  bool IsGimbalTaskRunning()const{return IsTrackRunning()||IsVisualFollowing();}
+
 
   /** 读取航迹执行状态(线程安全) */
   void GetTrackStatus(S_TrackRunStatus &out);
@@ -292,6 +300,8 @@ class FlightController : public FlightContext {
   // 递增计数, 否则抢占令牌会错位。voiceMutex_ 只保护 generation_ 本身。
   VoiceFlightScript voiceScript_;
   TrackMission trackMission_;
+  VisualFollowMission follow_;
+  std::atomic<bool>followBusy_{false};
   std::mutex voiceMutex_;
   uint64_t voiceGeneration_ = 0;
   bool safetyStopPending_ = false;

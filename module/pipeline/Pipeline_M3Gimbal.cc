@@ -21,8 +21,6 @@ PipelineM3Gimbal::~PipelineM3Gimbal() { DeInit(); }
  * MOP 初始化失败不阻止启动 —— Pilot 控件仍可用。
  */
 int64_t PipelineM3Gimbal::Init(void) {
-  // M400: 设置 M4E_ROS_BRIDGE_SOCKET 时进入桥模式 —— 跳过云台/控件
-  // (M400 无相机云台且控制台经 socket 操控), 但保留 MOP(网页/App 链路)。
   const char *socketPath = std::getenv("M4E_ROS_BRIDGE_SOCKET");
   const bool bridgeMode = socketPath && *socketPath;
   if (InitConf()) {
@@ -51,7 +49,7 @@ int64_t PipelineM3Gimbal::Init(void) {
     MAICRO_ERROR("start application error");
     return -6;
   }
-  // M400 桥模式: 起控制台 socket 服务(起飞/降落/状态), 与 MOP 并存。
+  // M400 桥模式: 起控制台 socket 服务, 与 MOP 并存。
   if (bridgeMode) {
     const char *mode = std::getenv("M4E_ROS_BRIDGE_READ_ONLY");
     rosBridge_ = new RosFlightBridge(*flight_, *vehicle_, mode && std::string(mode) == "1");
@@ -69,8 +67,6 @@ int64_t PipelineM3Gimbal::Init(void) {
     MAICRO_ERROR("mop cmd server init error");
     // 不阻止启动, widget 仍可用
   }
-  // 失联保护: 航迹执行期间经 MOP 查询控制链路(MOP会话/网口客户端)存活。
-  if (flight_ && mopCmd_) flight_->SetLinkSource(mopCmd_.get());
 
   // 视觉(拉流+检测+画框): 必须在 StartApplication 之后, 且失败不阻止启动。
   // 只加载模型不自动拉流 —— 拉流会占图传带宽, 由 MOP 指令按需开启。
@@ -79,23 +75,16 @@ int64_t PipelineM3Gimbal::Init(void) {
   // 把视觉服务交给 MOP, 否则 VIS 指令找不到对象会回 ERR,novision。
   if (mopCmd_ && vision_) mopCmd_->SetVision(vision_.get());
 
-  // 网络口(网页平台直连): 默认关闭, cfg [Net Info] enable=1 开启。
-  // 注入 vehicle 供 POS 位置上报。失败不影响 MOP/飞行。
+  // 失联保护接线 + 网络口(网页平台直连), 默认关闭, cfg [Net Info] enable=1 开启。
+  if (flight_ && mopCmd_) flight_->SetLinkSource(mopCmd_.get());
   if (mopCmd_) {
     mopCmd_->SetVehicle(vehicle_.get());
     if (conf_->GetIntPara("Net Info", "enable", 0) != 0) {
       int port = conf_->GetIntPara("Net Info", "port", 8766);
-      std::string cert =
-          conf_->GetStringPara("Net Info", "tls_cert", "");
+      std::string cert = conf_->GetStringPara("Net Info", "tls_cert", "");
       std::string key = conf_->GetStringPara("Net Info", "tls_key", "");
       std::string token = conf_->GetStringPara("Net Info", "token", "");
-      if (token.empty()) {
-        MAICRO_WARN("netbridge: no token configured; LAN use only, "
-                    "do NOT expose to public internet");
-      }
       mopCmd_->StartNetBridge((uint16_t)port, cert, key, token);
-    } else {
-      MAICRO_INFO("netbridge: disabled by cfg");
     }
   }
 
@@ -199,6 +188,15 @@ int64_t PipelineM3Gimbal::Init(void) {
 
   MAICRO_INFO(
       "pipeline init ok, waiting for Pilot widget input / MOP commands");
+  if (vision_ && mopCmd_) {
+    followBridge_=std::make_unique<VisionFollowBridge>();
+    auto *mop=mopCmd_.get();
+    followBridge_->Configure(vision_.get(),flight_.get(),
+        [mop](const std::string&s){mop->QueueEvent(s);},
+        [mop](const std::string&s){mop->QueueDetection(s);});
+    mop->SetFollowBridge(followBridge_.get());
+    MAICRO_INFO("PERSON_FOLLOW_MERGED_V1 ready; existing voice/route/widget paths retained");
+  }
   return 0;
 }
 
@@ -222,9 +220,9 @@ int64_t PipelineM3Gimbal::InitVision(void) {
   // 原 visdrone.engine 是别处构建的, 且类别号与 COCO 完全不同;
   // 换模型必须同步改 YoloTrtDetector.cc 的 kClassMap。
   vc.enginePath = conf_->GetStringPara(
-      "Vision Info", "engine_path", "/open_app/yolov5s_coco.engine");
+      "Follow Info", "engine_path", "/home/dji/m3_follow_runtime/current/yolov5s.engine");
   vc.labelsPath = conf_->GetStringPara(
-      "Vision Info", "labels_path", "/open_app/yolo_verify/coco.names");
+      "Follow Info", "labels_path", "/home/dji/m3_follow_runtime/current/coco.names");
   // GetFloatPara 的默认值形参是 int, 小数会被截断, 故传 0 后再兜底。
   vc.confThreshold =
       (float)conf_->GetFloatPara("Vision Info", "conf_threshold", 0);
@@ -264,9 +262,11 @@ int64_t PipelineM3Gimbal::InitVision(void) {
  * -> 反初始化硬件。详见函数体内的分步说明与头文件的声明顺序注释。
  */
 void PipelineM3Gimbal::DeInit(void) {
-  // ROS 桥最先停: 它的 socket 线程会投递飞行命令, 必须先于 flight_ 销毁。
   delete rosBridge_;
   rosBridge_ = nullptr;
+  if (followBridge_) followBridge_->Stop();
+  // Drain MOP callbacks while the bridge/vision/flight objects still exist.
+  if (mopCmd_) mopCmd_->DeInit();
   // 内存释放已由 unique_ptr 按声明逆序自动完成(见头文件注释)。
   // 这里只做**必须在析构前显式完成**的事: 停掉会回调进这些对象的线程。
   // 顺序仍是先切断命令来源, 再停被引用的执行器 —— 否则工作线程可能在
@@ -275,8 +275,8 @@ void PipelineM3Gimbal::DeInit(void) {
   // 必须先停流+join 推理线程, 再往下释放硬件层, 否则回调会访问已析构对象。
   if (vision_) {
     vision_->Shutdown();
-    vision_.reset();
   }
+  if (recon_) recon_->Stop();
   if (widget_) {
     // WidgetHandler 无独立线程, 其回调由 SDK 收发线程触发;
     // 置空即可断开后续投递(实际注销随 PSDK 反初始化完成)。
@@ -284,7 +284,6 @@ void PipelineM3Gimbal::DeInit(void) {
   }
   if (mopCmd_) {
     mopCmd_->DeInit();   // 停 accept/收包/发送线程
-    mopCmd_.reset();
   }
   // Stop the manual gimbal writer before destroying the flight guard it reads.
   if(gimbal_)gimbal_->DeInit();
@@ -292,6 +291,10 @@ void PipelineM3Gimbal::DeInit(void) {
     flight_->DeInit();   // 停飞行执行线程
     flight_.reset();
   }
+  followBridge_.reset();
+  mopCmd_.reset();
+  recon_.reset();
+  vision_.reset();
   if (gimbal_) {
     gimbal_->DeInit();   // 停云台执行线程
     gimbal_.reset();
@@ -381,7 +384,7 @@ int64_t PipelineM3Gimbal::InitFlight(void) {
   // 注入探测结果而非配置原值: 配置为 0 表示自动探测, 原值不可直接使用
   flight_->SetTrackStore(track_.get());
   flight_->SetGimbalMountPos(vehicle_->QueryGimbalMountPos());
-  if(gimbal_)gimbal_->SetRouteGuard([this]{return flight_->IsTrackRunning();},
+  if(gimbal_)gimbal_->SetRouteGuard([this]{return flight_->IsGimbalTaskRunning();},
                                   [this]{return flight_->TrackGimbalEpoch();});
   return ret;
 }

@@ -17,8 +17,6 @@ void Offset(const S_MaicroPosition &from, const S_MaicroPosition &to, double &n,
 }
 void TrackMission::Init(FlightContext *ctx, TrackMissionConfig config, Event event) {
   ctx_=ctx; conf_=config; event_=event;
-  // sim: 模拟器无真实云台/快门机械延迟, 收紧到位确认与等待节奏提速;
-  // 真机保持保守默认(拍照/构图稳定需要)。
   if(conf_.simMode){
     conf_.settleMs=150;
     conf_.aimMoveWaitMs=150;
@@ -138,26 +136,6 @@ const char *TrackMission::Move(const S_MaicroPosition &target, double altitude,
   }
   return "timeout";
 }
-const char *TrackMission::YawTo(const S_MaicroPosition &target) {
-  auto deadline=Clock::now()+std::chrono::seconds(30);
-  while (Clock::now()<deadline) {
-    VehicleTelemetry now{}; if (const char *err=Sample(now)) return err;
-    double n,e; Offset(now.position,target,n,e);
-    if (std::hypot(n,e)<=settings_.HorizontalTolerance(now)) return nullptr;
-    const double error=std::remainder(std::atan2(e,n)/kRad-now.yawDeg,360.0);
-    VelocityVector v{};
-    if (std::abs(error)<=10.0) {
-      if (ctx_->Vehicle()->FeedVelocity(v,ScriptVelocityLimits())) return "joystick";
-      return nullptr;
-    }
-    v.yaw=std::max(-25.0,std::min(25.0,error*0.8));
-    if (ctx_->Vehicle()->FeedVelocity(v,ScriptVelocityLimits())) return "joystick";
-    if (!ctx_->Worker().SleepMs(conf_.periodMs)) return "interrupted";
-  }
-  return "heading_timeout";
-}
-// ---- 合并(我方 v14/v16 到位动作) ----
-// 云台三轴回放: 只用相对角增量, 未指定的轴保持 0 增量(绝不归零其他轴)。
 const char *TrackMission::PlayGimbal(const S_TrackPoint &wp) {
   auto *v=ctx_->Vehicle();const auto mount=v->QueryGimbalMountPos();
   S_MaicroGimbalAngles now{};
@@ -200,6 +178,26 @@ const char *TrackMission::YawAbsolute(float targetYawDeg) {
   VelocityVector z{};
   if(ctx_->Vehicle()->FeedVelocity(z,ScriptVelocityLimits()))return "joystick";
   return Cancelled()?"interrupted":nullptr;
+}
+// Continue sending zero velocity while a camera operation waits. The ordinary
+// task worker remains the only writer; STOP/takeover are checked every period.
+const char *TrackMission::YawTo(const S_MaicroPosition &target) {
+  auto deadline=Clock::now()+std::chrono::seconds(30);
+  while (Clock::now()<deadline) {
+    VehicleTelemetry now{}; if (const char *err=Sample(now)) return err;
+    double n,e; Offset(now.position,target,n,e);
+    if (std::hypot(n,e)<=settings_.HorizontalTolerance(now)) return nullptr;
+    const double error=std::remainder(std::atan2(e,n)/kRad-now.yawDeg,360.0);
+    VelocityVector v{};
+    if (std::abs(error)<=10.0) {
+      if (ctx_->Vehicle()->FeedVelocity(v,ScriptVelocityLimits())) return "joystick";
+      return nullptr;
+    }
+    v.yaw=std::max(-25.0,std::min(25.0,error*0.8));
+    if (ctx_->Vehicle()->FeedVelocity(v,ScriptVelocityLimits())) return "joystick";
+    if (!ctx_->Worker().SleepMs(conf_.periodMs)) return "interrupted";
+  }
+  return "heading_timeout";
 }
 // Continue sending zero velocity while a camera operation waits. The ordinary
 // task worker remains the only writer; STOP/takeover are checked every period.
@@ -343,7 +341,7 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
   externalLoss_=ctx_->Vehicle()->ExternalControlLossCount();
   if (ctx_->Vehicle()->StartFlightControl()) return Finish("authority");
   acquired_=true;
-  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker(),conf_.simMode))return Finish(err);
+  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker()))return Finish(err);
   if (ctx_->Vehicle()->SetVelocityControlGround()) return Finish("mode");
   // Commit a new origin only once the replay really has flight control. A
   // rejected attempt must not replace the previous valid return reference.
@@ -363,7 +361,6 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
     if (ctx_->Vehicle()->QueryDroneRelativeHeight(height) || !std::isfinite(height)) return Finish("height");
     const auto &wp=track.pts[i];
     const double delta=wp.relH-height;
-    // 导入航迹(网页编排)无采集椭球高基准(altEll=0 哨兵), 豁免交叉校验(我方语义)
     if (!track.imported &&
         std::abs(now.position.altitude+delta-wp.altEll)>conf_.altitudeCrossCheck) return Finish("height_reference");
     S_MaicroPosition target=now.position; target.latitude=wp.lat; target.longitude=wp.lon;
@@ -371,16 +368,13 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
     // Keep the existing forward/level operation between legs. There is no
     // angle-confirmation wait and no angle-based failure path.
     Publish("RUN","heading_gimbal",i+1);
-    // sim: 无真实云台, 回中+稳定等待纯耗时, 跳过; 真机保留(拍照构图需要)。
     if(!conf_.simMode){
       if(const char *err=LevelGimbal("heading",std::min(1500u,conf_.gimbalTimeoutMs)))return Finish(err);
     }
     Publish("RUN","flying",i+1);
-    // 每点速度(v16): wp.speed>0 用点速度(夹到设置合法域), 否则用全局
     float legSpeed=speed;
     if(wp.speed>0){legSpeed=wp.speed;if(legSpeed<0.3f)legSpeed=0.3f;if(legSpeed>3.0f)legSpeed=3.0f;}
     if (const char *err=Move(target,now.altitude+delta,legSpeed,wp.takePhoto)) return Finish(err);
-    // ---- 合并(我方 v14/v16 到位动作): 云台回放 -> 转朝向 -> 拍照 -> 停留 ----
     if(const char *err=PlayGimbal(wp))return Finish(err);
     if(wp.yawAct){
       Publish("RUN","yaw_turn",i+1);
@@ -409,23 +403,23 @@ bool TrackMission::ReturnToStart(const TrackHomeReturn &request) {
   acquired_=false;landing_=false;traceOwned_=false;landings_=request.home.landingCount;
   {std::lock_guard<std::mutex> lock(mutex_);status_.state="RETURN";status_.detail="acquiring";status_.settings=settings_;status_.controlReleased=false;status_.targetValid=false;}
   VehicleTelemetry now{};if(const char *err=Sample(now))return Finish(err);
-  if(request.baseRelativeHeight+request.Rise()>500)return Finish("return_height");
+  if(request.CruiseRelativeHeight()>500)return Finish("return_height");
   double n,e;Offset(now.position,request.home.position,n,e);
   if(std::hypot(n,e)>conf_.maxDistance)return Finish("toofar");
   loss_=ctx_->Vehicle()->ControlLossCount();externalLoss_=ctx_->Vehicle()->ExternalControlLossCount();
   if(ctx_->Vehicle()->StartFlightControl())return Finish("authority");
   acquired_=true;
-  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker(),conf_.simMode))return Finish(err);
+  if(const char *err=WaitForTrackControl(ctx_->Vehicle(),&ctx_->Worker()))return Finish(err);
   if(ctx_->Vehicle()->SetVelocityControlGround())return Finish("mode");
   if(trace_.Page("-",0,0).runId=="-") {
     S_Track empty;empty.name="航迹返航";
     trace_.Begin(empty,now,request.baseRelativeHeight);
   } else trace_.Resume();
   traceOwned_=true;
-  Publish("RETURN",("climb_"+std::to_string(request.aircraftId*10)+"m").c_str(),0);
+  Publish("RETURN",("height_"+std::to_string(request.aircraftId*10)+"m").c_str(),0);
   const auto climbPosition=now.position;
-  MAICRO_INFO("TRACK_HOME_RETURN_V2 aircraft=%d rise=%.1f base_alt=%.3f target_alt=%.3f ground_home=%.9f,%.9f landing_epoch=%u",
-    request.aircraftId,request.Rise(),request.baseAltitude,request.CruiseAltitude(),
+  MAICRO_INFO("TRACK_HOME_RETURN_V2 TRACK_HOME_ALTITUDE_V3 aircraft=%d requested_ground_height=%.1f effective_ground_height=%.3f ground_alt=%.3f target_alt=%.3f ground_home=%.9f,%.9f landing_epoch=%u",
+    request.aircraftId,request.ReturnHeight(),request.CruiseRelativeHeight(),request.GroundAltitude(),request.CruiseAltitude(),
     request.home.position.latitude,request.home.position.longitude,landings_);
   if(const char *err=Move(climbPosition,request.CruiseAltitude(),settings_.horizontal))return Finish(err);
   const char *reason=nullptr;
@@ -451,8 +445,8 @@ bool TrackMission::ReturnToStart(const TrackHomeReturn &request) {
     }
     {std::lock_guard<std::mutex> lock(mutex_);
       status_.targetValid=true;status_.targetLat=request.home.position.latitude;status_.targetLon=request.home.position.longitude;
-      status_.targetRelativeHeight=landing ? 0:request.baseRelativeHeight+request.Rise();
-      status_.distance=std::hypot(n,e);status_.heightError=landing ? -sample.altitude+request.baseAltitude-request.baseRelativeHeight:request.CruiseAltitude()-sample.altitude;}
+      status_.targetRelativeHeight=landing ? 0:request.CruiseRelativeHeight();
+      status_.distance=std::hypot(n,e);status_.heightError=landing ? request.GroundAltitude()-sample.altitude:request.CruiseAltitude()-sample.altitude;}
     return nullptr;
   };
   if(!ctx_->RunTrackHomeReturn(request,observe,&reason))return Finish(reason ? reason:"return_failed");

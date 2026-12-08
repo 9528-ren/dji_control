@@ -30,6 +30,7 @@ struct VisionDetection {
   std::string label;        ///< 可读标签, 仅日志/回传用
   int imageWidth = 0;       ///< 该框所在帧的宽, 归一化时必须用同帧尺寸
   int imageHeight = 0;      ///< 该框所在帧的高
+  std::vector<float> feature; ///< Lightweight color descriptor for identity association.
 };
 
 /// 一帧的检测结果。frameId 用于和图传帧对齐, 便于排查"框滞后于画面"。
@@ -39,6 +40,7 @@ struct VisionFrameResult {
   int imageHeight = 0;
   std::vector<VisionDetection> detections;
   int64_t costMs = 0;  ///< 本帧推理耗时, 用于性能观测
+  uint64_t captureMs = 0; ///< Aircraft monotonic receive/decode timestamp, never UI time.
 };
 
 /**

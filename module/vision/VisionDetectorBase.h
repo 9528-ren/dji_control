@@ -5,7 +5,7 @@
  * **接口刻意不出现 cv::Mat**: 交叉编译工具链里没有 OpenCV(实测 nx_toolchains
  * 下无 opencv2 头与 libopencv_*), 若接口暴露 cv::Mat, 整个工程在开发机上就编不过。
  * 因此这里只传裸像素指针+尺寸, OpenCV 仅出现在具体实现的 .cc 内部, 由
- * MAICRO_HAS_OPENCV / MAICRO_HAS_TENSORRT 宏控制是否编入。
+ * 独立原生运行库提供推理和H264解码，主程序不链接GPU/OpenCV。
  *
  * 帧格式固定 BGR888(与 OpenCV 默认一致)。图传给的是 RGB, 转换在拉流侧完成,
  * 检测器不再二次转换 —— 参考实现里回调做 RGB2BGR, 检测器直接用, 这里沿用。
@@ -65,6 +65,8 @@ class VisionDetectorBase {
 
   /// 该实现是否具备真实推理能力(无 TensorRT 时为 false, 用于日志与降级判断)
   virtual bool HasInference() const = 0;
+  virtual VisionFrameResult DetectH264(const uint8_t*,uint32_t,uint32_t,uint64_t){return {};}
+  virtual void ResetDecoder(){}
 };
 
 }  // namespace maicro

@@ -32,9 +32,6 @@ public:
   int64_t SetGimbalMode(E_MaicroMountPosition pos,
                         E_MaicroGimbalMode gimbalMode);
 
-  /// 单拍一张(航迹到位拍照)。相机管理器常驻初始化后才可用。
-  int64_t ShootPhoto(E_MaicroMountPosition pos) override;
-
   /******************************************************
    * 飞行控制
    *******************************************************/
@@ -143,8 +140,6 @@ private:
  private:
   bool fcSubscriptionReady_ = false;
   bool flightCtrlReady_ = false;
-  /** 相机管理器常驻初始化成功(拍照用); 探测流程内的临时 Init 不置位 */
-  bool camMgrReady_ = false;
   /** 无相机云台时的提示已发过, 后续同类失败降级为 DEBUG 不刷错误日志 */
   bool gimbalNoCameraWarned_ = false;
   /** 上次探测本身失败(如相机管理模块初始化失败), 结果不可信, 不能当成"无相机" */

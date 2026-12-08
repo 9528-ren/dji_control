@@ -1,6 +1,6 @@
 #pragma once
-#include <atomic>
 #include <chrono>
+#include <atomic>
 #include <functional>
 #include <mutex>
 #include "FlightContext.h"
@@ -20,7 +20,7 @@ struct TrackMissionConfig {
   unsigned gimbalRetryMs = 200;
   unsigned aimMoveWaitMs = 600;
   bool autoConfirmLanding = false;
-  bool simMode = false;  // 模拟器: 控制权确认宽容(事件上报慢/缺失)
+  bool simMode = false;       // 模拟器: 豁免云台等待/新鲜度闸
   bool linklossAbort = true;  // 失联保护: 控制链路全断5s自动中止刹停
 };
 struct TrackMissionStatus {
@@ -51,10 +51,9 @@ class TrackMission {
   const char *Sample(VehicleTelemetry &sample);
   const char *Move(const S_MaicroPosition &position, double altitude,
                    float speed, bool photograph=false);
-  const char *YawTo(const S_MaicroPosition &position);
-  // ---- 合并(我方 v14/v16 到位动作): 云台三轴回放 / 绝对机头朝向 ----
   const char *PlayGimbal(const S_TrackPoint &wp);
   const char *YawAbsolute(float targetYawDeg);
+  const char *YawTo(const S_MaicroPosition &position);
   const char *Photo(bool confirmedBeforeRetry = false);
   const char *LevelGimbal(const char *context, unsigned timeoutMs = 0);
   void LogGimbal(const char *stage);
@@ -74,10 +73,10 @@ class TrackMission {
   uint32_t loss_ = 0, externalLoss_ = 0, landings_ = 0;
   bool acquired_ = false, landing_ = false;
   TrackTrace trace_;
+  mutable std::chrono::steady_clock::time_point linkDownSince_{};
   bool traceOwned_=false;
   std::string photoReceiptFingerprint_;
   int photoReceiptIndex_=0;
   uint32_t photoReceiptLandings_=0;
-  mutable std::chrono::steady_clock::time_point linkDownSince_{};
 };
 } // namespace maicro

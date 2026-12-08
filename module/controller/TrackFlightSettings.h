@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include "vehicle/VehicleTypes.h"
@@ -23,10 +24,14 @@ struct TrackHomeReturn {
   GroundTakeoffPoint home;
   TrackFlightSettings settings;
   int aircraftId = 0;
-  double baseAltitude = 0; // Captured on receipt, never incremented each loop.
+  double baseAltitude = 0; // Receipt-time navigation altitude, in the same frame as telemetry.
   double baseRelativeHeight = 0;
-  double Rise() const { return aircraftId*10.0; }
-  double CruiseAltitude() const { return baseAltitude+Rise(); }
+  double ReturnHeight() const { return aircraftId*10.0; }
+  // Fusion relative height is referenced to this flight's ground takeoff point.
+  // Capture the frame offset once; never add the target height to current height.
+  double GroundAltitude() const { return baseAltitude-baseRelativeHeight; }
+  double CruiseRelativeHeight() const { return std::max(baseRelativeHeight,ReturnHeight()); }
+  double CruiseAltitude() const { return GroundAltitude()+CruiseRelativeHeight(); }
 };
 // Hooks observe the shared legacy return loop; they never start a second worker.
 using TrackHomeObserver = std::function<const char*(const char *phase, bool landing)>;

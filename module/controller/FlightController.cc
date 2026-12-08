@@ -1,4 +1,5 @@
 #include "FlightController.h"
+#include "mop/MopCommandServer.h"
 #include <algorithm>
 
 #include <math.h>
@@ -7,7 +8,6 @@
 #include <string.h>
 
 #include "MaicroLogger.inl"
-#include "mop/MopCommandServer.h"
 
 namespace maicro {
 // 离地高度低于该值时视为触发降落保护, 需确认降落(参考 PSDK 官方 sample)
@@ -41,6 +41,8 @@ FlightController::~FlightController() { DeInit(); }
 /// 飞行命令的可读名, 用于日志与 MOP 协议回显。
 const char *FlightController::CmdName(FlightCmd cmd) {
   switch (cmd) {
+    case FlightCmd::VISUAL_FOLLOW:return "VISUAL_FOLLOW";
+    case FlightCmd::VISUAL_FOLLOW_STOP:return "VISUAL_FOLLOW_STOP";
     case FlightCmd::TAKEOFF:
       return "TAKEOFF";
     case FlightCmd::LANDING:
@@ -135,7 +137,7 @@ int64_t FlightController::Init(VehicleBase *vehicle, const S_FlightConf &conf) {
 }
 
 /// 停止飞行执行线程。析构与 Pipeline 释放阶段都会调用。
-void FlightController::DeInit(void) { worker_.Stop(); }
+void FlightController::DeInit(void) { follow_.Cancel(); worker_.Stop(); }
 
 /**
  * 投递飞行命令(线程安全, 非阻塞), 并**抢占**正在执行的语音脚本。
@@ -157,11 +159,9 @@ bool FlightController::PostCmd(FlightCmd cmd, bool *ignored) {
   // that only on the worker was too late: MarkInterrupted had cleared its
   // prepared flags and permanently locked formation first.
   if (cmd == FlightCmd::TAKEOFF && vehicle_) {
-    // 用实时查询而非遥测槽: 载荷重启后模拟器把飞机重置回地面, 但遥测槽
-    // 可能残留重启前的"空中"旧值, 用槽判重会把必要起飞误忽略。
-    E_MaicroFlightStatus st = MAICRO_FLIGHT_STATUS_STOPED;
-    if (vehicle_->QueryDroneStatus(st) == 0 &&
-        st == MAICRO_FLIGHT_STATUS_IN_AIR) {
+    VehicleTelemetry sample{};
+    if (vehicle_->ReadTelemetry(sample) &&
+        sample.status == MAICRO_FLIGHT_STATUS_IN_AIR) {
       if (ignored) *ignored = true;
       MAICRO_INFO("VOICE_FORMATION_STATE_V2 ignored TAKEOFF: already airborne; "
                   "voice generation and formation reference unchanged");
@@ -169,6 +169,7 @@ bool FlightController::PostCmd(FlightCmd cmd, bool *ignored) {
       return true;
     }
   }
+  if(cmd!=FlightCmd::VISUAL_FOLLOW)follow_.Cancel();
   trackMission_.Abort();
   if (cmd!=FlightCmd::TRACK_RUN && cmd!=FlightCmd::TRACK_RETURN) MarkTrackInterrupted();
   ++voiceGeneration_;
@@ -206,6 +207,7 @@ void FlightController::Execute(int cmd) {
   }
   MAICRO_INFO("flight cmd %s start", CmdName((FlightCmd)cmd));
   const auto flightCmd = static_cast<FlightCmd>(cmd);
+  if(flightCmd!=FlightCmd::VISUAL_FOLLOW && followBusy_.exchange(false)){follow_.Cancel();follow_.ReportStopped();}
   if (flightCmd == FlightCmd::VOICE_PREPARE || flightCmd == FlightCmd::VOICE_ASCEND ||
       flightCmd == FlightCmd::VOICE_DEPART || flightCmd == FlightCmd::VOICE_FORM_FRONT ||
       flightCmd == FlightCmd::VOICE_FORM_VERTICAL || flightCmd == FlightCmd::VOICE_FORM_ORIGIN ||
@@ -219,6 +221,7 @@ void FlightController::Execute(int cmd) {
   }
   if (!vehicle_->IsFlightCtrlReady()) {
     Notify("飞控模块未初始化, 无法执行");
+    if(flightCmd==FlightCmd::VISUAL_FOLLOW){follow_.Cancel();followBusy_=false;follow_.ReportStopped();}
     if (flightCmd==FlightCmd::TRACK_RUN || flightCmd==FlightCmd::TRACK_RETURN) {
       trackReturnQueued_.store(false); trackRunning_.store(false);
       trackState_.store((int)TrackState::FAILED);
@@ -260,6 +263,13 @@ void FlightController::Execute(int cmd) {
       if (!abortTrack_.load()) {TrackHomeReturn request;{std::lock_guard<std::mutex> lock(trackMutex_);request=pendingTrackReturn_;}ok=trackMission_.ReturnToStart(request);}
       else { trackState_.store((int)TrackState::ABORTED); trackRunning_.store(false); PublishTrackEvent("ABORT"); }
       trackReturnQueued_.store(false);
+      break;
+    case FlightCmd::VISUAL_FOLLOW:
+      ok=follow_.Run();
+      {std::lock_guard<std::mutex>l(voiceMutex_);if(worker_.ExecutingToken()==voiceGeneration_)followBusy_=false;}
+      break;
+    case FlightCmd::VISUAL_FOLLOW_STOP:
+      ok=true;
       break;
     case FlightCmd::TRACK_STOP:
       ok=trackMission_.Stop();
@@ -1049,7 +1059,6 @@ E_MaicroFlightStatus FlightController::GetStatus(void) {
   return status;
 }
 
-/// 任一控制链路存活(MOP 会话或网口客户端)。未注入时按存活处理, 不误杀。
 bool FlightController::ControlLinkAlive() {
   return linkSource_ ? linkSource_->HasControlLink() : true;
 }
@@ -1112,16 +1121,10 @@ S_TrackNavigation FlightController::ReadTrackNavigation(bool diagnose) {
 void FlightController::QueryRtkStatus(uint8_t &solution, bool &fixed,
                                       uint16_t &satellites,
                                       uint8_t &networkState) {
-  // 合并: 采用对方基于遥测快照的实现(带新鲜度诊断), 语义与旧版一致。
-  const auto nav = ReadTrackNavigation();
-  solution = nav.frame.rtkSolution;
-  fixed = nav.fixed;
-  satellites = nav.frame.position.satelliteNum;
-  networkState = nav.networkState;
+  const auto nav=ReadTrackNavigation();
+  solution=nav.frame.rtkSolution;fixed=nav.fixed;
+  satellites=nav.frame.position.satelliteNum;networkState=nav.networkState;
 }
-
-// 合并说明: 旧 WaitRtkStable(RTK 固定解稳定门控)已随执行器迁移到 TrackMission
-// 而移除 —— 对方 GPS 准备策略不再要求固定解, 到位容差按解质量自适应。
 
 /**
  * 采集当前位姿为一个航点(在 MOP 线程调用, 只做查询与内存写入, 不飞)。
@@ -1199,7 +1202,7 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     return -2;
   }
   const auto nav=ReadTrackNavigation(true);
-  if (!nav.telemetryFresh) {if(errToken)*errToken="telemetry";return -8;}
+  if (!nav.telemetryFresh && !conf_.simMode) {if(errToken)*errToken="telemetry";return -8;}
   if (nav.frame.status != MAICRO_FLIGHT_STATUS_IN_AIR) {
     if (errToken) *errToken = "notinair";
     return -3;
@@ -1219,17 +1222,11 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "corrupt";
     return -6;
   }
-  // 合并: 采用对方 TRACK_GPS_PREPARE_POLICY_V1 —— 执行不再要求 RTK 固定解/
-  // 网络RTK传输态/历史点固定解, 只要求遥测新鲜+位置有效+卫星数达标。
-  // sim_mode(模拟器)额外豁免遥测新鲜度闸(模拟器遥测时标可能不前进),
-  // 位置有效与卫星数检查保留。
+  // TRACK_GPS_PREPARE_POLICY_V1: use the PREPARE position policy, without
+  // requiring RTK fixed, network-RTK transfer or fixed-quality recorded points.
   if (!nav.telemetryFresh && !conf_.simMode) {if(errToken)*errToken="telemetry";return -8;}
   if (!nav.positionValid) {if(errToken)*errToken="pos";return -10;}
   if (!IsHomePositionSane(nav.frame.position)) {if(errToken)*errToken="satellites";return -10;}
-  if (conf_.simMode) {
-    MAICRO_WARN("track precheck: sim_mode, freshness gate bypassed (sol=%u)",
-                (unsigned)nav.frame.rtkSolution);
-  }
   const auto cur=nav.frame.position;
 
   // 求最近点
@@ -1327,7 +1324,7 @@ const char *FlightController::RequestTrackReturn(int aircraftId,const TrackFligh
   GroundTakeoffPoint home;
   if(!ReadGroundHome(home) || home.landingCount!=nav.frame.landingCount)return "return_no_home";
   if(HorizontalDistance(nav.frame.position.latitude,nav.frame.position.longitude,home.position.latitude,home.position.longitude)>conf_.maxDistance)return "toofar";
-  if(!nav.relativeHeightValid || nav.relativeHeight+aircraftId*10>500)return "return_height";
+  if(!nav.relativeHeightValid || std::max<double>(nav.relativeHeight,aircraftId*10)>500)return "return_height";
   if(trackReturnQueued_.exchange(true))return "busy";
   {std::lock_guard<std::mutex> lock(trackMutex_);
     pendingTrackReturn_={home,settings,aircraftId,nav.frame.altitude,nav.relativeHeight};
@@ -1434,7 +1431,7 @@ const char *FlightController::RequestVoiceFlight(FlightCmd cmd,
   bool posted = false;
   const char *err = voiceScript_.Request(static_cast<int>(cmd), request, out,
                                          latest, generation, aircraftId, &posted);
-  if (!err && posted) MarkTrackInterrupted();
+  if (!err && posted) {follow_.Cancel();MarkTrackInterrupted();}
   if (err || !posted) {
     // 回滚: 仅当期间没有别的按键/语音推进过令牌时才退回, 否则会误抹新令牌。
     if (voiceGeneration_ == generation) {
@@ -1456,4 +1453,30 @@ const char *FlightController::VoiceStageName(VoiceFlightStage stage) {
   return VoiceFlightScript::StageName(stage);
 }
 
+const char *FlightController::RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings&settings) {
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if(safetyStopPending_)return "stop_pending";
+  if(IsTrackRunning())return "busy";
+  if(const char*error=follow_.Reserve(epoch,id,settings))return error;
+  followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  voiceScript_.MarkInterrupted("VISUAL_FOLLOW");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
+  return nullptr;
+}
+const char *FlightController::RequestVisualRecon(const ReconRequest&request,const FollowSettings&settings){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(safetyStopPending_)return "stop_pending";
+  if(IsTrackRunning())return "busy";
+  if(const char*error=follow_.ReserveRecon(request,settings))return error;
+  followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  voiceScript_.MarkInterrupted("VOICE_RECON_V1");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
+  MAICRO_INFO("VOICE_RECON_V1 queued heading=%.1f speed=%.2f goal=%.3f",request.heading,settings.speed,settings.heightFraction);
+  return nullptr;
+}
+bool FlightController::RequestVisualFollowStop(){
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if(!followBusy_)return true;
+  if(safetyStopPending_)return false;
+  follow_.Cancel();++voiceGeneration_;++trackGimbalEpoch_;
+  worker_.Post((int)FlightCmd::VISUAL_FOLLOW_STOP,voiceGeneration_);return true;
+}
 }  // namespace maicro

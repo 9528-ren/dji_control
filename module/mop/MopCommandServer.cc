@@ -1,3 +1,4 @@
+#include "vision/VisionFollowBridge.h"
 #include "MopCommandServer.h"
 #include "MaicroLogger.inl"
 #include "controller/CommandTable.h"
@@ -19,7 +20,6 @@ namespace maicro {
 // QueueResponse/HandleXxx 产生的同步响应据此只回发起连接。
 thread_local NetBridge *tl_netRoute = nullptr;
 thread_local uint64_t tl_netRouteGen = 0;
-
 namespace {
 // 心跳周期。App 侧判死阈值 RX_DEAD_MS = SERVER_HB_MS*2+5000 = 35s
 // (M3WidgetController.kt:81)。15s 改 5s 后留 7 倍余量: 即使个别心跳
@@ -151,6 +151,8 @@ void MopCommandServer::DeInit(void) {
   if (acceptThread_ && acceptThread_->joinable()) {
     acceptThread_->join();
   }
+  std::unique_lock<std::mutex>drain(clientDrainMutex_);
+  clientDrain_.wait(drain,[this]{return activeClients_.load()==0;});
 }
 
 /**
@@ -194,8 +196,6 @@ void MopCommandServer::AcceptLoop(void) {
         sendQueue_.clear();
         detSlot_.clear();  // P2 槽同样清: 旧会话的框不得串到新客户端
         rtkSlot_.clear();
-        posSlot_.clear();
-        fltSlot_.clear();
         lastBusySend_ = std::chrono::steady_clock::time_point{};
       }
       if (evicted) {
@@ -204,8 +204,12 @@ void MopCommandServer::AcceptLoop(void) {
       }
       MAICRO_INFO("mop cmd server: client connected session=%llu",
                   (unsigned long long)session);
-      std::thread(&MopCommandServer::HandleClient, this, clientCn, session)
-          .detach();
+      ++activeClients_;
+      std::thread([this,clientCn,session]{
+        HandleClient(clientCn,session);
+        {std::lock_guard<std::mutex>l(clientDrainMutex_);--activeClients_;}
+        clientDrain_.notify_all();
+      }).detach();
     } else {
       usleep(500 * 1000);
     }
@@ -318,8 +322,6 @@ void MopCommandServer::HandleClient(T_DjiMopChannelHandle clientCn,
     sendQueue_.clear();
     detSlot_.clear();  // 同上: 会话结束清 P2 槽
     rtkSlot_.clear();
-    posSlot_.clear();
-    fltSlot_.clear();
     lastBusySend_ = std::chrono::steady_clock::time_point{};
   }
 
@@ -420,8 +422,7 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
       auto nextHb = lastHb + std::chrono::milliseconds(kHeartbeatIntervalMs);
       sendCond_.wait_until(lk, nextHb, [&] {
         return !urgent_.empty() || !sendQueue_.empty() || !detSlot_.empty() ||
-               !rtkSlot_.empty() || !posSlot_.empty() || !fltSlot_.empty() ||
-               !sessionValid();
+               !rtkSlot_.empty() || !sessionValid();
       });
       if (!sessionValid())
         return;
@@ -456,44 +457,6 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
         rtkSlot_ = rbuf;  // 独立 P2 槽, 不与 DET 互相覆盖
         sendCond_.notify_one();
       }
-      // **约 2Hz 主动上报位置与飞行状态**(POS/FLT)。
-      // 网络口 NetPushLoop 早就推这两条; MOP 口此前只推 RTK, 导致经 App 桥接
-      // 上云的网页拿不到位置/状态。这里补齐, 格式与网络口完全一致。
-      // POS 需要有效定位才发(无定位时经纬度为 0, 发了反而污染地图)。
-      if (std::chrono::steady_clock::now() - lastPosPush_ >=
-          std::chrono::milliseconds(500)) {
-        lastPosPush_ = std::chrono::steady_clock::now();
-        if (flight_) {
-          E_MaicroFlightStatus fs = flight_->Status();
-          char fbuf[32];
-          snprintf(fbuf, sizeof(fbuf), "FLT,%u\n", (unsigned)fs);
-          fltSlot_ = fbuf;
-        }
-        if (vehicle_) {
-          S_MaicroPosition pos;
-          float32_t relH = 0, yaw = 0;
-          if (vehicle_->QueryDronePosition(pos) == 0 &&
-              (fabs(pos.latitude) > 1e-6 || fabs(pos.longitude) > 1e-6)) {
-            vehicle_->QueryDroneRelativeHeight(relH);
-            vehicle_->QueryDroneYaw(yaw);
-            uint8_t sol = 0, net = 0;
-            bool fixed = false;
-            uint16_t sat = 0;
-            if (flight_) flight_->QueryRtkStatus(sol, fixed, sat, net);
-            char pbuf[160];
-            // 第6列=采样时刻 epoch 毫秒(编队防撞按时间戳判滞后; 旧解析按列数兼容)
-            const long long posMs =
-                std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::system_clock::now().time_since_epoch())
-                    .count();
-            snprintf(pbuf, sizeof(pbuf), "POS,%.7f,%.7f,%.1f,%.0f,%u,%lld\n",
-                     pos.latitude, pos.longitude, (double)relH, (double)yaw,
-                     (unsigned)sol, posMs);
-            posSlot_ = pbuf;
-          }
-        }
-        sendCond_.notify_one();
-      }
       // **取条目时必须连带复核会话号**: 条件等待醒来与真正取出之间可能已被接管,
       // 此时条目属于新会话, 旧会话不得取走。
       if (sessionSeq_.load() != session) {
@@ -520,17 +483,6 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
         // RTK 优先于 DET: 1Hz 低频且是用户要看的状态, 不能被 30fps 框饿死。
         item = std::move(rtkSlot_);
         rtkSlot_.clear();
-      } else if (!posSlot_.empty() &&
-                 nowTp - lastBusySend_ >=
-                     std::chrono::milliseconds(kIdleGapMs)) {
-        // POS 次之: 地图标点要靠它, 约 2Hz。
-        item = std::move(posSlot_);
-        posSlot_.clear();
-      } else if (!fltSlot_.empty() &&
-                 nowTp - lastBusySend_ >=
-                     std::chrono::milliseconds(kIdleGapMs)) {
-        item = std::move(fltSlot_);
-        fltSlot_.clear();
       } else if (!detSlot_.empty() &&
                  nowTp - lastBusySend_ >=
                      std::chrono::milliseconds(kIdleGapMs)) {
@@ -540,8 +492,7 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
       } else {
         // 无可发或 P2 尚未到空闲窗口: 回到条件等待。
         // 若槽非空只是在等空闲窗口, 需定时醒来复查, 否则会睡到下次心跳。
-        if (!detSlot_.empty() || !rtkSlot_.empty() || !posSlot_.empty() ||
-            !fltSlot_.empty()) {
+        if (!detSlot_.empty() || !rtkSlot_.empty()) {
           sendCond_.wait_for(lk, std::chrono::milliseconds(kIdleGapMs));
         }
         continue;
@@ -717,7 +668,7 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
   }
 
   // 查集中指令表(见 CommandTable.h)。原先这里是 12 个 else-if 字符串比较,
-  // 与 WidgetHandler 的按钮 switch 各维护一份, 加指令要改两处且易漏。
+  // 原生Pilot控件已移除；保留共享MOP指令映射以兼容现有遥控APP。
   const CommandSpec *spec = FindCommandByName(cmd);
   if (!spec) {
     QueueResponse("ERROR:unknown\n");
@@ -1367,10 +1318,6 @@ void MopCommandServer::CloseUpgradeFile() {
  * 只有 MD5 完全一致才落 pending, 避免半截文件把程序弄坏。
  */
 void MopCommandServer::HandleUpgradeCommand(const std::string &cmd) {
-  // 升级状态机(upgFd_/位图等)原设计只在 MOP 单线程读写; 网络口引入
-  // 第二个调用线程后必须串行化, 否则两路并发会写坏暂存文件。
-  static std::mutex s_upgMutex;
-  std::lock_guard<std::mutex> ulk(s_upgMutex);
   std::vector<std::string> f = SplitComma(cmd);
   std::string verb = f.size() > 1 ? f[1] : "";
 
@@ -1676,8 +1623,6 @@ void MopCommandServer::HandleMapCommand(const std::string &cmd) {
   }
   QueueResponse("MAP,ERR,verb\n");
 }
-
-// ==================== 网络口(网页平台直连) ====================
 
 void MopCommandServer::DispatchNetLine(const std::string &line) {
   // 与 MOP 收包一行的处理完全一致(日志 + 同一分发)。

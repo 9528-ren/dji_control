@@ -9,6 +9,7 @@
 #include "widget/WidgetHandler.h"
 #include "mop/MopCommandServer.h"
 #include "vision/VisionService.h"
+#include "vision/VisionFollowBridge.h"
 #include "recon/ReconService.h"
 
 namespace maicro {
@@ -76,11 +77,10 @@ class PipelineM3Gimbal {
   std::unique_ptr<WidgetHandler> widget_;
   std::unique_ptr<MopCommandServer> mopCmd_;
   std::unique_ptr<VisionService> vision_;
+  std::unique_ptr<VisionFollowBridge> followBridge_;
   /// 建图服务。声明在 vision_ 之后 => 析构先于 vision_, 保证取帧回调
   /// 不会指向已销毁对象。
   std::unique_ptr<ReconService> recon_;
-  /// M400 ROS 桥(控制台 socket 服务)。裸指针+DeInit 显式 delete:
-  /// 须先于 flight_/vehicle_ 停掉 socket 线程, 避免回调悬空。
   RosFlightBridge *rosBridge_ = nullptr;
 };
 }  // namespace maicro

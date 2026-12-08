@@ -18,6 +18,7 @@
 #include <vector>
 
 namespace maicro {
+class VisionFollowBridge;
 class MopCommandServer {
 public:
   enum : uint16_t { CHANNEL_ID = 8888 };
@@ -33,9 +34,29 @@ public:
 
   /// 注入视觉服务(可选)。必须在 Init 之后、开始收包前调用。
   void SetVision(VisionService *v) { vision_ = v; }
+  void SetFollowBridge(VisionFollowBridge*v){followBridge_=v;}
   /// 注入建图服务(可选)。MAP 指令依赖它。
   void SetRecon(ReconService *r) { recon_ = r; }
   void DeInit(void);
+
+  int StartNetBridge(uint16_t port, const std::string &tlsCert = "",
+                     const std::string &tlsKey = "",
+                     const std::string &token = "");
+
+  /// 注入硬件层(POS 位置上报需要 QueryDronePosition 等)。Init 后调用。
+  void SetVehicle(VehicleBase *v) { vehicle_ = v; }
+
+  /// 网络指令入口(NetBridge 收线程调用), 语义与 MOP 收包一行完全一致。
+  void DispatchNetLine(const std::string &line);
+
+  /// 任一控制链路存活(MOP 会话或网络口客户端)。失联保护判据, 线程安全。
+  bool HasControlLink() {
+    if (clientAlive_.load()) return true;
+    if (net_ && net_->ClientCount() > 0) return true;
+    return false;
+  }
+
+
 
   /**
    * 把一行主动推送事件放入发送队列(供 FlightController 的航迹事件回调使用)。
@@ -56,29 +77,6 @@ public:
    * 与 QueueEvent 同样**不阻塞**: 调用方可能是飞行/视觉工作线程。
    */
   void QueueDetection(const std::string &line);
-
-  /**
-   * 启动 WebSocket 网络口(网页平台直连)。与 MOP 并存:
-   * 指令走同一 DispatchCommand; 同步响应按 thread_local 路由只回
-   * 发起连接, HB/RTK/POS/EVT 广播全部网络客户端。
-   * 失败只告警, 不影响 MOP/飞行。port 由 cfg [Net Info] port 指定。
-   */
-  int StartNetBridge(uint16_t port, const std::string &tlsCert = "",
-                     const std::string &tlsKey = "",
-                     const std::string &token = "");
-
-  /// 注入硬件层(POS 位置上报需要 QueryDronePosition 等)。Init 后调用。
-  void SetVehicle(VehicleBase *v) { vehicle_ = v; }
-
-  /// 网络指令入口(NetBridge 收线程调用), 语义与 MOP 收包一行完全一致。
-  void DispatchNetLine(const std::string &line);
-
-  /// 任一控制链路存活(MOP 会话或网络口客户端)。失联保护判据, 线程安全。
-  bool HasControlLink() {
-    if (clientAlive_.load()) return true;
-    if (net_ && net_->ClientCount() > 0) return true;
-    return false;
-  }
 
 private:
   void NetPushLoop();
@@ -113,6 +111,7 @@ private:
   TrackStore *track_ = nullptr;
   /// 视觉服务, 可为 nullptr(未启用/初始化失败)。生命周期由 Pipeline 持有。
   VisionService *vision_ = nullptr;
+  std::atomic<VisionFollowBridge*>followBridge_{nullptr};
   /// 建图服务, 可为 nullptr。生命周期由 Pipeline 持有。
   ReconService *recon_ = nullptr;
   /// 硬件层(POS 上报取数), 可为 nullptr。生命周期由 Pipeline 持有。
@@ -122,6 +121,9 @@ private:
   std::thread netPushThread_;
   T_DjiMopChannelHandle listenCn_ = nullptr;
   std::atomic<bool> running_{false};
+  std::atomic<unsigned>activeClients_{0};
+  std::mutex clientDrainMutex_;
+  std::condition_variable clientDrain_;
   std::shared_ptr<std::thread> acceptThread_ = nullptr;
 
   // ---- 发送队列 ----
@@ -135,14 +137,8 @@ private:
   // 星数冲掉, 导致星数几乎发不出去。
   std::string detSlot_;
   std::string rtkSlot_;
-  // POS(位置/相对高/机头朝向)与 FLT(飞行状态)各自独立 P2 槽。
-  // 经 App 桥接上云时网页地图/状态条要靠它们, 与网络口 NetPushLoop 同格式。
-  std::string posSlot_;
-  std::string fltSlot_;
   // 上次 1Hz RTK 上报时刻(SendLoop 局部即可, 但放成员便于将来其他路径复用)。
   std::chrono::steady_clock::time_point lastRtkPush_{};
-  // POS/FLT 约 2Hz 推送节流点(独立于 RTK 的 1Hz)。
-  std::chrono::steady_clock::time_point lastPosPush_{};
   // 上次发送 P0/P1 的时刻, 用于 P2 空闲门控(距上次业务发送足够久才发高频)。
   std::chrono::steady_clock::time_point lastBusySend_{};
   std::mutex sendMutex_;
