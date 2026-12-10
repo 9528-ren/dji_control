@@ -26,6 +26,11 @@ struct VehicleTelemetry {
   // ordinary voice/takeoff/return behaviour continues to use existing checks.
   bool rtkSolutionFresh = false;
   uint8_t rtkSolution = 0;
+  // Optional shared WGS84 position for the fixed-site fleet only. Never added
+  // to ordinary takeoff/route telemetry readiness; no source switching in flight.
+  bool rtkPositionFresh = false;
+  S_MaicroPosition rtkPosition{};
+  uint32_t rtkPositionAgeMs = UINT32_MAX;
   // Diagnostic ages only; callers must still honor ReadTelemetry's result.
   uint32_t positionAgeMs = UINT32_MAX;
   uint32_t attitudeAgeMs = UINT32_MAX;

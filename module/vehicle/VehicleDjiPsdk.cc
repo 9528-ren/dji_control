@@ -884,6 +884,7 @@ int64_t VehicleDjiPsdk::InitVehicleModule(void) {
 }
 
 int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
+  MAICRO_INFO("FLEET_FUSED_NAV_V2 source=POSITION_FUSED raw_rtk_position_subscription=off rtk_quality=warning_only");
   // required: 飞行控制依赖的话题, 订阅失败则禁用飞控
   struct {
     E_DjiFcSubscriptionTopic topic;
@@ -920,6 +921,8 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
       {DJI_FC_SUBSCRIPTION_TOPIC_RTK_POSITION_INFO,
        DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ, "rtk position info", false,
        OnTelemetryTopic<T_DjiFcSubscriptionRtkPositionInfo, &slotRtkSolution>},
+      // FLEET_FUSED_NAV_V2: fleet navigation shares POSITION_FUSED with PREPARE.
+      // Do not add the R7 raw RTK_POSITION subscription back into this group.
       {DJI_FC_SUBSCRIPTION_TOPIC_CONTROL_DEVICE,DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,"diagnostic control device",false,
        OnTelemetryTopic<T_DjiFcSubscriptionControlDevice,&slotDiagControl>},
       {DJI_FC_SUBSCRIPTION_TOPIC_RC_WITH_FLAG_DATA,DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,"diagnostic RC sticks",false,

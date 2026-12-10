@@ -12,7 +12,7 @@ struct ReconRequest {
   std::function<void()> beginDetection;
   std::function<int()> detectionState; // 0 loading, 1 ready, -1 failed/cancelled
   bool Valid()const{return std::isfinite(heading)&&heading>=0&&heading<360&&
-    std::fmod(heading,45.f)==0&&beginDetection&&detectionState;}
+    beginDetection&&detectionState;}
 };
 // Person-only, stable identity, fresh distinct frames. No UI box index is used.
 class ReconTargetSelector {
@@ -74,6 +74,7 @@ inline ReconTarget PrepareRecon(FlightContext*ctx,VisualTrackStore*tracks,const 
       if(std::abs(error)>3.f)out.yaw=std::max(-yawLimit,std::min(yawLimit,error*0.8f));}
     return v->FeedVelocity(out,ScriptVelocityLimits())?"joystick":nullptr;
   };
+  MAICRO_INFO("VOICE_RECON_BEARING_V3 requested_heading=%.1f",request.heading);
   publish("RECON_TURN");
   const auto mount=v->QueryGimbalMountPos();
   const auto mode=v->SetGimbalMode(mount,MAICRO_GIMBAL_MODE_YAW_FOLLOW);

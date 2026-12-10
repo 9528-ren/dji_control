@@ -68,7 +68,7 @@ public:
    * @param out    受理成功时回填状态
    * @param latest true 表示"以最新为准"(可抢占), false 表示忙则拒绝
    * @param generation 由 FlightController 分配的新令牌
-   * @param aircraftId 变阵必须为1/2/3；本轮首次变阵后锁定机号
+   * @param aircraftId 出发和变阵必须为1/2/3；出发时锁定本轮机号
    * @param posted 是否真正投递了工作项；幂等回执不能推进全局令牌
    * @return nullptr 表示受理; 否则为协议错误码字面量
    */
@@ -92,6 +92,8 @@ private:
   const char *Move(const VehicleTelemetry &origin, double north, double east,
                    double up, float32_t speed, uint32_t controlLossCount,
                    bool passThrough = false);
+  const char *RunDeparture(uint32_t landings, uint32_t controlLossCount);
+  const char *DepartureHealth(const VehicleTelemetry &, uint32_t landings) const;
   const char *RunFormation(int cmd, uint32_t landings);
   const char *RunStop();
   const char *MoveFormation(const formation::Leg &leg, uint32_t controlLossCount);
@@ -111,8 +113,8 @@ private:
   uint32_t roundLandings_ = 0;
   uint64_t generation_ = 0;
   std::deque<std::string> recentRequests_;
-  // The frame is immutable during a flight. It is captured ONLY after a
-  // successful DEPART; no ASR repeat can recapture or accumulate a 5m offset.
+  // Nominal slot from the common site preset, NEVER measured arrival/yaw.
+  // Activated only by successful DEPART; repeated ASR cannot re-zero it.
   VehicleTelemetry formationFrame_{};
   bool formationFrameValid_ = false;
   int formationRole_ = 0;

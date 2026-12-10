@@ -742,6 +742,41 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
   const std::string &verb = f[2];
+  if(verb=="FOLLOW_RECON" || verb=="FOLLOW_DETECT" || verb=="FOLLOW_DETECT_STOP" || verb=="FOLLOW_START" || verb=="FOLLOW_STOP" || verb=="FOLLOW_STAT" || verb=="FOLLOW_PING"){
+    auto*bridge=followBridge_.load();
+    if(!bridge){emitErr("follow_unavailable");return;}
+    if(verb=="FOLLOW_RECON"){
+      if(f.size()!=6){emitErr("follow_args");return;}
+      char*end=nullptr;const float heading=strtof(f[3].c_str(),&end);
+      if(f[3].empty()||*end||!std::isfinite(heading)||heading<0||heading>=360){emitErr("follow_args");return;}
+      FollowSettings settings;settings.speed=strtof(f[4].c_str(),&end);
+      if(f[4].empty()||*end){emitErr("follow_args");return;}
+      settings.heightFraction=strtof(f[5].c_str(),&end);
+      if(f[5].empty()||*end||!settings.Valid()){emitErr("follow_args");return;}
+      if(const char*error=bridge->Recon(heading,settings)){emitErr(error);return;}
+      emit("OK,QUEUED");return;
+    }
+    if(verb=="FOLLOW_START"){
+      if(f.size()!=7){emitErr("follow_args");return;}
+      auto integer=[](const std::string&s,uint64_t&out){if(s.empty()||s.size()>19)return false;out=0;for(char c:s){if(c<'0'||c>'9')return false;const auto n=out*10+(c-'0');if(n<out)return false;out=n;}return out>0;};
+      uint64_t epoch=0,id=0;char*end=nullptr;FollowSettings settings;
+      if(!integer(f[3],epoch)||!integer(f[4],id)){emitErr("follow_args");return;}
+      settings.speed=strtof(f[5].c_str(),&end);if(f[5].empty()||*end){emitErr("follow_args");return;}
+      settings.heightFraction=strtof(f[6].c_str(),&end);if(f[6].empty()||*end||!settings.Valid()){emitErr("follow_args");return;}
+      if(const char*error=bridge->Start(epoch,id,settings)){emitErr(error);return;}
+      emit("OK,QUEUED,"+std::to_string(id));return;
+    }
+    if(f.size()!=3){emitErr("follow_args");return;}
+    if(verb=="FOLLOW_DETECT"){
+      if(flight_->IsTrackRunning()){emitErr("busy");return;}
+      bridge->Enable(true);emit("OK,QUEUED");return;
+    }
+    if(verb=="FOLLOW_DETECT_STOP"){bridge->Enable(false);emit("OK,QUEUED");return;}
+    if(verb=="FOLLOW_STOP"){if(!flight_->RequestVisualFollowStop()){emitErr("stop_pending");return;}emit("OK,QUEUED");return;}
+    if(verb=="FOLLOW_PING"){flight_->KeepVisualFollowAlive();emit("OK");return;}
+    emit("OK,"+bridge->Status());return;
+  }
+
   char buf[768];
 
   // HELLO 只用于探测服务端是否已升级, 不依赖 track_/flight_, 最先处理
@@ -826,7 +861,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       const bool formation = action == FlightCmd::VOICE_FORM_FRONT ||
           action == FlightCmd::VOICE_FORM_VERTICAL || action == FlightCmd::VOICE_FORM_ORIGIN;
       int role = 0;
-      if (formation) {
+      if (formation || action == FlightCmd::VOICE_DEPART) {
         if (f.size() != 6 || f[5].size() != 1 || f[5][0] < '1' || f[5][0] > '3') {
           emitErr("formation_role");
           return;
@@ -876,7 +911,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
-  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1"); return; }
+  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1"); return; }
   if (verb == "LOAD_SESSION") {
     if(f.size()!=4){emitErr("badcmd");return;}
     if(flight_->IsTrackRunning()){emitErr("busy");return;}
@@ -950,7 +985,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     if(f.size()!=9 || f[3].size()!=1 || f[3][0]<'1' || f[3][0]>'3' || !parseSettings(4,settings)){emitErr("badsettings");return;}
     const int aircraft=f[3][0]-'0';
     if (const char *error=flight_->RequestTrackReturn(aircraft,settings)) emitErr(error);
-    else emit("OK,QUEUED,"+std::to_string(aircraft)+","+std::to_string(aircraft*10));
+    else emit("OK,QUEUED,"+std::to_string(aircraft)+","+std::to_string(aircraft*10)+",GROUND");
     return;
   }
   if (verb == "BEGIN" || verb == "CLEAR") {

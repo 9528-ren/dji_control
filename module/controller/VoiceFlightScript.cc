@@ -1,9 +1,11 @@
 #include "VoiceFlightScript.h"
 
 #include "FlightController.h"  // 仅取 FlightCmd 枚举值
+#include "FleetReference.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "MaicroLogger.inl"
 
@@ -17,19 +19,14 @@ using Clock = std::chrono::steady_clock;
 // 硬件层与 FlightController 都不认识它们。
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kEarthRadiusM = 6371000.0;
-constexpr double kDepartureLengthM = 20.0;
-constexpr double kDepartureAngleRad = 30.0 * kPi / 180.0;
 constexpr double kHeightToleranceM = 0.18;
 constexpr double kPositionToleranceM = 0.55;
 constexpr double kVerticalHoverRadiusM = 1.0;
-// 出发上升高度: 原 20m 斜距@30° 等于上升 10m, 按要求降低 5m → 上升 5m,
-// 水平距离仍沿用 20m*cos30°, 平飞段不变。
-constexpr double kDepartureRiseM = 5.0;
-// "各无人机准备"保持原有高度/速度: 自动起飞后再相对爬升 1m, 1.5m/s。
+// 固定场地的出发坐标、航向与统一高度在 FleetReference.h 中定义。
+// "各无人机准备"保持距地面起飞点高1m、速度1.5m/s的原逻辑。
 constexpr float kPrepareSpeedMps = 1.5f;
 constexpr float kAscentSpeedMps = 5.0f;
 constexpr float kDepartureSpeedMps = 4.0f;
-constexpr double kDepartureFlatLengthM = 10.0;
 constexpr double kFormationSpeedMps = 1.0;
 constexpr double kFormationArriveM = 0.22;
 constexpr double kFormationCorridorM = 0.60;
@@ -86,6 +83,33 @@ void HorizontalOffset(const S_MaicroPosition &origin,
   north = (position.latitude - origin.latitude) * radians * kEarthRadiusM;
   const double deltaLon = std::remainder(position.longitude - origin.longitude, 360.0);
   east = deltaLon * radians * kEarthRadiusM * std::cos(origin.latitude * radians);
+}
+// Quality is observational only. Bound logging so it cannot slow the 20Hz
+// movement loop. The existing PREPARE telemetry validity and operator controls
+// remain the boundary; stale/raw RTK never supplies navigation coordinates.
+void LogFleetQuality(const VehicleTelemetry &s) {
+  static std::mutex logMutex;
+  static Clock::time_point last{};
+  std::lock_guard<std::mutex> lock(logMutex);
+  const auto now=Clock::now();
+  if (last!=Clock::time_point{} && now-last<std::chrono::seconds(1)) return;
+  last=now;
+  MAICRO_INFO("FLEET_FUSED_NAV_V2 warning_only=1 source=POSITION_FUSED rtk_solution=%u rtk_fresh=%d rtk_age_ms=%u position_age_ms=%u yaw_error=%.2f lat=%.9f lon=%.9f ellipsoid=%.3f",
+    static_cast<unsigned>(s.rtkSolution),s.rtkSolutionFresh?1:0,s.rtkAgeMs,s.positionAgeMs,
+    std::remainder(fleet::kHeading-s.yawDeg,360.0),s.position.latitude,s.position.longitude,s.position.altitude);
+}
+// Relative/home-point height is diagnostic only. Movement keeps using the
+// unchanged WGS84 fused position and fixed formation targets.
+void LogFormationHeightWarning(const char *phase,int64_t rc,double height,double finalHeight) {
+  static std::mutex logMutex;
+  static Clock::time_point last{};
+  static std::string lastPhase;
+  std::lock_guard<std::mutex> lock(logMutex);
+  const auto now=Clock::now();
+  if (lastPhase==phase && last!=Clock::time_point{} && now-last<std::chrono::seconds(1)) return;
+  last=now;lastPhase=phase;
+  MAICRO_WARN("FORMATION_HEIGHT_WARN_ONLY_V1 warning_only=1 phase=%s relative_rc=%lld current_relative_m=%.3f predicted_final_m=%.3f fixed_targets_unchanged=1",
+    phase,static_cast<long long>(rc),height,finalHeight);
 }
 }  // namespace
 
@@ -176,7 +200,7 @@ const char *VoiceFlightScript::Request(int cmd, const std::string &request,
   if (didPost) *didPost = false;
   if (request == status_.request && !request.empty()) {
     if (cmd != command_) return "badrequest";
-    if (IsFormation(cmd) && formationRole_ != aircraftId) return "formation_role";
+    if ((IsFormation(cmd) || cmd==CMD_DEPART) && formationRole_ != aircraftId) return "formation_role";
     out = status_;
     return nullptr;
   }
@@ -222,6 +246,25 @@ const char *VoiceFlightScript::Request(int cmd, const std::string &request,
   int nextRole = formationRole_;
   formation::Plan nextPlan{};
   std::size_t nextLeg = 0;
+  if (cmd == CMD_DEPART) {
+    if (!fleet::Role(aircraftId) || (formationRole_ && formationRole_!=aircraftId))
+      return "formation_role";
+    if (const char *error=DepartureHealth(sample,sample.landingCount)) return error;
+    const auto at=fleet::Offset(fleet::NavigationPosition(sample));
+    if (std::hypot(at.forward,at.right)>50 || std::abs(at.up)>30)
+      MAICRO_WARN("FLEET_FUSED_NAV_V2 warning_only site_distance=%.2f height=%.2f preset_endpoints_unchanged=1",
+        std::hypot(at.forward,at.right),at.up);
+    nextRole=aircraftId;
+    if (formationFrameValid_) {
+      if (formationTransition_ || formationPose_!=formation::Pose::ORIGIN)
+        return "formation_sequence";
+      if (formation::Length(formation::Sub(at,fleet::Slot(aircraftId)))<=kFormationStartM) {
+        command_=cmd;generation_=generation;
+        status_={Stage::COMPLETE,request,"already_there"};
+        RememberRequest(request);out=status_;Publish(out);return nullptr;
+      }
+    }
+  }
   if (forming) {
     if (aircraftId < 1 || aircraftId > 3) return "formation_role";
     if (formationRole_ != 0 && formationRole_ != aircraftId) return "formation_role";
@@ -316,6 +359,11 @@ const char *VoiceFlightScript::Request(int cmd, const std::string &request,
     formationTransition_ = cmd;
     formationPlan_ = nextPlan;
     formationNextLeg_ = nextLeg;
+  } else if (cmd == CMD_DEPART) {
+    formationRole_=nextRole;
+    formationFrameValid_=false;
+    formationTransition_=0;
+    formationPlan_={};formationNextLeg_=0;
   } else if (cmd == CMD_PREPARE) {
     formationRole_ = 0;
     formationPose_ = formation::Pose::ORIGIN;
@@ -378,19 +426,13 @@ void VoiceFlightScript::Execute(int cmd) {
                     "next_leg=%u; repeat keyword to resume",
                     CmdLabel(cmd), failure, static_cast<unsigned>(formationNextLeg_+1));
       }
-    } else if (!failure && cmd == CMD_DEPART && !formationFrameValid_) {
-      VehicleTelemetry landedFrame{};
-      if (ctx_->Vehicle()->ReadTelemetry(landedFrame) &&
-          IsWellFormed(landedFrame) &&
-          ctx_->IsPositionSane(landedFrame.position) &&
-          landedFrame.status == MAICRO_FLIGHT_STATUS_IN_AIR &&
-          landedFrame.landingCount == landings) {
-        formationFrame_ = landedFrame;
-        formationFrameValid_ = true;
-        formationPose_ = formation::Pose::ORIGIN;
-        MAICRO_INFO("VOICE_FORMATION_V1 anchor captured yaw=%.2f altitude=%.2f",
-                    landedFrame.yawDeg, landedFrame.altitude);
-      }
+    } else if (!failure && cmd == CMD_DEPART) {
+      formationFrame_=fleet::Frame(formationRole_,landings);
+      formationFrameValid_=true;
+      formationPose_=formation::Pose::ORIGIN;
+      MAICRO_INFO("FLEET_FIXED_REFERENCE_V1 role=%d yaw=33.0 slot_lat=%.9f slot_lon=%.9f ellipsoid=%.3f ground_relative=7.0",
+        formationRole_,formationFrame_.position.latitude,
+        formationFrame_.position.longitude,formationFrame_.altitude);
     }
     Publish(status_);
   }
@@ -403,7 +445,7 @@ void VoiceFlightScript::Execute(int cmd) {
   } else if (complete == Stage::READY) {
     ctx_->Notify("本机升高完成，等待出发");
   } else if (IsFormation(cmd)) {
-    ctx_->Notify("变阵分段到位悬停；原点仍为本轮出发完成位置");
+    ctx_->Notify("变阵分段到位；共用33度航向、固定出发点与高度基准");
   } else {
     ctx_->Notify("语音出发完成，已到位悬停");
   }
@@ -413,8 +455,8 @@ void VoiceFlightScript::Execute(int cmd) {
  * 脚本主体: 取控制权 -> 按命令执行动作 -> 释放控制权。
  *
  * 准备阶段复用飞控的自动起飞原语(不续爬), 完成后直接进入闭环爬升;
- * 升高/出发阶段自行取控制权。出发分两段: 斜爬(到 5m 高)后接平飞,
- * 两段共用同一航向与高度基准, 交接处不刹停(passThrough)。
+ * 升高/出发阶段自行取控制权。出发先转至33度，再进入固定场地的
+ * 斜爬和平飞终点；共用RTK地面基准以上7米，不以本机实际高度重新归零。
  *
  * **释放控制权前先比对失控计数**: 若期间控制权已被抢走, 不去释放
  * 别人持有的控制权。
@@ -451,23 +493,7 @@ const char *VoiceFlightScript::Run(int cmd, uint32_t landings) {
 
   if (!result) {
     if (cmd == CMD_DEPART) {
-      // Both legs use the heading and altitude origin captured for this command.
-      const double yaw = origin.yawDeg * kPi / 180.0;
-      const double horizontal = kDepartureLengthM * std::cos(kDepartureAngleRad);
-      const double up = kDepartureRiseM;
-      const double n = std::cos(yaw);
-      const double e = std::sin(yaw);
-      MAICRO_INFO("voice departure: rise=%.0fm flat=%.0fm speed=%.0fm/s", up,
-                  kDepartureFlatLengthM, kDepartureSpeedMps);
-      result = Move(origin, horizontal * n, horizontal * e, up,
-                    kDepartureSpeedMps, controlLossCount, true);
-      if (!result && ctx_->Worker().HasPending()) result = "interrupted";
-      if (!result) {
-        MAICRO_INFO("voice departure: entering level leg, same heading, height held");
-        result = Move(origin, (horizontal + kDepartureFlatLengthM) * n,
-                      (horizontal + kDepartureFlatLengthM) * e, up,
-                      kDepartureSpeedMps, controlLossCount);
-      }
+      result = RunDeparture(landings, controlLossCount);
     } else {
       // 准备/升高都只走 1m: 准备 1.5m/s 保持原样, 号码口令的升高用 5m/s 上限
       const float speed = cmd == CMD_ASCEND ? kAscentSpeedMps : kPrepareSpeedMps;
@@ -580,12 +606,82 @@ const char *VoiceFlightScript::Move(const VehicleTelemetry &origin,
   return failure;
 }
 
+const char *VoiceFlightScript::DepartureHealth(const VehicleTelemetry &s,uint32_t landings) const {
+  if (!IsWellFormed(s)) return "telemetry";
+  if (s.status!=MAICRO_FLIGHT_STATUS_IN_AIR || s.landingCount!=landings) return "landed";
+  LogFleetQuality(s);
+  return nullptr;
+}
+
+// Both departure and later formations use the SAME WGS84 fused frame as
+// PREPARE. The fixed endpoints and common ellipsoid height are unchanged.
+const char *VoiceFlightScript::RunDeparture(uint32_t landings,uint32_t loss) {
+  auto *v=ctx_->Vehicle(); int role;
+  {std::lock_guard<std::mutex> lock(mutex_);role=formationRole_;}
+  if (!fleet::Role(role)) return "formation_role";
+  if (v->SetVelocityControlGround()) return "mode";
+  auto limits=ScriptVelocityLimits();limits.horizontalMax=kDepartureSpeedMps;
+  limits.verticalMax=kDepartureSpeedMps;limits.yawRateMax=20;
+  auto check=[&](VehicleTelemetry &s)->const char* {
+    if (ctx_->Worker().HasPending()) return "interrupted";
+    if (v->ControlLossCount()!=loss) return "authority";
+    if (!v->ReadTelemetry(s)) return "telemetry";
+    return DepartureHealth(s,landings);
+  };
+  auto run=[&]()->const char* {
+    // Heading still converges to 33 degrees. It no longer gates translation;
+    // ground-frame velocity is independent of the instantaneous body heading.
+    auto deadline=Clock::time_point{},stable=Clock::time_point{};
+    VehicleTelemetry current{};if (const char *e=check(current)) return e;
+    const auto at=fleet::Offset(fleet::NavigationPosition(current));
+    // A later request may have interrupted the flat leg. Never fly backwards
+    // to its first junction before continuing to the same absolute endpoint.
+    const int firstLeg=(at.forward>=fleet::kFirstHorizontal-0.55 &&
+      std::abs(at.up-fleet::kFlightHeight)<=0.55)?1:0;
+    for (int leg=firstLeg;leg<2;++leg) {
+      const auto target=fleet::Slot(role,leg?fleet::kFinalHorizontal:fleet::kFirstHorizontal);
+      MAICRO_INFO("FLEET_FIXED_REFERENCE_V1 departure role=%d leg=%d forward=%.3f right=%.3f ground_height=7 yaw=33",role,leg+1,target.forward,target.right);
+      deadline=Clock::now()+std::chrono::seconds(40);stable={};bool reached=false;
+      for (;;) {
+        if (Clock::now()>=deadline) {
+          MAICRO_WARN("FLEET_FUSED_NAV_V2 warning_only departure_elapsed=40s role=%d leg=%d continue_until_arrival_or_operator_stop=1",role,leg+1);
+          deadline=Clock::now()+std::chrono::seconds(40);
+        }
+        VehicleTelemetry s{};if (const char *e=check(s)) return e;
+        const auto delta=formation::Sub(target,fleet::Offset(fleet::NavigationPosition(s)));
+        const double distance=formation::Length(delta);
+        const double headingError=std::remainder(fleet::kHeading-s.yawDeg,360.0);
+        VelocityVector out{};out.yaw=std::max(-20.0,std::min(20.0,headingError*0.8));
+        if (distance<=(leg?0.16:0.55) && std::abs(delta.up)<=0.18) {
+          if (!leg) {reached=true;break;} // same-height flat leg follows without a stop
+          if (stable==Clock::time_point{}) stable=Clock::now();
+          if (Clock::now()-stable>=std::chrono::milliseconds(400)) reached=true;
+        } else {
+          stable={};
+          const double gain=std::min(0.9,static_cast<double>(kDepartureSpeedMps)/std::max(0.001,distance));
+          const double yaw=fleet::kHeading*kPi/180.0;
+          out.x=(delta.forward*std::cos(yaw)-delta.right*std::sin(yaw))*gain;
+          out.y=(delta.forward*std::sin(yaw)+delta.right*std::cos(yaw))*gain;
+          out.z=delta.up*gain;
+        }
+        if (v->FeedVelocity(out,limits)) return "joystick";
+        if (reached) break;
+        if (!ctx_->Worker().SleepMs(50)) return "interrupted";
+      }
+    }
+    return nullptr;
+  };
+  const char *result=run();
+  if (v->ControlLossCount()==loss && v->FeedVelocity(VelocityVector{},limits) && !result) result="joystick";
+  return result;
+}
+
 formation::Point VoiceFlightScript::FormationOffset(const VehicleTelemetry &sample) const {
   double n, e;
-  HorizontalOffset(formationFrame_.position, sample.position, n, e);
+  HorizontalOffset(formationFrame_.position, fleet::NavigationPosition(sample), n, e);
   const double yaw = formationFrame_.yawDeg*kPi/180.0;
   return {n*std::cos(yaw)+e*std::sin(yaw),
-          -n*std::sin(yaw)+e*std::cos(yaw), sample.altitude-formationFrame_.altitude};
+          -n*std::sin(yaw)+e*std::cos(yaw), fleet::NavigationPosition(sample).altitude-formationFrame_.altitude};
 }
 
 const char *VoiceFlightScript::RunStop() {
@@ -600,14 +696,12 @@ const char *VoiceFlightScript::FormationHealth(const VehicleTelemetry &sample) c
   if (!IsWellFormed(sample) || !ctx_->IsPositionSane(sample.position)) return "telemetry";
   if (sample.status != MAICRO_FLIGHT_STATUS_IN_AIR ||
       sample.landingCount != formationFrame_.landingCount) return "landed";
-  if (!sample.rtkSolutionFresh || sample.rtkSolution != 50 ||
-      sample.position.satelliteNum < 10) return "formation_rtk";
-  if (std::abs(std::remainder(sample.yawDeg-formationFrame_.yawDeg,360.0)) > 10.0)
-    return "formation_heading";
-  float32_t height = 0;
-  if (ctx_->Vehicle()->QueryDroneRelativeHeight(height) ||
-      !std::isfinite(height) || height < kFormationMinRelativeHeightM)
-    return "formation_height";
+  LogFleetQuality(sample);
+  float32_t height = std::numeric_limits<float32_t>::quiet_NaN();
+  const auto heightRc=ctx_->Vehicle()->QueryDroneRelativeHeight(height);
+  if (heightRc || !std::isfinite(height) || height < kFormationMinRelativeHeightM)
+    LogFormationHeightWarning("current",heightRc,height,
+      std::numeric_limits<double>::quiet_NaN());
   return nullptr;
 }
 
@@ -650,13 +744,15 @@ const char *VoiceFlightScript::RunFormation(int cmd, uint32_t landings) {
     if (const char *error = FormationPlanFromCurrent(sample, cmd, formationRole_,
                                                     plan, firstLeg)) return error;
   }
-  // Refuse a downward plan whose final target is below the floor. This is a
-  // relative-to-takeoff check, NOT an altitude-above-sea-level comparison.
-  float32_t height = 0;
-  if (vehicle->QueryDroneRelativeHeight(height)) return "formation_height";
-  const double finalHeight = height + plan.legs[plan.count-1].to.up -
-                            FormationOffset(sample).up;
-  if (finalHeight < kFormationMinRelativeHeightM+0.30) return "formation_height";
+  // Log the old relative-to-home height prediction without changing the plan
+  // or refusing it. Neither a failed read nor a low prediction drives motion.
+  float32_t height = std::numeric_limits<float32_t>::quiet_NaN();
+  const auto heightRc=vehicle->QueryDroneRelativeHeight(height);
+  const double finalHeight = (!heightRc && std::isfinite(height)) ?
+      height + plan.legs[plan.count-1].to.up - FormationOffset(sample).up :
+      std::numeric_limits<double>::quiet_NaN();
+  if (heightRc || !std::isfinite(finalHeight) || finalHeight < kFormationMinRelativeHeightM+0.30)
+    LogFormationHeightWarning("predicted",heightRc,height,finalHeight);
   const auto lost = vehicle->ControlLossCount();
   if (ctx_->Worker().HasPending()) return "interrupted";
   if (vehicle->StartFlightControl()) return "authority";
@@ -713,6 +809,8 @@ const char *VoiceFlightScript::MoveFormation(const formation::Leg &leg,
     const auto error=formation::Sub(leg.to,point);
     const double distance=formation::Length(error);
     VelocityVector velocity{};
+    velocity.yaw=static_cast<float32_t>(std::max(-12.0,std::min(12.0,
+      std::remainder(fleet::kHeading-sample.yawDeg,360.0)*0.8)));
     if (distance<=kFormationArriveM) {
       if (settled==Clock::time_point{}) settled=now;
       if (vehicle->FeedVelocity(velocity,limits)) return "joystick";
