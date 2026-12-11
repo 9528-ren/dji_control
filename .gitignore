@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+._*
+local.properties
+*.apk
+*.gguf
+*.engine
+*.p12
+*.keystore
+assets/*.tar.gz
+workspace/**/assets/*.tar.gz
+clients/android/.gradle/
+clients/android/build/
