@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -103,7 +104,7 @@ internal class M3CloudStatusRelay private constructor(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                if (link !== current || !current.ready || text.length > 1024) return
+                if (link !== current || !current.ready || text.length > 1536) return
                 val now = SystemClock.elapsedRealtime()
                 if (now - current.windowStartMs >= 1_000L) {
                     current.windowStartMs = now
@@ -115,6 +116,10 @@ internal class M3CloudStatusRelay private constructor(
                         if (current.queriesInWindow >= 12) break
                         current.queriesInWindow++
                         handleGimbal(current, query)
+                        continue
+                    }
+                    if (query.startsWith("RF1,")) {
+                        handleAuthorizedCommand(current, query)
                         continue
                     }
                     val status = query == "VIS,STAT" || query == "MAP,STAT"
@@ -172,10 +177,37 @@ internal class M3CloudStatusRelay private constructor(
         }
     }
 
+    private fun handleAuthorizedCommand(current: Link, line: String) {
+        val (_, sentAt, nonce, encoded) = relayCommand.matchEntire(line)?.groupValues ?: return
+        val issued = sentAt.toLong()
+        val now = System.currentTimeMillis()
+        if (issued !in (now - CONTROL_MAX_AGE_MS)..(now + CONTROL_FUTURE_MS)) return
+        val command = try {
+            String(Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.US_ASCII)
+        } catch (error: IllegalArgumentException) {
+            return
+        }
+        if (command.length > 512 || !command.all { it in ' '..'~' }) return
+        val request = when {
+            command in flightControls -> "${current.prefix}ack-$nonce,WIDGET_LATEST,$command"
+            authorizedTrack.matches(command) -> current.prefix + command.removePrefix("TRK,")
+            else -> return
+        }
+        M3WidgetController.sendCloudStatusQuery(request) {
+            link === current && current.ready && System.currentTimeMillis() <= issued + CONTROL_MAX_AGE_MS
+        }
+    }
+
     private fun forwardStatus(line: String) {
         val current = link ?: return
         if (!current.ready || !M3WidgetController.isPayloadConnected()) return
         val outbound = when {
+            line.startsWith(current.prefix + "ack-") -> {
+                val fields = line.removePrefix(current.prefix + "ack-").split(',', limit = 3)
+                if (fields.size < 2) return
+                val result = if (fields[1] == "OK") "OK" else "REJECTED"
+                "CF1_ACK,${fields[0]},$result"
+            }
             line.startsWith(current.prefix) -> "TRK," + line.removePrefix(current.prefix)
             line == "HB" || line.startsWith("RTK,") || line.startsWith("FLT,") ||
                 line.startsWith("POS,") || line.startsWith("VIS,OK,STAT,") ||
@@ -205,6 +237,17 @@ internal class M3CloudStatusRelay private constructor(
 
     companion object {
         private const val TAG = "M3CloudStatusRelay"
+        private const val CONTROL_MAX_AGE_MS = 8_000L
+        private const val CONTROL_FUTURE_MS = 3_000L
+        private val relayCommand = Regex("RF1,([0-9]{13}),([a-f0-9]{32}),([A-Za-z0-9_-]{1,683})")
+        private val flightControls = setOf(
+            "TAKEOFF", "LANDING", "FLY_TO_TARGET", "MOVE_FORWARD", "MOVE_BACKWARD",
+            "MOVE_LEFT", "MOVE_RIGHT", "GO_HOME", "GO_HOME_RTK"
+        )
+        private val authorizedTrack = Regex(
+            "TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BEGIN|CLEAR|CAPTURE|" +
+                "(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|VOICE_LATEST),[ -~]+)"
+        )
         private const val GIMBAL_MAX_AGE_MS = 12_000L
         private const val GIMBAL_FUTURE_MS = 3_000L
         private val gimbalPacket = Regex(
@@ -230,6 +273,8 @@ internal class M3CloudStatusRelay private constructor(
                 val drone = config.getInt("drone")
                 val token = config.getString("token")
                 require(drone in 1..99 && token.matches(Regex("[0-9a-fA-F]{32}")))
+                val deviceKey = config.getString("deviceKey")
+                require(deviceKey.matches(gimbalKeyFormat))
                 val url = HttpUrl.Builder().scheme("https").host("115.159.157.186")
                     .addPathSegment("ws")
                     .addQueryParameter("port", "8770")
@@ -238,7 +283,8 @@ internal class M3CloudStatusRelay private constructor(
                     .addQueryParameter("token", token)
                     .build()
                 val gimbalKey = config.optString("gimbalKey").takeIf(gimbalKeyFormat::matches)?.let(::decodeHex)
-                M3CloudStatusRelay(context, Request.Builder().url(url).build(), drone, gimbalKey)
+                val request = Request.Builder().url(url).header("X-M3-Device-Key", deviceKey).build()
+                M3CloudStatusRelay(context, request, drone, gimbalKey)
             } catch (error: Exception) {
                 Log.e(TAG, "Public status relay configuration failed: " + error.javaClass.simpleName)
                 null

@@ -21,6 +21,9 @@ import androidx.appcompat.app.AppCompatActivity
 import com.airia.drone.R
 import com.airia.drone.application.App
 import com.airia.drone.core.AiriaDroneController
+import dji.sdk.keyvalue.value.common.CameraLensType
+import dji.v5.et.*
+import dji.v5.ux.visualcamera.zoom.FocalZoomWidget
 import com.airia.drone.m3.VoiceCommandMatcher.Aircraft
 import com.airia.drone.m3.VoiceCommandMatcher.Match
 import com.airia.drone.m3.M3WidgetController.ConnState
@@ -72,7 +75,8 @@ class M3WidgetControlActivity : AppCompatActivity() {
     private enum class VoiceEngineKind(val btnLabel: String, val btnColor: String, val logName: String) {
         VOSK("引擎:Vosk", "#137333", "Vosk(拼音匹配)"),
         SHERPA("引擎:sherpa", "#1A73E8", "sherpa-onnx(流式热词)"),
-        SENSEVOICE("引擎:SenseVoice", "#B06000", "SenseVoice(离线大模型)");
+        SENSEVOICE("引擎:SenseVoice", "#B06000", "SenseVoice(离线大模型)"),
+        TENCENT("引擎:腾讯", "#7B1FA2", "腾讯云实时识别(在线)");
 
         /** 循环切换的下一个 */
         fun next(): VoiceEngineKind {
@@ -105,15 +109,15 @@ class M3WidgetControlActivity : AppCompatActivity() {
     private lateinit var fpvWidget: FPVWidget
     private lateinit var pilotUi: DiyuPilotUi
 
-    // ---- 检测框叠加 ----
+    // ---- 检测框叠加(自旧版移植) ----
     private lateinit var detOverlay: DetectionOverlay
     private lateinit var btnDetect: Button
     /** 是否已请求载荷开启检测, 避免每次状态变化都重复下发 VIS,START。 */
     @Volatile private var visionRequested = false
-    /** 用户的检测开关意愿。默认开(保持既有行为); 关掉后即使重连也不自动开启。 */
+    /** 用户的检测开关意愿。默认开; 关掉后即使重连也不自动开启。 */
     @Volatile private var detectEnabled = true
 
-    // ---- 建图(三维重建)开关 ----
+    // ---- 建图(三维重建)开关(自旧树移植) ----
     private lateinit var btnMap: Button
     private lateinit var btnMapSave: Button
     @Volatile private var mapEnabled = false
@@ -129,24 +133,65 @@ class M3WidgetControlActivity : AppCompatActivity() {
         }
     }
 
+    // ---- Pilot 同款相机控件: 变焦条 + 圆形快门(自带快门声) ----
+    // 镜头不手动切: 倍率 1.0=广角流, >1.0 自动切变焦流(监听倍率键驱动)。
+    private lateinit var focalZoomWidget: FocalZoomWidget
+    private lateinit var shootPhotoWidget: dji.v5.ux.cameracore.widget.cameracapture.shootphoto.ShootPhotoWidget
+    /** 当前图传相机源 */
+    @Volatile private var fpvSource: ComponentIndexType = ComponentIndexType.LEFT_OR_MAIN
+    private val lensHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingLens: dji.sdk.keyvalue.value.camera.CameraVideoStreamSourceType? = null
+    private var lensListenerOwner: Any? = null
+    private val lensSwitchRunnable = Runnable {
+        val target = pendingLens ?: return@Runnable
+        pendingLens = null
+        val owner = lensListenerOwner ?: return@Runnable
+        dji.sdk.keyvalue.key.CameraKey.KeyCameraVideoStreamSource
+            .createCamera(fpvSource)
+            .set(target,
+                { appendLog("镜头: 已切到 ${if (target == dji.sdk.keyvalue.value.camera.CameraVideoStreamSourceType.WIDE_CAMERA) "广角" else "变焦"}") },
+                { e -> appendLog("镜头: 切换失败 ${e.errorCode()}") })
+    }
+
     // ---- 语音 ----
     private lateinit var btnVoiceHold: Button
     private lateinit var btnVoiceContinuous: Button
+    private lateinit var btnVoiceAircraftShortcut: Button
     private lateinit var btnVoiceLoad: Button
     private lateinit var btnVoiceHighRisk: Button
     private lateinit var barVoiceLevel: ProgressBar
     private lateinit var tvVoiceResult: TextView
     private var speechEngine: AsrEngine? = null
     @Volatile private var continuousVoice: ContinuousVoiceInput? = null
+    private var aiVoiceArmed = false
+    private val aiPlanner by lazy {
+        M3AiPlanner(this, ::armAiDictation, { voiceAircraft?.label ?: "本机" }, ::submitAiStep)
+    }
     private val voiceFlight by lazy {
         VoiceFlightClient { message ->
             tvVoiceResult.text = "语音脚本: $message"
             appendLog("语音脚本: $message")
         }
     }
-    private var aiVoiceArmed = false
-    private val aiPlanner by lazy {
-        M3AiPlanner(this, ::armAiDictation, { voiceAircraft?.label ?: "本机" }, ::submitAiStep)
+    private var voiceGimbalDiagnostics:RouteGimbalDiagnostics?=null
+    private val voiceRouteTrackListener=object:M3WidgetController.TrackEventListener {
+        override fun onTrackEvent(event:M3TrackProtocol.TrackEvent) {voiceGimbalDiagnostics?.route(event.state,event.idx,event.detail)}
+    }
+    private val voiceRoute by lazy {
+        VoiceRouteClient(
+            send={verb,args,current,reply->M3WidgetController.sendTrackRequest(verb,args,current){result->runOnUiThread{if(current())reply(result)}}},
+            connected={M3WidgetController.isPayloadConnected()},
+            parameters={
+                val key=M3TrackActivity::class.java.name.removePrefix(packageName+".")
+                val pref=getSharedPreferences(key,MODE_PRIVATE)
+                TrackMotionSettings.parse(listOf("route_speed" to "1.0","route_up" to "1.0","route_down" to "0.5","route_rtk_tol" to "0.3","route_gps_tol" to "0.5").map{pref.getString(it.first,it.second) ?: it.second})
+            },
+            beforeExecute={
+                if(voiceFlight.isStopPending()){runOnUiThread{tvVoiceResult.text="语音: 停止请求尚未确认，航线未发送"};false}
+                else {voiceFlight.close();true}
+            },
+            report={message->runOnUiThread{tvVoiceResult.text="语音航线: $message";appendLog("语音航线: $message");Log.i("VoiceRoute","VOICE_ROUTE_PTT_V1 $message")}}
+        )
     }
     @Volatile private var modelLoading = false
 
@@ -166,6 +211,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
     @Volatile private var offlineDecoding = false
 
     private lateinit var btnVoiceEngine: Button
+    private lateinit var btnBridgeDrone: Button
     @Volatile private var voiceAircraft: Aircraft? = null
     @Volatile private var voiceSession = 0
     /** 等待二次确认的高危指令 */
@@ -202,7 +248,25 @@ class M3WidgetControlActivity : AppCompatActivity() {
 
     private val statusListener = object : StatusListener {
         override fun onStatusChanged(state: ConnState, detail: String) {
+            if(state==ConnState.DISCONNECTED)voiceRoute.cancel()
             renderStatus(state, detail)
+            // 检测(自旧版移植): 链路就绪且用户开着开关时请求开启; 断链清框。
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (state == ConnState.CONNECTED) {
+                    if (detectEnabled && !visionRequested) {
+                        visionRequested = true
+                        // M4E: 挂载位1, 码流源必须用1(可见光), 传0会被拒 rc=0xE0
+                        val ok = M3WidgetController.sendVisionStart(1, 1)
+                        appendLog(if (ok) "已请求开启目标检测" else "开启检测失败(链路未就绪)")
+                        if (!ok) visionRequested = false
+                        refreshDetectButton()
+                    }
+                } else {
+                    visionRequested = false
+                    if (::detOverlay.isInitialized) detOverlay.clear()
+                }
+            }
         }
     }
 
@@ -239,9 +303,10 @@ class M3WidgetControlActivity : AppCompatActivity() {
         btnHeartbeat = findViewById(R.id.btn_m3_heartbeat)
         btnConnect = findViewById(R.id.btn_m3_connect)
         fpvWidget = findViewById(R.id.widget_m3_fpv)
+
+        // ---- 检测开关与叠加层(自旧版移植) ----
         detOverlay = findViewById(R.id.diyu_det_overlay)
         btnDetect = findViewById(R.id.btn_m3_detect)
-        // 检测开关: 开=发 VIS,START 并允许重连自动开启; 关=发 VIS,STOP 清框。
         btnDetect.setOnClickListener {
             detectEnabled = !detectEnabled
             if (detectEnabled) {
@@ -257,7 +322,44 @@ class M3WidgetControlActivity : AppCompatActivity() {
             refreshDetectButton()
         }
         refreshDetectButton()
-        setupDetection()
+        M3WidgetController.setDetectionListener(object : M3WidgetController.DetectionListener {
+            override fun onDetection(s: DetectionOverlay.Snapshot) {
+                // 收包线程 -> 只做快照替换与 postInvalidate
+                detOverlay.update(s)
+            }
+        })
+
+        // 载荷 1Hz 上报的 RTK 星数与解状态(自旧树移植): 写入顶部状态栏的星数/RTK文本。
+        // 语音树的 diyu_rtk_signal 是容器, 文本在子控件 diyu_satellite_count/diyu_rtk_state;
+        // DiyuTopBar 也在写这两个控件(MSDK 数据源), 这里只在**拿到载荷上报**时覆盖,
+        // 载荷订阅的 POSITION_FUSED 与 Pilot 看到的是同一份飞机数据。
+        M3WidgetController.setRtkListener(object : M3WidgetController.RtkListener {
+            override fun onRtkStatus(st: M3WidgetController.RtkStatus) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val quality = when {
+                        st.fixed -> "FIX"
+                        st.solution > 0 -> "S${st.solution}"
+                        else -> "无解"
+                    }
+                    val color = when {
+                        st.fixed -> Color.parseColor("#4CAF50")
+                        st.satellites > 0 -> Color.parseColor("#FFB300")
+                        else -> Color.parseColor("#B8C3CF")
+                    }
+                    findViewById<TextView>(R.id.diyu_satellite_count)?.let {
+                        it.text = "星${st.satellites}"
+                        it.setTextColor(color)
+                    }
+                    findViewById<TextView>(R.id.diyu_rtk_state)?.let {
+                        it.text = "RTK $quality"
+                        it.setTextColor(color)
+                    }
+                    findViewById<View>(R.id.diyu_rtk_signal)?.contentDescription =
+                        "可见卫星 ${st.satellites} 颗，解状态 $quality，网络状态 ${st.netState}"
+                }
+            }
+        })
 
         // 建图开关: 开=MAP,START(初始化新地图); 关=MAP,STOP(载荷自动保存PCD再终止)。
         btnMap = findViewById(R.id.btn_m3_map)
@@ -318,11 +420,21 @@ class M3WidgetControlActivity : AppCompatActivity() {
         })
         refreshMapButton()
 
+        // ---- Pilot 同款相机控件: 变焦条 + 圆形快门 ----
+        // 圆形快门 ShootPhotoWidget 自带快门声(CameraActionSound)与拍照状态动画,
+        // 与 Pilot 完全一致。镜头由倍率自动驱动(1.0广角 / >1.0变焦)。
+        focalZoomWidget = findViewById(R.id.widget_focal_zoom)
+        shootPhotoWidget = findViewById(R.id.widget_shoot_photo)
+        focalZoomWidget.updateCameraSource(fpvSource, CameraLensType.CAMERA_LENS_ZOOM)
+        shootPhotoWidget.updateCameraSource(fpvSource, CameraLensType.CAMERA_LENS_ZOOM)
+        setupAutoLens()
+
         btnVoiceHold = findViewById(R.id.btn_voice_hold)
         btnVoiceContinuous = addContinuousVoiceButton()
         btnVoiceLoad = findViewById(R.id.btn_voice_load)
         btnVoiceHighRisk = findViewById(R.id.btn_voice_highrisk)
         btnVoiceEngine = findViewById(R.id.btn_voice_engine)
+        btnBridgeDrone = findViewById(R.id.btn_bridge_drone)
         barVoiceLevel = findViewById(R.id.bar_voice_level)
         tvVoiceResult = findViewById(R.id.tv_voice_result)
 
@@ -334,8 +446,10 @@ class M3WidgetControlActivity : AppCompatActivity() {
             aiVoiceArmed = false
             aiPlanner.show()
         }
+        bindFlightShortcutButtons()
         pilotUi = DiyuPilotUi(this, savedInstanceState)
         VoiceLatencyTrace.event("ui.zhongke_yuyi.rcplus2.rtk_auto.start")
+        VoiceLatencyTrace.event("ui.zhongke_yuyi.topbar_values.20261124.start")
 
         // 图传: 注册相机源监听, 并立即尝试一次(飞机已连时列表可能已就绪)
         setupFpvSource()
@@ -347,8 +461,6 @@ class M3WidgetControlActivity : AppCompatActivity() {
         if (!M3WidgetController.isPayloadConnected()) {
             M3WidgetController.connect()
         }
-        // 常驻: 前台服务把进程钉住, 任务被划掉后已建好的 MOP 管道仍存活,
-        // 下次打开 App 直接复用, 不再重复付一次 15~25 秒的首包协商(预热)
         M3MopKeepAliveService.start(this)
         refreshHeartbeatButton()
     }
@@ -372,6 +484,32 @@ class M3WidgetControlActivity : AppCompatActivity() {
         appendLog("图传: 初始相机源 $initial (机型=${AiriaDroneController.getProductType()})")
     }
 
+    /**
+     * 倍率驱动自动切镜头: 监听混合变焦焦距键(1.0x=24mm 基准),
+     * 倍率≈1.0 用广角流, >1.0 用变焦流。防抖 600ms 避免拖动变焦条时频繁切流。
+     * 图传 FPVWidgetModel 监听 KeyCameraVideoStreamSource, 切流后画面自动跟随。
+     */
+    private fun setupAutoLens() {
+        val owner = Any()
+        lensListenerOwner = owner
+        val key = dji.sdk.keyvalue.key.CameraKey.KeyCameraHybridZoomFocalLength
+            .createCamera(fpvSource, CameraLensType.CAMERA_LENS_ZOOM)
+        // 与 AiriaCamera 同款 SDK 扩展监听(dji.v5.et.*)
+        key.listen(owner, getOnce = false, onChange = { v ->
+            if (v == null) return@listen
+            val ratio = v / 24.0
+            val want = if (ratio <= 1.05)
+                dji.sdk.keyvalue.value.camera.CameraVideoStreamSourceType.WIDE_CAMERA
+            else
+                dji.sdk.keyvalue.value.camera.CameraVideoStreamSourceType.ZOOM_CAMERA
+            val cur = com.airia.drone.data.AiriaDroneStatus.getDroneStatus().cameraVideoStreamSourceType
+            if (want == cur || want == pendingLens) return@listen
+            pendingLens = want
+            lensHandler.removeCallbacks(lensSwitchRunnable)
+            lensHandler.postDelayed(lensSwitchRunnable, 600)
+        })
+    }
+
     private fun applyFpvSource(list: List<ComponentIndexType>?) {
         if (isMatrice400()) {
             // M400 只有 FPV, 不走相机源选择逻辑
@@ -389,6 +527,13 @@ class M3WidgetControlActivity : AppCompatActivity() {
             list[0]
         }
         fpvWidget.updateVideoSource(src)
+        fpvSource = src
+        // 三个相机控件跟随真实相机源; 镜头切换后 LensControlWidget 会改
+        // KeyCameraVideoStreamSource, FPVWidgetModel 监听该键自动切换图传画面。
+        if (::focalZoomWidget.isInitialized) {
+            focalZoomWidget.updateCameraSource(src, CameraLensType.CAMERA_LENS_ZOOM)
+            shootPhotoWidget.updateCameraSource(src, CameraLensType.CAMERA_LENS_ZOOM)
+        }
         appendLog("图传: 相机源已设置 $src (共${list.size}路)")
     }
 
@@ -460,12 +605,13 @@ class M3WidgetControlActivity : AppCompatActivity() {
         btnConnect.setOnClickListener {
             appendLog("手动发起连接 ...")
             M3WidgetController.connect()
+            M3MopKeepAliveService.start(this)
         }
         findViewById<Button>(R.id.btn_m3_disconnect)?.setOnClickListener {
             stopContinuousVoice()
             appendLog("手动断开 MOP")
             M3WidgetController.disconnect()
-            // 用户明确不要链路时才撤销常驻, 否则进程会一直保留
+            // 用户明确不要链路时停掉云桥接
             M3MopKeepAliveService.stop(this)
         }
         btnHeartbeat.setOnClickListener {
@@ -474,7 +620,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
                 appendLog("链路监测已停止")
             } else {
                 M3WidgetController.startHeartbeat()
-                appendLog("链路监测已启动(被动, 12秒无数据判死)")
+                appendLog("链路监测已启动(被动, 15秒无数据判死)")
             }
             refreshHeartbeatButton()
         }
@@ -533,81 +679,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
         scrollLog.post { scrollLog.fullScroll(View.FOCUS_DOWN) }
     }
 
-    // ==================== 检测框(载荷检测 + App 自绘) ====================
-
-    /**
-     * 接线检测: 注册快照监听 + 链路就绪后请求载荷开启检测。
-     *
-     * 为什么监听状态而不是直接发 VIS,START: 拉流要等 MOP 预热完成(约 24 秒),
-     * 预热期间发指令载荷收不到。故在 CONNECTED 时才下发, 且用 visionRequested
-     * 去重 —— 状态回调会多次触发, 重复下发无意义。
-     */
-    private fun setupDetection() {
-        M3WidgetController.setDetectionListener(object : M3WidgetController.DetectionListener {
-            override fun onDetection(s: DetectionOverlay.Snapshot) {
-                // 收包线程 -> 只做快照替换与 postInvalidate, 不碰其他 UI
-                detOverlay.update(s)
-            }
-        })
-
-        // 载荷 1Hz 上报的 RTK 星数与解状态 -> 刷新顶部状态栏已有的 RTK 文本。
-        // 为什么不用 MSDK 自己读: 载荷订阅的 POSITION_FUSED 已含星数, 走 MOP
-        // 一条约 20B 可忽略, 且与 Pilot 看到的是同一份飞机数据。
-        // 注意: DiyuPilotUi 内的 DiyuNetworkRtkAutoStart 也在写同一个 TextView
-        // (它显示"RTK 待配置/就绪"等文案)。这里只在**拿到载荷上报**时覆盖为
-        // 带星数的文案, 保留它的点击跳转设置能力。
-        M3WidgetController.setRtkListener(object : M3WidgetController.RtkListener {
-            override fun onRtkStatus(st: M3WidgetController.RtkStatus) {
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    val v = findViewById<android.widget.TextView>(R.id.diyu_rtk_signal)
-                        ?: return@runOnUiThread
-                    val quality = when {
-                        st.fixed -> "FIX"
-                        st.solution > 0 -> "S$st.solution"
-                        else -> "无解"
-                    }
-                    v.text = "星${st.satellites} $quality"
-                    v.contentDescription =
-                        "可见卫星 ${st.satellites} 颗，解状态 $quality，网络状态 ${st.netState}"
-                    v.setTextColor(
-                        when {
-                            st.fixed -> android.graphics.Color.parseColor("#4CAF50")
-                            st.satellites > 0 -> android.graphics.Color.parseColor("#FFB300")
-                            else -> android.graphics.Color.parseColor("#B8C3CF")
-                        }
-                    )
-                }
-            }
-        })
-
-        M3WidgetController.registerStatusListener(object : M3WidgetController.StatusListener {
-            override fun onStatusChanged(state: ConnState, detail: String) {
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    if (state == ConnState.CONNECTED) {
-                        // 尊重用户开关: 关掉检测后重连也不自动开启。
-                        if (detectEnabled && !visionRequested) {
-                            visionRequested = true
-                            // M4E: 挂载位 1(=PAYLOAD_PORT_NO1), 码流源必须用机型专用值
-                            // DJI_LIVEVIEW_CAMERA_SOURCE_M4E_VIS=1(可见光)。
-                            // 传 DEFAULT(0) 会被拒: 实测 StartImageStream rc=0xE0 参数无效。
-                            val ok = M3WidgetController.sendVisionStart(1, 1)
-                            appendLog(if (ok) "已请求开启目标检测" else "开启检测失败(链路未就绪)")
-                            if (!ok) visionRequested = false
-                            refreshDetectButton()
-                        }
-                    } else {
-                        // 断链: 清框并允许重连后再次请求
-                        visionRequested = false
-                        detOverlay.clear()
-                    }
-                }
-            }
-        }, true)
-    }
-
-    // ==================== 载荷程序升级 ====================
+    // ==================== 载荷程序升级(自旧树移植) ====================
 
     /**
      * 升级包固定路径。用固定路径而非文件选择器: 遥控器上翻目录很麻烦,
@@ -686,40 +758,69 @@ class M3WidgetControlActivity : AppCompatActivity() {
     private fun addContinuousVoiceButton(): Button =
         findViewById(R.id.btn_voice_continuous)
 
-    private fun armAiDictation(): Boolean {
-        if (!btnVoiceHold.isEnabled || speechEngine?.isRecognizing() == true || continuousVoice != null) {
-            Toast.makeText(this, "请先就绪语音引擎并停止当前录音", Toast.LENGTH_SHORT).show()
-            return false
+    /** Same row and height as press-to-talk; use the existing MOP script client. */
+    private fun bindFlightShortcutButtons() {
+        val row = findViewById<LinearLayout>(R.id.layout_voice)
+        val density = resources.displayMetrics.density
+        val height = btnVoiceHold.layoutParams.height.takeIf { it > 0 }
+            ?: (44 * density + 0.5f).toInt()
+        val gap = (2 * density + 0.5f).toInt()
+        val padding = (4 * density + 0.5f).toInt()
+        val shortcuts = LinearLayout(this).apply {
+            tag = "VOICE_FLIGHT_SHORTCUTS_V1"
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+            layoutParams = LinearLayout.LayoutParams(0, height, 3f)
         }
-        aiVoiceArmed = true
-        pendingConfirm = null
-        tvVoiceResult.text = "AI 录入：按住说话，松手预览文字"
-        return true
+        val actions = listOf(
+            VoiceFlightAction.PREPARE, VoiceFlightAction.ASCEND, VoiceFlightAction.DEPART,
+            VoiceFlightAction.FORM_FRONT, VoiceFlightAction.FORM_VERTICAL,
+            VoiceFlightAction.FORM_ORIGIN
+        )
+        for (action in actions) {
+            val button = Button(this, null, 0, R.style.M3ActionButton).apply {
+                tag = "voice_flight_shortcut_${action.name}"
+                text = if (action == VoiceFlightAction.ASCEND)
+                    voiceAircraft?.label ?: "设机号" else action.label
+                contentDescription = if (action == VoiceFlightAction.ASCEND)
+                    "${voiceAircraft?.label ?: "本机"}升高1米" else "${action.label}，仅控制本机"
+                textSize = 13f
+                isAllCaps = false
+                includeFontPadding = false
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(padding, 0, padding, 0)
+                setSingleLine(true)
+                setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+                backgroundTintList = tint(colorFlight)
+                layoutParams = LinearLayout.LayoutParams(0, height, 1f).apply {
+                    marginStart = gap
+                    marginEnd = gap
+                }
+                setOnClickListener { dispatchFlightShortcut(action) }
+            }
+            if (action == VoiceFlightAction.ASCEND) btnVoiceAircraftShortcut = button
+            shortcuts.addView(button)
+        }
+        row.addView(shortcuts, row.indexOfChild(btnVoiceHold) + 1)
+        Log.i(TAG, "VOICE_FLIGHT_SHORTCUTS_V1 ready role=${voiceAircraft?.number ?: 0}")
     }
 
-    private fun submitAiStep(step: M3AiStep, report: (Boolean, String) -> Unit): Boolean {
-        if (!M3WidgetController.isPayloadConnected() || voiceFlight.hasPendingAction) return false
-        if (step == M3AiStep.STATUS) {
-            M3WidgetController.sendTrackRequest(M3TrackProtocol.Verb.VOICE_LATEST, listOf("STATUS")) { result ->
-                runOnUiThread {
-                    val message = when (result) {
-                        is M3TrackProtocol.TrackResult.Ok -> "载荷状态：" + result.fields.drop(1).joinToString(" · ")
-                        is M3TrackProtocol.TrackResult.Error -> "查询失败：" + result.code
-                        else -> "未收到有效的载荷状态回执。"
-                    }
-                    report(result is M3TrackProtocol.TrackResult.Ok, message)
-                }
-            }
-        } else {
-            val action = VoiceFlightAction.valueOf(step.name)
-            val role = if (step == M3AiStep.DEPART) voiceAircraft?.number else null
-            if (step == M3AiStep.DEPART && role !in 1..3) {
-                Toast.makeText(this, "请先长按引擎按钮设置本机为 1～3 号机", Toast.LENGTH_SHORT).show()
-                return false
-            }
-            voiceFlight.submit(action, role, report)
+    private fun dispatchFlightShortcut(action: VoiceFlightAction) {
+        val aircraft = voiceAircraft
+        if (aircraft == null) {
+            tvVoiceResult.text = "快捷按键: 请先设置本机编号"
+            chooseVoiceAircraft()
+            return
         }
-        return true
+        voiceRoute.cancel()
+        pendingConfirm = null
+        appendLog("快捷按键: ${aircraft.label} ${action.label}")
+        VoiceLatencyTrace.event("ui.flight_shortcut action=${action.name} role=${aircraft.number}")
+        voiceFlight.submit(action, aircraft.number)
     }
 
     private fun setupVoice() {
@@ -733,8 +834,11 @@ class M3WidgetControlActivity : AppCompatActivity() {
         // 使 "3号机升高/出发" 这类带机号的口令能在 M400 上生效。
         // 已显式设置过机号的仍以用户选择为准(长按引擎按钮可改)。
         if (voiceAircraft == null && isMatrice400()) {
-            voiceAircraft = Aircraft.THREE
-            appendLog("语音: M400 默认使用 3 号机")
+            voiceAircraft = Aircraft.ONE
+        }
+        btnBridgeDrone.text = "机号(网页控制):1 号"
+        btnBridgeDrone.setOnClickListener {
+            Toast.makeText(this, "此遥控器绑定网页 1 号机", Toast.LENGTH_SHORT).show()
         }
         if (pref.getInt("phrase200_migration", 0) < 1) {
             pref.edit().putString("engine_kind", VoiceEngineKind.SENSEVOICE.name)
@@ -791,6 +895,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
             if (continuousVoice != null) return@setOnTouchListener true
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    voiceRoute.cancel()
                     startListening()
                     true
                 }
@@ -859,14 +964,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshHighRiskButton() {
-        btnVoiceHighRisk.text = if (voiceHighRiskEnabled) "高危:开" else "高危:关"
-        // 开启用醒目红色, 提醒当前处于危险模式
-        btnVoiceHighRisk.backgroundTintList =
-            tint(if (voiceHighRiskEnabled) Color.parseColor("#C5221F") else Color.parseColor("#5F6368"))
-    }
-
-    /** 检测开关外观: 开=绿(与"已连接"同语义), 关=灰。 */
+    /** 检测开关外观(自旧版移植): 开=绿, 关=灰。 */
     private fun refreshDetectButton() {
         btnDetect.text = if (detectEnabled) "目标检测:开" else "目标检测:关"
         btnDetect.backgroundTintList =
@@ -877,6 +975,13 @@ class M3WidgetControlActivity : AppCompatActivity() {
         btnMap.text = if (mapEnabled) "建图:开 ${mapPointCount}点" else "建图:关"
         btnMap.backgroundTintList =
             tint(if (mapEnabled) Color.parseColor("#1A73E8") else Color.parseColor("#5F6368"))
+    }
+
+    private fun refreshHighRiskButton() {
+        btnVoiceHighRisk.text = if (voiceHighRiskEnabled) "高危:开" else "高危:关"
+        // 开启用醒目红色, 提醒当前处于危险模式
+        btnVoiceHighRisk.backgroundTintList =
+            tint(if (voiceHighRiskEnabled) Color.parseColor("#C5221F") else Color.parseColor("#5F6368"))
     }
 
     private fun loadModel() {
@@ -925,6 +1030,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
             VoiceEngineKind.VOSK -> SpeechEngine(this)
             VoiceEngineKind.SHERPA -> SherpaEngine(this)
             VoiceEngineKind.SENSEVOICE -> SenseVoiceEngine(this)
+            VoiceEngineKind.TENCENT -> TencentAsrEngine(this)
         }
         refreshEngineButton()
     }
@@ -962,6 +1068,9 @@ class M3WidgetControlActivity : AppCompatActivity() {
         if (next == VoiceEngineKind.SENSEVOICE) {
             Toast.makeText(this, "SenseVoice 离线模型约 239MB, 加载需数秒, 请耐心等待", Toast.LENGTH_LONG).show()
         }
+        if (next == VoiceEngineKind.TENCENT) {
+            Toast.makeText(this, "腾讯引擎走云端识别, 需遥控器有外网; 无网请切回离线引擎", Toast.LENGTH_LONG).show()
+        }
         createEngine()
         // 切换后旧模型已随 release 卸载, 需重新加载
         refreshVoiceInputButtons()
@@ -971,6 +1080,10 @@ class M3WidgetControlActivity : AppCompatActivity() {
 
     private fun refreshEngineButton() {
         val aircraftLabel = voiceAircraft?.label ?: "单机"
+        if (::btnVoiceAircraftShortcut.isInitialized) {
+            btnVoiceAircraftShortcut.text = voiceAircraft?.label ?: "设机号"
+            btnVoiceAircraftShortcut.contentDescription = "${voiceAircraft?.label ?: "本机"}升高1米"
+        }
         btnVoiceEngine.text = "${engineKind.btnLabel} · $aircraftLabel"
         btnVoiceEngine.contentDescription = "${engineKind.btnLabel}，本机$aircraftLabel。长按设置本机编号"
         // Vosk 绿 / sherpa 蓝 / SenseVoice 橙, 一眼区分当前引擎
@@ -991,7 +1104,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
 
     private fun toggleContinuousVoice() {
         if (aiVoiceArmed) {
-            Toast.makeText(this, "AI 录入请使用按住说话，或打开 AI 规划取消", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "AI 录入请使用按住说话", Toast.LENGTH_SHORT).show()
             return
         }
         if (continuousVoice != null) {
@@ -1007,7 +1120,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
         }
 
         val words = if (voiceAircraft == null) VoiceCommandMatcher.grammarWords
-            else VoiceCommandMatcher.multiAircraftWords + VoiceFlightMatcher.hints
+            else VoiceCommandMatcher.multiAircraftWords + VoiceFlightMatcher.hints + VoiceReconMatcher.hints + VoiceSafeReturnMatcher.hints
         val session = ++voiceSession
         pendingConfirm = null
         offlineDecoding = false
@@ -1067,6 +1180,54 @@ class M3WidgetControlActivity : AppCompatActivity() {
         appendLog("语音: 持续收音已停止")
     }
 
+    private fun armAiDictation(): Boolean {
+        if (!btnVoiceHold.isEnabled || speechEngine?.isRecognizing() == true || continuousVoice != null) {
+            Toast.makeText(this, "请先加载语音模型并结束当前录音", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        aiVoiceArmed = true
+        pendingConfirm = null
+        tvVoiceResult.text = "AI 录入：按住说话，松手预览文字"
+        return true
+    }
+
+    private fun submitAiStep(step: M3AiStep, report: (Boolean, String) -> Unit): Boolean {
+        if (!M3WidgetController.isPayloadConnected() || voiceFlight.hasPendingAction) return false
+        val gimbal = when (step) {
+            M3AiStep.RECENTER -> WidgetAction.RECENTER
+            M3AiStep.PITCH_UP -> WidgetAction.PITCH_UP
+            M3AiStep.PITCH_DOWN -> WidgetAction.PITCH_DOWN
+            else -> null
+        }
+        if (gimbal != null) {
+            M3WidgetController.sendCloudGimbal(gimbal, { !isFinishing && !isDestroyed }) { accepted ->
+                runOnUiThread { report(accepted, if (accepted) "云台指令已受理" else "未收到云台回执") }
+            }
+            return true
+        }
+        if (step == M3AiStep.STATUS) {
+            M3WidgetController.sendTrackRequest(M3TrackProtocol.Verb.VOICE_LATEST, listOf("STATUS")) { result ->
+                runOnUiThread {
+                    val message = when (result) {
+                        is M3TrackProtocol.TrackResult.Ok -> "载荷状态：" + result.fields.drop(1).joinToString(" · ")
+                        is M3TrackProtocol.TrackResult.Error -> "查询失败：" + result.code
+                        else -> "未收到有效的载荷状态回执。"
+                    }
+                    report(result is M3TrackProtocol.TrackResult.Ok, message)
+                }
+            }
+            return true
+        }
+
+        val action = VoiceFlightAction.valueOf(step.name)
+        val aircraftNumber = voiceAircraft?.number ?: 0
+        if ((action.isFormation || action == VoiceFlightAction.DEPART) && aircraftNumber !in 1..3) {
+            Toast.makeText(this, "请先长按引擎按钮设置本机编号", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return voiceFlight.submit(action, aircraftNumber, report)
+    }
+
     private fun startListening() {
         val eng = speechEngine ?: return
         if (!eng.isModelReady()) {
@@ -1081,6 +1242,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
         }
 
         val session = ++voiceSession
+        voiceRoute.cancel() // A newer utterance cancels an older catalog lookup.
         val aircraft = voiceAircraft
         val aiDictation = aiVoiceArmed
         aiVoiceArmed = false
@@ -1148,7 +1310,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
             aiDictation -> eng.start(emptyList(), callback)
             aircraft == null -> eng.start(VoiceCommandMatcher.grammarWords, callback)
             eng is SpeechEngine -> eng.startFullUtterance(callback)
-            else -> eng.start(VoiceCommandMatcher.multiAircraftWords + VoiceFlightMatcher.hints, callback)
+            else -> eng.start(VoiceCommandMatcher.multiAircraftWords + VoiceFlightMatcher.hints + VoiceReconMatcher.hints + VoiceSafeReturnMatcher.hints, callback)
         }
     }
 
@@ -1185,37 +1347,78 @@ class M3WidgetControlActivity : AppCompatActivity() {
         appendLog("语音识别: \"$text\"")
         VoiceLatencyTrace.event("asr.phrase200.result text=$text")
         val aircraft = voiceAircraft
-        val script = VoiceFlightMatcher.match(text)
+        voiceRoute.cancel() // Final ASR result also invalidates any older route lookup.
+        val parsed = VoiceFlightMatcher.parse(text)
+        if(parsed.script?.action!=VoiceFlightAction.STOP && VoiceSafeReturnMatcher.claims(text)){
+            pendingConfirm=null
+            val safety=VoiceSafeReturnMatcher.parse(text)
+            if(safety.aircraft==null){tvVoiceResult.text="安全返航: ${safety.error}";appendLog(tvVoiceResult.text.toString())}
+            else {appendLog("VOICE_SAFE_RETURN_V1 target=${safety.aircraft}");voiceRoute.returnHome(safety.aircraft,aircraft?.number?:0)}
+            return // Safety phrases, including rejected ones, never become ASCEND.
+        }
+        if (parsed.script?.action != VoiceFlightAction.STOP && VoiceReconMatcher.claims(text)) {
+            pendingConfirm=null
+            if(continuous){tvVoiceResult.text="语音侦察: 请按住说话，说机号＋侦察＋方向";return}
+            val recon=VoiceReconMatcher.parse(text)
+            val command=recon.command
+            when {
+                command==null -> {tvVoiceResult.text="语音侦察: ${recon.error}";appendLog(tvVoiceResult.text.toString())}
+                aircraft==null -> {tvVoiceResult.text="语音侦察: 请先长按引擎设置本机编号"}
+                command.aircraft!=aircraft.number -> {tvVoiceResult.text="语音侦察: 本句呼叫${command.aircraft}号机，本机保持当前状态"}
+                !M3WidgetController.isPayloadConnected() -> {tvVoiceResult.text="语音侦察: MOP未连接，未执行"}
+                voiceFlight.isStopPending() -> {tvVoiceResult.text="语音侦察: 停止请求未确认，未执行"}
+                else -> {
+                    voiceFlight.close()
+                    appendLog("VOICE_RECON_PTT_V1 ${command.aircraft}号机 ${command.direction}向；沿用当前跟踪参数")
+                    startActivity(Intent(this,VisualFollowActivity::class.java)
+                        .putExtra("voice_recon_heading",command.heading).putExtra("voice_recon_direction",command.direction))
+                }
+            }
+            return // Even invalid reconnaissance phrases never become numbered ASCEND.
+        }
+        if (!continuous && parsed.script?.action != VoiceFlightAction.STOP && RouteVoiceMatcher.claims(text)) {
+            pendingConfirm=null
+            voiceRoute.submit(text,aircraft?.number ?: 0)
+            return // A route phrase never falls back to numbered ASCEND.
+        }
+        if (parsed.rejection != null) {
+            pendingConfirm = null
+            tvVoiceResult.text = "语音: ${parsed.rejection}"
+            appendLog("语音: ${parsed.rejection}")
+            return
+        }
+        val script = parsed.script
         if (script != null) {
             pendingConfirm = null
             when {
-                aircraft == null -> {
+                aircraft == null && (script.action != VoiceFlightAction.STOP || script.target != null) -> {
                     tvVoiceResult.text = "语音: 请先长按引擎按钮设置本机编号"
                     appendLog("语音脚本: 当前未设置本机编号")
                 }
                 script.target != null && script.target != aircraft -> {
                     tvVoiceResult.text = "语音: 本句呼叫${script.target.label}"
-                    appendLog("语音脚本: 本句呼叫${script.target.label}，本机${aircraft.label}保持当前状态")
+                    appendLog("语音脚本: 本句呼叫${script.target.label}，本机${aircraft?.label ?: "未设编号"}保持当前状态")
                 }
                 else -> {
                     if (script.corrected) appendLog("语音脚本: 近音匹配「$text」→「${script.target?.label ?: script.action.label}」")
-                    voiceFlight.submit(script.action)
+                    voiceFlight.submit(script.action, aircraft?.number ?: 0)
                 }
             }
             return
         }
-        if (VoiceFlightMatcher.isReturnHome(text)) {
+        if (parsed.returnHome) {
             pendingConfirm = null
+            if (parsed.target != null && parsed.target != aircraft) {
+                tvVoiceResult.text = "语音: 本句呼叫${parsed.target.label}，请核对本机编号"
+                return
+            }
             tvVoiceResult.text = "语音: 执行「返航」"
             VoiceLatencyTrace.event("voice.return_home phrase=true")
             dispatchAction(WidgetAction.GO_HOME, "语音")
             return
         }
-        val match = if (continuous || aircraft != null) {
-            VoiceCommandMatcher.matchForAircraft(text, aircraft, pendingConfirm)
-        } else {
-            VoiceCommandMatcher.match(text, pendingConfirm?.action)
-        }
+        // Identical matching and dispatch for press-to-talk and continuous ASR.
+        val match = VoiceCommandMatcher.matchForAircraft(text, aircraft, pendingConfirm)
         when (val m = match) {
             is Match.Execute -> {
                 pendingConfirm = null
@@ -1274,6 +1477,22 @@ class M3WidgetControlActivity : AppCompatActivity() {
                 appendLog("语音: 本机${aircraft?.label}，略过${m.target.label}的指令")
             }
             is Match.None -> {
+                // 兜底分支: "打开界面"类口令。只 startActivity 打开跟踪界面 + 提示,
+                // **不下发飞控**: 不发 FOLLOW_START、不请求检测、不自动锁定目标。
+                // 位置必须在安全返航/侦察/航线/返航等 claims 与全部飞控口令之后,
+                // 保证不抢走已有口令。
+                val page = VoiceCommandMatcher.matchPage(text)
+                if (page != null) {
+                    pendingConfirm = null
+                    tvVoiceResult.text = "语音: 打开「${page.label}」, 请手动点选目标"
+                    appendLog("语音: 打开「${page.label}」(只开界面, 未下发任何飞控指令)")
+                    Toast.makeText(this, "已打开跟踪界面，请手动点选目标", Toast.LENGTH_SHORT).show()
+                    when (page) {
+                        VoiceCommandMatcher.PageCommand.OPEN_TRACK ->
+                            startActivity(Intent(this, VisualFollowActivity::class.java))
+                    }
+                    return
+                }
                 tvVoiceResult.text = "语音: 未匹配「$text」"
                 appendLog("语音: \"$text\" 未匹配任何指令")
             }
@@ -1285,6 +1504,8 @@ class M3WidgetControlActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        try{voiceGimbalDiagnostics=RouteGimbalDiagnostics(applicationContext)}catch(e:Exception){Log.w("RouteGimbalDiag","diagnostics unavailable",e)}
+        M3WidgetController.registerTrackListener(voiceRouteTrackListener,true)
         if (::pilotUi.isInitialized) pilotUi.onResume()
     }
 
@@ -1309,6 +1530,9 @@ class M3WidgetControlActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        voiceGimbalDiagnostics?.close();voiceGimbalDiagnostics=null
+        M3WidgetController.registerTrackListener(voiceRouteTrackListener,false)
+        voiceRoute.cancel()
         if (::pilotUi.isInitialized) pilotUi.onPause()
         stopContinuousVoice()
         super.onPause()
@@ -1321,6 +1545,12 @@ class M3WidgetControlActivity : AppCompatActivity() {
 
     /** 语音与按钮共用的下发入口 */
     private fun dispatchAction(action: WidgetAction, from: String) {
+        voiceRoute.cancel()
+        if (action.isFlightCommand && voiceFlight.isStopPending()) {
+            tvVoiceResult.text = "语音: 停止请求尚未确认，暂不发送新的飞行动作"
+            appendLog("[$from] 停止请求未确认，${action.label}未发送")
+            return
+        }
         if (action.isFlightCommand) voiceFlight.close()
         val via = if (M3WidgetController.isPayloadConnected()) "MOP" else "Widget兜底"
         appendLog("[$from·${action.label}] 发送中 ($via)")
@@ -1334,24 +1564,30 @@ class M3WidgetControlActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (::pilotUi.isInitialized) pilotUi.onDestroy()
+        voiceRoute.cancel()
         voiceFlight.dispose()
         stopContinuousVoice()
         val engine = speechEngine
         speechEngine = null
         if (continuousVoice == null) engine?.release()
         M3WidgetController.registerStatusListener(statusListener, false)
-        // 检测监听必须注销: 它持有 detOverlay(进而持有本 Activity),
-        // 不注销会让页面销毁后仍被收包线程引用 -> 泄漏且可能崩。
+        // 检测监听必须注销: 它持有 detOverlay(进而持有本 Activity)
         M3WidgetController.setDetectionListener(null)
-        // RTK 监听同理: 回调里 findViewById 持有本 Activity, 必须注销。
+        // RTK/建图监听同理: 回调里 findViewById 持有本 Activity, 必须注销。
         M3WidgetController.setRtkListener(null)
         M3WidgetController.setMapListener(null)
         mapStatHandler.removeCallbacks(mapStatTick)
+        // 倍率自动切镜头: 取消防抖与键监听
+        lensHandler.removeCallbacks(lensSwitchRunnable)
+        lensListenerOwner?.let {
+            dji.sdk.keyvalue.key.CameraKey.KeyCameraHybridZoomFocalLength
+                .createCamera(fpvSource, CameraLensType.CAMERA_LENS_ZOOM).cancelListen(it)
+        }
         runCatching {
             MediaDataCenter.getInstance().cameraStreamManager
                 .removeAvailableCameraUpdatedListener(cameraUpdatedListener)
         }
-        // 注意: 不断开 MOP, 浮窗模式与后台链路可能仍在使用; 由用户显式点"断开"
+        M3MopKeepAliveService.stop(this)
         App.getInstance().removeActivity(this)
         super.onDestroy()
     }

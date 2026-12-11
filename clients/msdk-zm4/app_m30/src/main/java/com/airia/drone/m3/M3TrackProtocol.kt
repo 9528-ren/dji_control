@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 object M3TrackProtocol {
 
     /** 响应聚合方式: 单行 / 列表多行 / 详情多行 */
-    enum class Expect { SINGLE, LIST, GET }
+    enum class Expect { SINGLE, LIST, GET, TRACE }
 
     /**
      * 航迹命令动词。
@@ -32,7 +32,20 @@ object M3TrackProtocol {
      *                 查询类幂等可重发 1 次; ABORT 幂等且重要, 重发 ≤2 次。
      */
     enum class Verb(val text: String, val expect: Expect, val maxRetry: Int, val label: String) {
+        FOLLOW_RECON("FOLLOW_RECON", Expect.SINGLE, 0, "语音侦察航迹"),
+        FOLLOW_DETECT("FOLLOW_DETECT", Expect.SINGLE, 0, "启动视觉检测"),
+        FOLLOW_DETECT_STOP("FOLLOW_DETECT_STOP", Expect.SINGLE, 0, "停止视觉检测"),
+        FOLLOW_START("FOLLOW_START", Expect.SINGLE, 0, "启动人员跟踪"),
+        FOLLOW_STOP("FOLLOW_STOP", Expect.SINGLE, 0, "停止人员跟踪"),
+        FOLLOW_STAT("FOLLOW_STAT", Expect.SINGLE, 0, "视觉跟踪状态"),
+        FOLLOW_PING("FOLLOW_PING", Expect.SINGLE, 0, "视觉跟踪心跳"),
         HELLO("HELLO", Expect.SINGLE, 1, "握手"),
+        TRACK_CAPS("TRACK_CAPS", Expect.SINGLE, 1, "航迹功能核对"),
+        SESSION("SESSION", Expect.GET, 1, "当前采集点"),
+        LOAD_SESSION("LOAD_SESSION", Expect.SINGLE, 0, "加载航迹为当前点集"),
+        TRACE("TRACE", Expect.TRACE, 0, "实际飞行轨迹"),
+        PHOTO_FLAG("PHOTO_FLAG", Expect.SINGLE, 0, "回放拍照标记"),
+        TRACK_RETURN("TRACK_RETURN", Expect.SINGLE, 0, "航迹返航"),
         // RTK 是**高频轮询**动词(每 RTK_POLL_MS 一次), 故 maxRetry=0:
         // 轮询失败无需重试, 下一轮自然会再查。若允许重试, 单轮最坏占用串行执行线程
         // 2×超时时间, 会把用户的采点/保存请求挤到队尾排不上(实测已发生)。
@@ -45,8 +58,10 @@ object M3TrackProtocol {
         GET("GET", Expect.GET, 1, "航迹详情"),
         DEL("DEL", Expect.SINGLE, 0, "删除航迹"),
         EXEC("EXEC", Expect.SINGLE, 0, "执行航迹"),
+        EXEC_V2("EXEC_V2", Expect.SINGLE, 0, "按参数执行航迹"),
+        TRACK_STOP("TRACK_STOP", Expect.SINGLE, 0, "航迹普通停止"),
         ABORT("ABORT", Expect.SINGLE, 2, "中止执行"),
-        STAT("STAT", Expect.SINGLE, 1, "执行状态"),
+        STAT("STAT", Expect.SINGLE, 0, "执行状态"),
         VOICE("VOICE", Expect.SINGLE, 0, "语音脚本"),
         VOICE_LATEST("VOICE_LATEST", Expect.SINGLE, 0, "最新语音指令"),
         WIDGET_LATEST("WIDGET_LATEST", Expect.SINGLE, 0, "最新飞行指令");
@@ -64,7 +79,9 @@ object M3TrackProtocol {
         val gPitch: Float,
         val gYaw: Float,
         val dYaw: Float,
-        val rtkSol: Int
+        val rtkSol: Int,
+        val takePhoto: Boolean = false,
+        val timestampMs: Long = 0
     )
 
     /** 航迹列表条目(对应服务端 ITEM 行)。pointCount=-1 表示服务端头部不可读/损坏 */
@@ -95,17 +112,44 @@ object M3TrackProtocol {
         val name: String,
         val curIdx: Int,
         val total: Int,
-        val rtkSol: Int
+        val rtkSol: Int,
+        val detail: String = "-",
+        val returnReady: Boolean = false,
+        val nav: Navigation? = null,
+        val replaySpeed: Double? = null,
+        val runId: String = "-",
+        val upSpeed:Double?=null,val downSpeed:Double?=null,
+        val rtkTolerance:Double?=null,val gpsTolerance:Double?=null,
+        val targetValid:Boolean=false,val targetLat:Double=0.0,val targetLon:Double=0.0,
+        val targetHeight:Double=0.0,val targetDistance:Double=0.0,val heightError:Double=0.0,
+        val controlReleased:Boolean=false,val velocityFresh:Boolean=false,
+        val groundSpeed:Double=0.0,val verticalSpeed:Double=0.0
     )
 
-    /** 采点成功结果(对应 CAPTURE 的 OK 响应) */
+    data class Navigation(
+        val fresh: Boolean, val rtkFresh: Boolean, val satellites: Int,
+        val flightStatus: Int, val heightValid: Boolean, val relativeHeight: Double,
+        val lat: Double, val lon: Double, val altitude: Double, val yaw: Double,
+        val mode: Int, val rtkAgeMs: Long, val positionAgeMs: Long,
+        val attitudeAgeMs: Long, val networkState: Int
+    ) {
+        val gpsReady: Boolean get() = fresh && satellites >= 10 && heightValid &&
+            validCoordinates(lat,lon) && kotlin.math.abs(lat)>=1e-4 && kotlin.math.abs(lon)>=1e-4
+    }
     data class CaptureResult(
-        val idx: Int,
-        val lat: Double,
-        val lon: Double,
-        val relH: Double,
-        val gPitch: Float,
-        val rtkSol: Int
+        val idx: Int, val lat: Double, val lon: Double, val relH: Double,
+        val gPitch: Float, val rtkSol: Int, val point: TrackPoint? = null,
+        val fingerprint: String = ""
+    )
+    data class TracePoint(
+        val sequence: Int, val elapsedMs: Long, val lat: Double, val lon: Double,
+        val relativeHeight: Double, val altitude: Double, val yaw: Double,
+        val rtkSol: Int, val phase: String, val target: Int
+    )
+    data class TraceHeader(
+        val runId: String, val name: String, val fingerprint: String,
+        val offset: Int, val count: Int, val total: Int, val finished: Boolean,
+        val truncated: Boolean, val state: String, val detail: String
     )
 
     /** 一次航迹请求的最终结果(回调给 UI) */
@@ -117,7 +161,8 @@ object M3TrackProtocol {
         /** LIST 聚合结果 */
         data class TrackList(val total: Int, val items: List<TrackItem>) : TrackResult()
         /** GET 聚合结果 */
-        data class TrackDetail(val name: String, val total: Int, val points: List<TrackPoint>) : TrackResult()
+        data class TrackDetail(val name: String, val total: Int, val points: List<TrackPoint>, val fingerprint: String = "", val dirty: Boolean = false) : TrackResult()
+        data class TraceData(val header: TraceHeader, val points: List<TracePoint>) : TrackResult()
         /** 链路未连接(请求未发出) */
         object LinkDown : TrackResult()
         /** 等待响应超时 */
@@ -137,7 +182,9 @@ object M3TrackProtocol {
         val state: String,      // RUN/DONE/ABORT/RTKLOSS/ERR
         val idx: Int,
         val total: Int,
-        val name: String
+        val name: String,
+        val detail: String = "-",
+        val runId: String = "-"
     )
 
     /** 一行 TRK 文本的解析结果 */
@@ -247,7 +294,7 @@ object M3TrackProtocol {
                     state = parts[2],
                     idx = parts.getOrNull(3)?.toIntOrNull() ?: 0,
                     total = parts.getOrNull(4)?.toIntOrNull() ?: 0,
-                    name = decodeName(parts.getOrNull(5) ?: "")
+                    name = decodeName(parts.getOrNull(5) ?: ""), detail = parts.getOrNull(6) ?: "-", runId=parts.getOrNull(7) ?: "-"
                 )
             )
         }
@@ -276,22 +323,67 @@ object M3TrackProtocol {
             name = decodeName(fields[1]),
             curIdx = fields[2].toIntOrNull() ?: 0,
             total = fields[3].toIntOrNull() ?: 0,
-            rtkSol = fields[4].toIntOrNull() ?: 0
+            rtkSol = fields[4].toIntOrNull() ?: 0,
+            detail = fields.getOrNull(5) ?: "-",
+            returnReady = fields.getOrNull(6) == "1",
+            nav = if (fields.size >= 22) parseNavigation(fields) else null,
+            replaySpeed=fields.getOrNull(22)?.toDoubleOrNull()?.takeIf{it.isFinite()},
+            runId=fields.getOrNull(23) ?: "-",
+            upSpeed=finite(fields.getOrNull(24)),downSpeed=finite(fields.getOrNull(25)),
+            rtkTolerance=finite(fields.getOrNull(26)),gpsTolerance=finite(fields.getOrNull(27)),
+            targetValid=fields.getOrNull(28)=="1" && (28..33).all{finite(fields.getOrNull(it))!=null},
+            targetLat=finite(fields.getOrNull(29)) ?: 0.0,targetLon=finite(fields.getOrNull(30)) ?: 0.0,
+            targetHeight=finite(fields.getOrNull(31)) ?: 0.0,targetDistance=finite(fields.getOrNull(32)) ?: 0.0,
+            heightError=finite(fields.getOrNull(33)) ?: 0.0,controlReleased=fields.getOrNull(34)=="1",
+            velocityFresh=fields.getOrNull(35)=="1" && finite(fields.getOrNull(36))!=null && finite(fields.getOrNull(37))!=null,
+            groundSpeed=finite(fields.getOrNull(36)) ?: 0.0,verticalSpeed=finite(fields.getOrNull(37)) ?: 0.0
         )
     }
 
-    /** 解析 CAPTURE 响应的 OK 字段: <idx>,<lat>,<lon>,<relH>,<gPitch>,<rtkSol> */
-    fun parseCapture(fields: List<String>): CaptureResult? {
-        if (fields.size < 6) return null
-        val idx = fields[0].toIntOrNull() ?: return null
-        val lat = fields[1].toDoubleOrNull() ?: return null
-        val lon = fields[2].toDoubleOrNull() ?: return null
-        return CaptureResult(
-            idx = idx, lat = lat, lon = lon,
-            relH = fields[3].toDoubleOrNull() ?: 0.0,
-            gPitch = fields[4].toFloatOrNull() ?: 0f,
-            rtkSol = fields[5].toIntOrNull() ?: 0
-        )
+    fun validCoordinates(lat: Double,lon: Double): Boolean = lat.isFinite() && lon.isFinite() &&
+        lat in -90.0..90.0 && lon in -180.0..180.0 &&
+        !(kotlin.math.abs(lat)<1e-6 && kotlin.math.abs(lon)<1e-6)
+
+    private fun finite(value: String?): Double? = value?.toDoubleOrNull()?.takeIf { it.isFinite() }
+    private fun parseNavigation(f: List<String>): Navigation? {
+        if (f.size<22 || f[7] !in listOf("0","1") || f[8] !in listOf("0","1")) return null
+        return Navigation(f[7]=="1",f[8]=="1",f[9].toIntOrNull() ?: return null,
+            f[10].toIntOrNull() ?: return null,f[11]=="1",finite(f[12]) ?: return null,
+            finite(f[13]) ?: return null,finite(f[14]) ?: return null,finite(f[15]) ?: return null,
+            finite(f[16]) ?: return null,f[17].toIntOrNull() ?: return null,
+            f[18].toLongOrNull() ?: return null,f[19].toLongOrNull() ?: return null,
+            f[20].toLongOrNull() ?: return null,f[21].toIntOrNull() ?: return null)
+    }
+    fun parseCapture(f: List<String>): CaptureResult? {
+        if (f.size<6) return null
+        val idx=f[0].toIntOrNull()?.takeIf { it in 1..200 } ?: return null
+        val lat=finite(f[1]) ?: return null; val lon=finite(f[2]) ?: return null
+        if (!validCoordinates(lat,lon)) return null
+        val height=finite(f[3]) ?: return null; val pitch=finite(f[4])?.toFloat() ?: return null
+        val sol=f[5].toIntOrNull() ?: return null
+        val point=if (f.size>=12) TrackPoint(idx,lat,lon,height,finite(f[6]) ?: return null,
+            pitch,finite(f[7])?.toFloat() ?: return null,finite(f[8])?.toFloat() ?: return null,
+            sol,false,f[9].toLongOrNull()?.takeIf { it>0 } ?: return null) else null
+        return CaptureResult(idx,lat,lon,height,pitch,sol,point,f.getOrNull(11) ?: "")
+    }
+    fun parseTraceHeader(f: List<String>): TraceHeader? {
+        if (f.size!=10) return null
+        val offset=f[3].toIntOrNull() ?: return null;val count=f[4].toIntOrNull() ?: return null
+        val total=f[5].toIntOrNull() ?: return null
+        if (offset !in 0..36000 || count !in 0..128 || total !in 0..36000 || offset+count>total ||
+            f[6] !in listOf("0","1") || f[7] !in listOf("0","1")) return null
+        if (f[0]!="-" && !Regex("[0-9]+_[0-9]+_[0-9]+").matches(f[0])) return null
+        return TraceHeader(f[0],decodeName(f[1]),f[2],offset,count,total,f[6]=="1",f[7]=="1",f[8],f[9])
+    }
+    fun parseTracePoint(f: List<String>): TracePoint? {
+        if (f.size!=10) return null
+        val sequence=f[0].toIntOrNull()?.takeIf { it in 0..35999 } ?: return null
+        val ms=f[1].toLongOrNull()?.takeIf { it>=0 } ?: return null
+        val lat=finite(f[2]) ?: return null;val lon=finite(f[3]) ?: return null
+        if (!validCoordinates(lat,lon)) return null
+        return TracePoint(sequence,ms,lat,lon,finite(f[4]) ?: return null,
+            finite(f[5]) ?: return null,finite(f[6]) ?: return null,
+            f[7].toIntOrNull()?.takeIf { it in 0..255 } ?: return null,f[8],f[9].toIntOrNull() ?: return null)
     }
 
     /** 解析 ITEM 行字段: <name>,<n>,<ctime> */
@@ -308,16 +400,19 @@ object M3TrackProtocol {
     fun parsePoint(fields: List<String>): TrackPoint? {
         if (fields.size < 9) return null
         val idx = fields[0].toIntOrNull() ?: return null
-        val lat = fields[1].toDoubleOrNull() ?: return null
-        val lon = fields[2].toDoubleOrNull() ?: return null
+        val lat = finite(fields[1]) ?: return null
+        val lon = finite(fields[2]) ?: return null
+        if (!validCoordinates(lat,lon)) return null
         return TrackPoint(
             idx = idx, lat = lat, lon = lon,
-            relH = fields[3].toDoubleOrNull() ?: 0.0,
-            altEll = fields[4].toDoubleOrNull() ?: 0.0,
+            relH = finite(fields[3]) ?: return null,
+            altEll = finite(fields[4]) ?: return null,
             gPitch = fields[5].toFloatOrNull() ?: 0f,
             gYaw = fields[6].toFloatOrNull() ?: 0f,
             dYaw = fields[7].toFloatOrNull() ?: 0f,
-            rtkSol = fields[8].toIntOrNull() ?: 0
+            rtkSol = fields[8].toIntOrNull() ?: 0,
+            takePhoto = fields.getOrNull(9) == "1",
+            timestampMs = fields.getOrNull(10)?.toLongOrNull() ?: 0
         )
     }
 

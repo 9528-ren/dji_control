@@ -1,6 +1,6 @@
 # DJI M400 控制台（分支 `msdk`）
 
-> **分支作用**：**台式机上的 Android MSDK 工程**源码备份（原机路径 `/home/sura/project/zm4_build`，Ubuntu，`sura@172.16.47.26`），同时保留 PSDK 原生与服务端代码。适合在 Android Studio 里继续开发遥控器 App。
+> **分支作用**：**台式机上的 Android MSDK 工程**源码备份（原机路径 `/home/sura/project/zm4_build_1118_voice`，Ubuntu，`sura@172.16.47.26`），同时保留 PSDK 原生与服务端代码。适合在 Android Studio 里继续开发遥控器 App。
 
 ## 一、代码在哪
 
@@ -43,8 +43,8 @@ cd clients/msdk-zm4
 
 从原机拉回（示例）：
 ```sh
-scp -r sura@172.16.47.26:/home/sura/project/zm4_build/app_m30/src/main/jniLibs ./app_m30/src/main/
-scp -r sura@172.16.47.26:/home/sura/project/zm4_build/app_m30/src/main/assets/asr ./app_m30/src/main/assets/
+scp -r sura@172.16.47.26:/home/sura/project/zm4_build_1118_voice/app_m30/src/main/jniLibs ./app_m30/src/main/
+scp -r sura@172.16.47.26:/home/sura/project/zm4_build_1118_voice/app_m30/src/main/assets/asr ./app_m30/src/main/assets/
 ```
 
 ## 三、其它模块

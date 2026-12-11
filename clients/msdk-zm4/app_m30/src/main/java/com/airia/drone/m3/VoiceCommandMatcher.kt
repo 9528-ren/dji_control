@@ -48,16 +48,16 @@ object VoiceCommandMatcher {
     private const val TAG = "VoiceCmdMatcher"
 
     enum class Aircraft(val number: Int, val prefixes: List<String>) {
-        ONE(1, listOf("1号机", "一号机")),
-        TWO(2, listOf("2号机", "二号机", "两号机")),
-        THREE(3, listOf("3号机", "三号机"));
+        ONE(1, listOf("1号", "一号", "幺号", "1号机", "一号机", "幺号机")),
+        TWO(2, listOf("2号", "二号", "两号", "2号机", "二号机", "两号机")),
+        THREE(3, listOf("3号", "三号", "3号机", "三号机"));
 
         val label: String get() = prefixes.first()
     }
 
     private val aircraftPrefixes = Aircraft.values().flatMap { aircraft ->
         aircraft.prefixes.map { it to aircraft }
-    }
+    }.sortedByDescending { it.first.length }
     private val numberedAircraft = Regex("[0-9零〇一二三四五六七八九十两]+[号號]")
 
     /** 词表: 每个动作对应多个口语别名。grammar 约束模式下这些词就是候选集 */
@@ -74,6 +74,35 @@ object VoiceCommandMatcher {
         WidgetAction.MOVE_RIGHT    to listOf("右移", "向右", "往右飞", "右飞"),
         WidgetAction.GO_HOME       to listOf("返航", "回家", "飞回来", "返航吧"),
         WidgetAction.GO_HOME_RTK   to listOf("rtk返航", "RTK返航", "精准返航", "rtk回家")
+    )
+
+    /**
+     * 只喂 ASR 热词/grammar、**不参与动作匹配**的补充词。
+     *
+     * "回原点/回到原点/返回原点" 的动作归属是 VoiceFlightMatcher 的
+     * "原点" → VoiceFlightAction.FORM_ORIGIN(编队回原点), 绝不能进 [table]:
+     * 一旦进表, 编队上下文不成立(VoiceFlightMatcher 未命中)时 matchForAircraft
+     * 会把它落成 GO_HOME 返航, 属于飞行安全风险。故只加进 [allKeywords]/[grammarWords]
+     * 让 ASR 能听清这几个词, 匹配路径完全交给 VoiceFlightMatcher。
+     */
+    private val extraHotwords = listOf("回原点", "回到原点", "返回原点")
+
+    /** 只做页面跳转的语音口令(不是飞行指令) */
+    enum class PageCommand(val label: String) {
+        OPEN_TRACK("跟踪界面")
+    }
+
+    /**
+     * 页面口令别名表。
+     *
+     * 为什么不并进 [table]: [table] 的键是 [WidgetAction], 全部是飞控指令, 命中后
+     * handleVoiceText 会走 dispatchAction 下发飞控通道; 而"打开跟踪界面"只应跳页面,
+     * 绝不能下发 FOLLOW_START 或任何动作。故单独一张表, 由 [matchPage] 在**所有飞控/
+     * 侦察/安全返航/航线口令之后**兜底匹配。
+     * 别名同样会被 [allKeywords]/[grammarWords] 收录, 热词自动带上, 无需另写词表。
+     */
+    private val pageTable: List<Pair<PageCommand, List<String>>> = listOf(
+        PageCommand.OPEN_TRACK to listOf("跟踪人", "跟踪人员", "打开跟踪")
     )
 
     /**
@@ -102,7 +131,8 @@ object VoiceCommandMatcher {
 
     /** 所有别名(已按长度降序), 供 grammar 约束与最长匹配使用 */
     val allKeywords: List<String> by lazy {
-        table.flatMap { it.second }.distinctBy { normalize(it) }
+        (table.flatMap { it.second } + pageTable.flatMap { it.second } + extraHotwords)
+            .distinctBy { normalize(it) }
             .sortedByDescending { normalize(it).length }
     }
 
@@ -203,6 +233,23 @@ object VoiceCommandMatcher {
         return Match.None(raw)
     }
 
+    /**
+     * 只匹配"打开某界面"类口令, 命中返回页面, 未命中返回 null。
+     *
+     * **不下发任何飞控指令**。调用方必须把它放在所有飞控/航线/侦察/安全返航口令之后兜底,
+     * 否则会抢走已有口令的匹配。
+     */
+    fun matchPage(raw: String?): PageCommand? {
+        val text = normalize(raw ?: "")
+        if (text.isEmpty()) return null
+        for ((page, aliases) in pageTable) {
+            if (aliases.any { text.contains(normalize(it)) }) return page
+            // 同音字容错(如"跟踪人"被听成"跟宗人"), 与飞控词表同一套口径
+            if (aliases.any { VoiceToneMatcher.contains(text, it) }) return page
+        }
+        return null
+    }
+
     // ==================== 匹配核心 ====================
 
     private enum class Level { EXACT, PINYIN, PINYIN_NEAR }
@@ -210,36 +257,46 @@ object VoiceCommandMatcher {
     private data class Hit(val action: WidgetAction, val alias: String, val level: Level)
 
     /**
-     * 三级匹配。别名按长度降序遍历, 保证 "RTK返航" 不会被 "返航" 抢先。
+     * 全表别名(动作+别名)按归一化长度降序。
+     *
+     * 为什么不能只按每个动作内部排序: 原实现外层按 [table] 顺序遍历, GO_HOME 排在
+     * GO_HOME_RTK 之前, 于是 "rtk返航" 会先被 GO_HOME 的 "返航" 命中 → 说 RTK返航
+     * 实际下发普通返航。跨动作也必须最长优先, 才能保证 "RTK返航" 不被 "返航" 抢先。
+     */
+    private val aliasEntries: List<Pair<WidgetAction, String>> by lazy {
+        table.flatMap { (action, aliases) -> aliases.map { action to it } }
+            .sortedByDescending { normalize(it.second).length }
+    }
+
+    /**
+     * 三级匹配。别名按长度降序遍历(跨动作), 保证 "RTK返航" 不会被 "返航" 抢先。
      */
     private fun findAction(text: String): Hit? {
         // 预先算出待匹配文本的拼音串(滑窗比较用), 避免在循环里重复转换
         val textPy = toPinyinList(text)
 
         var bestNear: Hit? = null
-        for ((action, aliases) in table) {
-            for (a in aliases.sortedByDescending { normalize(it).length }) {
-                val na = normalize(a)
-                if (na.isEmpty()) continue
+        for ((action, a) in aliasEntries) {
+            val na = normalize(a)
+            if (na.isEmpty()) continue
 
-                // L1 字面完全包含(最可靠)
-                if (text.contains(na)) return Hit(action, a, Level.EXACT)
+            // L1 字面完全包含(最可靠)
+            if (text.contains(na)) return Hit(action, a, Level.EXACT)
 
-                val aliasPy = toPinyinList(na)
-                if (aliasPy.isEmpty()) continue
+            val aliasPy = toPinyinList(na)
+            if (aliasPy.isEmpty()) continue
 
-                // L2 拼音完全相同: 在文本拼音序列里找等长且逐字相等的窗口
-                if (containsPinyinWindow(textPy, aliasPy, maxDistance = 0)) {
-                    return Hit(action, a, Level.PINYIN)
-                }
-                // L3 拼音编辑距离1: 仅对≥2字的别名启用。
-                // 单字别名(如"对""是")启用会导致大量误命中, 危害大于收益。
-                if (aliasPy.size >= 2 && bestNear == null &&
-                    containsPinyinWindow(textPy, aliasPy, maxDistance = 1)
-                ) {
-                    bestNear = Hit(action, a, Level.PINYIN_NEAR)
-                    // 不立即返回: 继续找有没有更可靠的 L1/L2 命中
-                }
+            // L2 拼音完全相同: 在文本拼音序列里找等长且逐字相等的窗口
+            if (containsPinyinWindow(textPy, aliasPy, maxDistance = 0)) {
+                return Hit(action, a, Level.PINYIN)
+            }
+            // L3 拼音编辑距离1: 仅对≥2字的别名启用。
+            // 单字别名(如"对""是")启用会导致大量误命中, 危害大于收益。
+            if (aliasPy.size >= 2 && bestNear == null &&
+                containsPinyinWindow(textPy, aliasPy, maxDistance = 1)
+            ) {
+                bestNear = Hit(action, a, Level.PINYIN_NEAR)
+                // 不立即返回: 继续找有没有更可靠的 L1/L2 命中
             }
         }
         if (bestNear != null) {
@@ -319,6 +376,8 @@ object VoiceCommandMatcher {
         '左' to "zuo",  '移' to "yi",
         '右' to "you",
         '返' to "fan",  '航' to "hang", '家' to "jia",  '来' to "lai",
+        '原' to "yuan", '园' to "yuan", '圆' to "yuan",
+        '跟' to "gen",  '踪' to "zong", '打' to "da",   '开' to "kai",
         '精' to "jing", '准' to "zhun",
         '确' to "que",  '认' to "ren",  '定' to "ding", '是' to "shi",
         '对' to "dui",  '执' to "zhi",  '行' to "xing",

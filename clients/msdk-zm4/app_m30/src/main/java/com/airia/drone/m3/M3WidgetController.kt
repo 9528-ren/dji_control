@@ -1,5 +1,6 @@
 package com.airia.drone.m3
 
+import dji.v5.ux.gimbal.GimbalTaskPriority
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -68,6 +69,8 @@ object M3WidgetController {
      * 改 5000 的原因: 服务端原实现只在发送队列皆空时才发心跳, 队列被
      * 高频检测框/升级分片占满时心跳被饿死, 35 秒阈值必然触发误判重连。
      * 服务端已改为"心跳按时间独立判定", 并缩短到 5 秒留足余量。
+     * 现役合并版载荷(c800bc1) NetPushLoop 实测 HB 周期 5s, 以设备端为准;
+     * 若将来切回 15s 心跳的固件, 本值需同步调整。
      */
     private const val SERVER_HB_MS = 5_000L
 
@@ -147,6 +150,8 @@ object M3WidgetController {
         if (register) voiceStatusListeners.addIfAbsent(listener) else voiceStatusListeners.remove(listener)
     }
 
+    // ---- 云端桥接钩子 ----
+
     private val writeLock = Any()
 
     // 连续写超时计数(受 writeLock 保护)
@@ -188,6 +193,7 @@ object M3WidgetController {
 
     /** 航迹请求串行执行器: 同一时刻只允许一个未完成请求, rid 只是双保险 */
     private val trackExecutor = Executors.newSingleThreadExecutor()
+    private val traceExecutor = Executors.newSingleThreadExecutor()
 
     /**
      * RTK 轮询在途去重标志。
@@ -224,7 +230,7 @@ object M3WidgetController {
      * 用户操作优先(轮询在等待中主动让路), 见 sendTrackRequest。
      */
     private fun trackTimeoutMs(verb: M3TrackProtocol.Verb): Long = when (verb) {
-        M3TrackProtocol.Verb.EXEC -> 20000L
+        M3TrackProtocol.Verb.EXEC, M3TrackProtocol.Verb.EXEC_V2 -> 20000L
         M3TrackProtocol.Verb.LIST, M3TrackProtocol.Verb.GET -> 20000L
         else -> 15000L  // HELLO / RTK / BEGIN / CLEAR / STAT / CAPTURE / SAVE / DEL / ABORT
     }
@@ -246,6 +252,13 @@ object M3WidgetController {
         var listTotal = 0
         var detailName = ""
         var detailTotal = 0
+        var detailFingerprint = ""
+        var detailDirty = false
+        var detailCount = -1
+        var detailOffset = 0
+        var malformed = false
+        var traceHeader: M3TrackProtocol.TraceHeader? = null
+        val tracePoints = ArrayList<M3TrackProtocol.TracePoint>()
 
         /**
          * 结果与完成标志。**必须先写 result 再写 done**: 二者都是 volatile,
@@ -282,6 +295,10 @@ object M3WidgetController {
 
     /** 本次连接实际命中的挂载口; disconnect 必须用同一 index, 否则拆不掉那条管道 */
     @Volatile private var currentMountIndex: ComponentIndexType = ComponentIndexType.LEFT_OR_MAIN
+
+    /** 上次成功命中的挂载口/设备类型(内存记忆): 重连时优先试, 避免整轮盲扫 */
+    @Volatile private var lastGoodMount: ComponentIndexType? = null
+    @Volatile private var lastGoodType: PipelineDeviceType? = null
 
     @Volatile private var lastDetail = "通道 $CHANNEL_ID · 未开始连接"
     private val listeners = CopyOnWriteArrayList<StatusListener>()
@@ -356,6 +373,10 @@ object M3WidgetController {
             }
             while (!shouldDisconnect.get()) {
                 try {
+                    // 重连前先停掉旧读循环: 看门狗判死走 connect() 时旧读线程可能仍在跑
+                    // (reading=true), 不清会让 startReadLoop 早退, 新管道沿用旧的半行缓冲
+                    // 与陈旧航迹队列, 首行错乱。stopReadLoop 同时递增链路世代并取消在途指令。
+                    stopReadLoop()
                     // 重连前先清理可能半关闭的旧管道, 否则通道被占用一直 NOT_READY
                     runCatching {
                         if (PipelineManager.getInstance().pipelines[CHANNEL_ID] != null) {
@@ -369,9 +390,20 @@ object M3WidgetController {
                     // 逐个挂载口 × 两种设备类型试连。旧实现只连 LEFT_OR_MAIN,
                     // 在 M400 这类多口机型上目标口错位, 必然 CONNECTION_REFUSED。
                     var lastError: IDJIError? = null
-                    for (mountIndex in MOUNT_INDEX_CANDIDATES) {
+                    // 命中口记忆: 上次成功的挂载口/设备类型排到候选首位, 重连不再从
+                    // LEFT_OR_MAIN 盲扫 10 口×2 类型(M400 载荷在 PORT_3, 前面空口逐个
+                    // 失败耗时, 全扫一轮可达数十秒)。仅内存记忆, 进程重启后回默认顺序。
+                    val goodMount = lastGoodMount
+                    val goodType = lastGoodType
+                    val mounts = if (goodMount != null)
+                        listOf(goodMount) + MOUNT_INDEX_CANDIDATES.filter { it != goodMount }
+                    else MOUNT_INDEX_CANDIDATES
+                    val types = if (goodType != null)
+                        listOf(goodType) + listOf(PipelineDeviceType.PAYLOAD, PipelineDeviceType.ONBOARD).filter { it != goodType }
+                    else listOf(PipelineDeviceType.PAYLOAD, PipelineDeviceType.ONBOARD)
+                    for (mountIndex in mounts) {
                         if (shouldDisconnect.get()) break
-                        for (deviceType in listOf(PipelineDeviceType.PAYLOAD, PipelineDeviceType.ONBOARD)) {
+                        for (deviceType in types) {
                             // 本 SDK 以 error==null 表示成功, 抛异常时绝不能让 error 落到
                             // null —— 那会被当成"连接成功"。用显式 built 标志表达结果。
                             var error: IDJIError? = null
@@ -389,6 +421,8 @@ object M3WidgetController {
                                 Log.i(TAG, "MOP pipeline built, mountIndex=$mountIndex deviceType=$deviceType, warming up")
                                 currentMountIndex = mountIndex
                                 currentDeviceType = deviceType
+                                lastGoodMount = mountIndex
+                                lastGoodType = deviceType
                                 connecting.set(false)
                                 // 注意: 此时不置 connected —— 管道已建立但数据面尚未打通,
                                 // 预热期间指令走 Widget 兜底, 避免撞上预热占用的 writeLock
@@ -500,6 +534,7 @@ object M3WidgetController {
         }
     }
 
+
     private fun getPayloadManager(): IPayloadManager? {
         return try {
             val map = PayloadCenter.getInstance().payloadManager
@@ -563,23 +598,23 @@ object M3WidgetController {
                             val line = String(rxBytes, lineStart, search - lineStart,
                                 Charsets.UTF_8).trim()
                             if (line.isNotEmpty()) cloudStatusObserver?.invoke(line)
-                            // Public status queries use a separate request ID namespace.
                             if (line.isNotEmpty() && line != "HB" && !line.startsWith("TRK,cloud-")) {
                                 // 协议分流(关键): 航迹响应/事件走独立队列, 由 dispatchLoop 消费;
                                 // 其余行照旧进 rxQueue 供飞行指令 ACK 使用。
                                 // 二者若共用一个队列, writeCmdWithAck 发送前的 clear() 会吞掉
                                 // 在途的航迹数据, 且航迹多行响应会干扰 OK/ERROR: 前缀判定。
-                                if (line.startsWith("TRK,")) {
+                                if(line.startsWith("VDET,")){
+                                    visualFrame(line)
+                                } else if (line.startsWith("TRK,")) {
                                     trackQueue.offer(line)
                                 } else if (line.startsWith("UPG,")) {
-                                    // 升级响应同样独立成队列: 分片 ACK 量大(上千条),
+                                    // 升级响应独立分流: 分片 ACK 量大(上千条),
                                     // 混入 rxQueue 会被 writeCmdWithAck 的 clear() 吞掉,
                                     // 也会干扰飞行指令的 OK/ERROR: 前缀判定。
                                     M3Upgrader.onResponseLine(line)
                                 } else if (line.startsWith("DET,")) {
-                                    // 检测框: 直接解析后交给叠加层, 不入任何队列。
-                                    // 每帧都来且量大, 排队只会积压出延迟框; 这里即刻替换快照。
-                                    // 同样不能进 rxQueue: 会干扰飞行指令 ACK 判定。
+                                    // 检测框(自旧版移植): 即刻解析交叠加层, 不入队。
+                                    // 每帧量大, 排队只会积压延迟框; 也不进 rxQueue 干扰 ACK。
                                     DetectionOverlay.parse(line)?.let { s ->
                                         detListener?.let { l -> l.onDetection(s) }
                                     }
@@ -684,6 +719,19 @@ object M3WidgetController {
      * @param args   参数(名称类需先经 M3TrackProtocol.encodeName)
      * @param cb     结果回调(在 trackExecutor 线程触发, UI 侧需自行切主线程)
      */
+    private val visualListeners=java.util.concurrent.CopyOnWriteArrayList<(String)->Unit>()
+    private val visualLatest=java.util.concurrent.atomic.AtomicReference<String?>(null)
+    private val visualPosted=AtomicBoolean(false)
+    private val visualOpSequence=java.util.concurrent.atomic.AtomicLong(0)
+    fun registerVisualListener(listener:(String)->Unit,register:Boolean){if(register)visualListeners.addIfAbsent(listener) else visualListeners.remove(listener)}
+    private fun visualFrame(line:String){
+        visualLatest.set(line)
+        if(visualPosted.compareAndSet(false,true))mainHandler.post{
+            visualPosted.set(false);visualLatest.getAndSet(null)?.let{value->visualListeners.forEach{try{it(value)}catch(_:Throwable){}}}
+        }
+    }
+    fun isVoiceMotionActive(): Boolean = voiceActionActive.get()
+
     fun sendTrackRequest(
         verb: M3TrackProtocol.Verb,
         args: List<String> = emptyList(),
@@ -696,14 +744,23 @@ object M3WidgetController {
         isCurrent: () -> Boolean,
         cb: (M3TrackProtocol.TrackResult) -> Unit
     ) {
-        val motionToken = if (verb == M3TrackProtocol.Verb.WIDGET_LATEST ||
+        val motionToken = if (verb == M3TrackProtocol.Verb.EXEC || verb == M3TrackProtocol.Verb.EXEC_V2 || verb == M3TrackProtocol.Verb.TRACK_STOP ||
+            verb == M3TrackProtocol.Verb.TRACK_RETURN || verb == M3TrackProtocol.Verb.FOLLOW_START || verb == M3TrackProtocol.Verb.FOLLOW_RECON || verb == M3TrackProtocol.Verb.WIDGET_LATEST ||
             (verb == M3TrackProtocol.Verb.VOICE_LATEST && args.firstOrNull() != "STATUS"))
             motionSequence.incrementAndGet() else null
-        val shouldSend = { isCurrent() && (motionToken == null || motionSequence.get() == motionToken) }
+        val visualToken=if(verb in listOf(M3TrackProtocol.Verb.FOLLOW_RECON,M3TrackProtocol.Verb.FOLLOW_DETECT,M3TrackProtocol.Verb.FOLLOW_START,M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP))visualOpSequence.incrementAndGet() else visualOpSequence.get()
+        val isVisual=verb in listOf(M3TrackProtocol.Verb.FOLLOW_RECON,M3TrackProtocol.Verb.FOLLOW_DETECT,M3TrackProtocol.Verb.FOLLOW_START,M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP,M3TrackProtocol.Verb.FOLLOW_STAT,M3TrackProtocol.Verb.FOLLOW_PING)
+        val shouldSend = { isCurrent() && (motionToken == null || motionSequence.get() == motionToken) && (!isVisual || visualOpSequence.get()==visualToken) }
         if (!connected.get()) {
             cb(M3TrackProtocol.TrackResult.LinkDown)
             return
         }
+        val isRoute=verb==M3TrackProtocol.Verb.EXEC || verb==M3TrackProtocol.Verb.EXEC_V2 || verb==M3TrackProtocol.Verb.TRACK_RETURN
+        val wasRouteHeld=GimbalTaskPriority.isRouteHeld()
+        val routeGeneration=if(isRoute)GimbalTaskPriority.beginTask() else null
+        val wasFollowHeld=GimbalTaskPriority.isFollowHeld()
+        val followGeneration=if(verb==M3TrackProtocol.Verb.FOLLOW_START||verb==M3TrackProtocol.Verb.FOLLOW_RECON)GimbalTaskPriority.beginFollowTask() else null
+        val statusGeneration=motionSequence.get()
         startDispatchLoop()
 
         // Speech actions never queue behind response waiting or status polls.
@@ -712,18 +769,51 @@ object M3WidgetController {
             cb(M3TrackProtocol.TrackResult.Yielded)
             return
         }
-        if (motionToken != null) {
+        if (motionToken != null || verb == M3TrackProtocol.Verb.STAT || isVisual) {
             val epoch = motionLinkEpoch.get()
             val valid = { connected.get() && motionLinkEpoch.get() == epoch && shouldSend() }
             val rid = M3TrackProtocol.nextRid()
             val bytes = (M3TrackProtocol.build(rid, verb, args) + "\n").toByteArray(Charsets.UTF_8)
-            userOpsPending.incrementAndGet()
+            val foreground = motionToken != null
+            if (foreground) userOpsPending.incrementAndGet()
             try {
                 fastMotionSender.send(rid, bytes, valid, trackTimeoutMs(verb)) { result ->
-                    try { cb(result) } finally { userOpsPending.decrementAndGet() }
+                    try {
+                        if(followGeneration!=null && result is M3TrackProtocol.TrackResult.Error && !wasFollowHeld)GimbalTaskPriority.finishFollowTask(followGeneration)
+                        if(followGeneration!=null && result !is M3TrackProtocol.TrackResult.Ok && GimbalTaskPriority.isFollowHeld()) {
+                            mainHandler.postDelayed({if(connected.get() && motionSequence.get()==statusGeneration && visualOpSequence.get()==visualToken)
+                                sendTrackRequest(M3TrackProtocol.Verb.FOLLOW_STAT){_ -> }},250)
+                        }
+                        // Page closure cancels its own polling. Reconcile here as well,
+                        // so an uncertain/rejected START cannot strand a local gimbal lease.
+                        if(verb in listOf(M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP) && result is M3TrackProtocol.TrackResult.Ok) {
+                            mainHandler.postDelayed({if(connected.get() && motionSequence.get()==statusGeneration && visualOpSequence.get()==visualToken)
+                                sendTrackRequest(M3TrackProtocol.Verb.FOLLOW_STAT){_ -> }},300)
+                        }
+                        if(verb==M3TrackProtocol.Verb.FOLLOW_STAT && visualToken==visualOpSequence.get() && statusGeneration==motionSequence.get() && result is M3TrackProtocol.TrackResult.Ok)
+                            GimbalTaskPriority.setFollowHeld(result.fields.getOrNull(3)=="1")
+                        if(motionToken!=null && followGeneration==null && statusGeneration==motionSequence.get() && result is M3TrackProtocol.TrackResult.Ok)GimbalTaskPriority.setFollowHeld(false)
+                        if(routeGeneration!=null && result is M3TrackProtocol.TrackResult.Error && !wasRouteHeld)
+                            GimbalTaskPriority.finishTask(routeGeneration)
+                        if(routeGeneration!=null && result !is M3TrackProtocol.TrackResult.Ok && GimbalTaskPriority.isHeld()) {
+                            // Delivery can be uncertain. Reconcile once, rather than allowing
+                            // an old background correction to compete with a still-running route.
+                            mainHandler.postDelayed({if(connected.get() && motionSequence.get()==statusGeneration && GimbalTaskPriority.isHeld())
+                                sendTrackRequest(M3TrackProtocol.Verb.STAT){_ -> }},250)
+                        }
+                        if(routeGeneration==null && followGeneration==null && motionToken!=null && statusGeneration==motionSequence.get() &&
+                            result is M3TrackProtocol.TrackResult.Ok)
+                            GimbalTaskPriority.setHeld(false) // Explicit new flight action supersedes the route.
+
+                        if(verb==M3TrackProtocol.Verb.STAT && statusGeneration==motionSequence.get() && result is M3TrackProtocol.TrackResult.Ok)
+                            M3TrackProtocol.parseStatus(result.fields)?.let{GimbalTaskPriority.setHeld(it.state in listOf("RUN","RETURN"))}
+                        cb(result)
+                    } finally { if (foreground) userOpsPending.decrementAndGet() }
                 }
             } catch (error: Throwable) {
-                userOpsPending.decrementAndGet()
+                if (foreground) userOpsPending.decrementAndGet()
+                if(routeGeneration!=null && !wasRouteHeld)GimbalTaskPriority.finishTask(routeGeneration)
+                if(followGeneration!=null && !wasFollowHeld)GimbalTaskPriority.finishFollowTask(followGeneration)
                 cb(M3TrackProtocol.TrackResult.LinkDown)
             }
             return
@@ -731,6 +821,7 @@ object M3WidgetController {
 
         // ---- 排队前处理: 轮询去重 + 用户操作计数 ----
         val isPoll = (verb == M3TrackProtocol.Verb.RTK)
+        val foreground = !isPoll && verb != M3TrackProtocol.Verb.TRACE
         if (isPoll) {
             // 已有一个 RTK 在途或排队 → 直接丢弃本次轮询(幂等状态查询, 丢一次无害)。
             // 不做这一步的话, 链路偏慢时轮询任务产生快于消费, 会堵死整个串行队列。
@@ -742,10 +833,10 @@ object M3WidgetController {
         }
         // 在入队时就递增(而非任务启动时), 这样**正在等待响应的** RTK 能立刻看到并让路,
         // 用户操作无需等当前这次 RTK 超时。
-        if (!isPoll) userOpsPending.incrementAndGet()
+        if (foreground) userOpsPending.incrementAndGet()
 
         val executor = if (verb == M3TrackProtocol.Verb.VOICE_LATEST ||
-            verb == M3TrackProtocol.Verb.WIDGET_LATEST) voiceExecutor else trackExecutor
+            verb == M3TrackProtocol.Verb.WIDGET_LATEST) voiceExecutor else if (verb == M3TrackProtocol.Verb.TRACE) traceExecutor else trackExecutor
         try {
             executor.execute {
                 var registered: PendingTrack? = null
@@ -770,6 +861,8 @@ object M3WidgetController {
                         // 重试时重置完成标志与结果, 复用同一 pending 对象
                         pending.done = false
                         pending.result = null
+                        pending.items.clear();pending.points.clear();pending.tracePoints.clear()
+                        pending.traceHeader=null;pending.malformed=false;pending.detailCount=-1
                         pending.deadlineMs = System.currentTimeMillis() + timeoutMs
 
                         if (!connected.get()) {
@@ -832,12 +925,12 @@ object M3WidgetController {
                 } finally {
                     // 标志必须在所有路径(含 return@execute 与异常)复位,
                     // 否则一次异常就让 RTK 轮询永久停摆 / 让路机制永久生效。
-                    if (isPoll) rtkInFlight.set(false) else userOpsPending.decrementAndGet()
+                    if (isPoll) rtkInFlight.set(false) else if (foreground) userOpsPending.decrementAndGet()
                 }
             }
         } catch (e: Throwable) {
             // 执行器已关闭等异常: 必须回滚计数, 否则计数器永久泄漏
-            if (isPoll) rtkInFlight.set(false) else userOpsPending.decrementAndGet()
+            if (isPoll) rtkInFlight.set(false) else if (foreground) userOpsPending.decrementAndGet()
             Log.e(TAG, "track $verb submit failed: ${e.message}")
             cb(M3TrackProtocol.TrackResult.LinkDown)
         }
@@ -908,6 +1001,11 @@ object M3WidgetController {
 
     /** 解析一行 TRK 文本并路由 */
     private fun handleTrackLine(line: String) {
+        if(line.startsWith("TRK,FOLLOW_EVT,")){
+            val fields=line.split(',');val phase=fields.getOrNull(2).orEmpty()
+            if(!phase.startsWith("DETECT_"))GimbalTaskPriority.setFollowHeld(phase in listOf("TRACKING","HOLD","COAST","RECON_TURN","RECON_AIM","RECON_SEARCH","RECON_SWEEP","RECON_LOCKED"))
+            mainHandler.post{visualListeners.forEach{try{it(line)}catch(_:Throwable){}}};return
+        }
         if (line.startsWith("TRK,VOICE_EVT,")) {
             val fields = line.split(',').drop(2)
             if (fields.size == 4 && fields[0] == "VOICE2") {
@@ -921,6 +1019,7 @@ object M3WidgetController {
         }
         when (val parsed = M3TrackProtocol.parseLine(line)) {
             is M3TrackProtocol.TrackLine.Evt -> {
+                GimbalTaskPriority.setHeld(parsed.event.state in listOf("RUN","RETURN"))
                 // 事件推送: 无监听者时直接丢弃(trackQueue 若无人消费会堆积)
                 for (l in trackListeners) {
                     try { l.onTrackEvent(parsed.event) } catch (e: Throwable) {
@@ -979,14 +1078,39 @@ object M3WidgetController {
             "GETOK" -> {
                 // rest = <name>,<total>,<off>,<ret>
                 p.detailName = M3TrackProtocol.decodeName(rest.getOrNull(0) ?: "")
-                p.detailTotal = rest.getOrNull(1)?.toIntOrNull() ?: 0
+                p.detailTotal = rest.getOrNull(1)?.toIntOrNull() ?: -1
+                p.detailOffset = rest.getOrNull(2)?.toIntOrNull() ?: -1
+                p.detailCount = rest.getOrNull(3)?.toIntOrNull() ?: -1
+                p.detailFingerprint = rest.getOrNull(4) ?: ""
+                p.detailDirty = rest.getOrNull(5)=="1"
             }
             "PT" -> {
-                M3TrackProtocol.parsePoint(rest)?.let { p.points.add(it) }
+                val point=M3TrackProtocol.parsePoint(rest)
+                if (point==null || point.idx!=p.detailOffset+p.points.size+1) p.malformed=true
+                else p.points.add(point)
             }
             "GETEND" -> {
-                finishTrack(p, M3TrackProtocol.TrackResult.TrackDetail(
-                    p.detailName, p.detailTotal, ArrayList(p.points)))
+                if (p.malformed || p.detailTotal !in 0..200 || p.detailCount!=p.points.size)
+                    finishTrack(p,M3TrackProtocol.TrackResult.Error("point_payload"))
+                else finishTrack(p, M3TrackProtocol.TrackResult.TrackDetail(
+                    p.detailName, p.detailTotal, ArrayList(p.points),p.detailFingerprint,p.detailDirty))
+            }
+            "TRACEOK" -> {
+                p.traceHeader=M3TrackProtocol.parseTraceHeader(rest)
+                if (p.traceHeader==null) p.malformed=true
+            }
+            "TP" -> {
+                val point=M3TrackProtocol.parseTracePoint(rest)
+                val header=p.traceHeader
+                if (point==null || header==null || point.sequence!=header.offset+p.tracePoints.size ||
+                    (p.tracePoints.lastOrNull()?.elapsedMs ?: -1)>point.elapsedMs) p.malformed=true
+                else p.tracePoints.add(point)
+            }
+            "TRACEEND" -> {
+                val header=p.traceHeader
+                if (p.malformed || header==null || header.count!=p.tracePoints.size)
+                    finishTrack(p,M3TrackProtocol.TrackResult.Error("trace_payload"))
+                else finishTrack(p,M3TrackProtocol.TrackResult.TraceData(header,ArrayList(p.tracePoints)))
             }
             else -> {
                 Log.w(TAG, "unknown track resp seg2=$seg2 rid=${p.rid}")
@@ -1067,6 +1191,46 @@ object M3WidgetController {
     }
 
     /**
+     * 云端桥接下行注入: 把网页经中转下发的一条指令原样写入 MOP。
+     * 复用 writeData 的写锁/超时容忍/重连逻辑; 载荷的 OK/ERROR 回包会经
+     * rawLineListener 上行回网页, 故这里不做应用层 ACK 等待(避免与本地指令抢 rxQueue)。
+     * 仅在链路已连接时发送。
+     */
+    fun bridgeSendLine(line: String): Boolean {
+        if (!connected.get()) return false
+        val text = if (line.endsWith("\n")) line else line + "\n"
+        return writeData(text.toByteArray(Charsets.UTF_8))
+    }
+
+    // ==================== 检测框(自旧版移植: 载荷经 MOP 送坐标, App 自绘) ====================
+
+    /** 检测快照监听。回调在 MOP 收包线程, 实现方只做 postInvalidate, 勿阻塞。 */
+    interface DetectionListener {
+        fun onDetection(s: DetectionOverlay.Snapshot)
+    }
+
+    @Volatile private var detListener: DetectionListener? = null
+
+    fun setDetectionListener(l: DetectionListener?) {
+        detListener = l
+    }
+
+    /**
+     * 开启/关闭载荷检测。走 VIS 独立前缀, 与飞行指令 ACK 完全隔离。
+     * @param pos 相机挂载位, M4E 集成相机用 1(主位)
+     * @param source 码流源, M4E 可见光必须用 1(传 0 会被拒 rc=0xE0)
+     * 不等 ACK: 只负责发出, 响应由检测/状态路径处理。
+     * 走轻量直写(sendUpgradeLine): 不进 writeData 的语音延迟追踪,
+     * 避免高频 VIS,STAT 轮询把整行内容刷进 logcat 并拖慢写锁。
+     */
+    fun sendVisionStart(pos: Int = 1, source: Int = 1): Boolean =
+        sendUpgradeLine("VIS,START,$pos,$source")
+
+    fun sendVisionStop(): Boolean = sendUpgradeLine("VIS,STOP")
+
+    fun sendVisionStat(): Boolean = sendUpgradeLine("VIS,STAT")
+
+    /**
      * 指令发送 + 应用层送达确认。
      *
      * 仅凭 writeData 返回无错**不足以证明送达**: 实测出现过 writeData 报成功、
@@ -1102,6 +1266,11 @@ object M3WidgetController {
     }
 
     fun sendWidgetAction(action: WidgetAction, callback: ((Boolean, String) -> Unit)? = null) {
+        if(!action.isFlightCommand && GimbalTaskPriority.isHeld()) {
+            mainHandler.post{callback?.invoke(false,"自动任务正在控制云台，请先停止航线或目标跟踪")}
+            return
+        }
+        val gimbalGeneration=GimbalTaskPriority.generation()
         if (action.isFlightCommand && connected.get()) {
             sendTrackRequest(M3TrackProtocol.Verb.WIDGET_LATEST, listOf(action.cmd)) { result ->
                 if (result == M3TrackProtocol.TrackResult.Yielded) return@sendTrackRequest
@@ -1118,7 +1287,8 @@ object M3WidgetController {
             return
         }
         val token = if (action.isFlightCommand) motionSequence.incrementAndGet() else null
-        val shouldSend = { token == null || motionSequence.get() == token }
+        val shouldSend = { if(action.isFlightCommand) token==null || motionSequence.get()==token
+            else !GimbalTaskPriority.isHeld() && GimbalTaskPriority.generation()==gimbalGeneration }
         Log.i(TAG, "sendCmd: ${action.label}")
         if (!connected.get()) {
             // MOP 未就绪(含预热期间): 未通过 MOP 发出任何数据, 回落 Widget 是安全的
@@ -1227,7 +1397,7 @@ object M3WidgetController {
         }
     }
 
-    // ==================== 载荷程序升级(发送端在 M3Upgrader) ====================
+    // ==================== 载荷程序升级(发送端在 M3Upgrader, 自旧树移植) ====================
 
     /**
      * 升级专用发送出口: 把一行 UPG 协议文本发给载荷。
@@ -1285,20 +1455,7 @@ object M3WidgetController {
         return M3Upgrader.upgrade(bin, { sendUpgradeLine(it) }, progress)
     }
 
-    // ==================== 检测框(载荷经 MOP 送坐标, App 自绘) ====================
-
-    /** 检测快照监听。回调在 MOP 收包线程, 实现方只做 postInvalidate, 勿阻塞。 */
-    interface DetectionListener {
-        fun onDetection(s: DetectionOverlay.Snapshot)
-    }
-
-    @Volatile private var detListener: DetectionListener? = null
-
-    fun setDetectionListener(l: DetectionListener?) {
-        detListener = l
-    }
-
-    // ==================== RTK 星数与解状态(载荷 1Hz 主动上报) ====================
+    // ==================== RTK 星数与解状态(载荷 1Hz 主动上报, 自旧树移植) ====================
 
     /**
      * 载荷上报的 RTK 状态。
@@ -1341,20 +1498,7 @@ object M3WidgetController {
         }
     }
 
-    /**
-     * 开启/关闭载荷检测。走 VIS 独立前缀, 与飞行指令 ACK 完全隔离。
-     * @param pos 相机挂载位, M4E 集成相机用 1(主位); M400 载荷在 E3 用 3
-     * @param source 码流源, 0=默认(广角)
-     * 不等 ACK: VIS 响应由 rxQueue 之外的路径处理, 这里只负责发出。
-     */
-    fun sendVisionStart(pos: Int = 1, source: Int = 0): Boolean =
-        sendUpgradeLine("VIS,START,$pos,$source")
-
-    fun sendVisionStop(): Boolean = sendUpgradeLine("VIS,STOP")
-
-    fun sendVisionStat(): Boolean = sendUpgradeLine("VIS,STAT")
-
-    // ==================== 建图(三维重建)开关 ====================
+    // ==================== 建图(三维重建)开关(自旧树移植) ====================
 
     /** 建图响应监听。回调在 MOP 收包线程, 实现方需切主线程更新 UI。 */
     interface MapListener {

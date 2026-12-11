@@ -274,6 +274,10 @@
             android:name="com.airia.drone.m3.M3TrackActivity"
             android:exported="false"
             android:screenOrientation="landscape" />
+        <activity
+            android:name="com.airia.drone.m3.VisualFollowActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
         <service
             android:name="com.airia.drone.m3.M3WidgetFloatingService"
             android:exported="false" />
