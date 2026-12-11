@@ -1,4 +1,60 @@
-# DJI M400 UAV 控制台与妙算部署备份
+# DJI M400 机载服务端（分支 `psdk-m4e`）
+
+> **分支作用**：妙算（M4E / Manifold 3）**机载服务端**交付快照 —— 原生 PSDK 程序 + 网页控制台 + Qwen 语音规划服务，**不含 Android 遥控器客户端**。想连遥控器 APK 请用 `psdk-400` 分支。
+
+## 一、代码在哪
+
+| 路径 | 内容 |
+| --- | --- |
+| `workspace/m400/app/console/m4e.html` | **网页控制台**（浏览器直接打开，无前端构建步骤） |
+| `workspace/m400/app/console/gateway.py` | HTTP 服务（端口 18104），所有大模型调用入口 |
+| `workspace/m400/app/planner/` | Qwen 指令 → `{"steps":[...]}` 计划的提示词、Schema、校验与重试 |
+| `workspace/m400/app/skills/` | 技能目录与运行时（人员识别、人员跟踪、定向侦察、停止视觉） |
+| `workspace/m400/app/audio/` | Paraformer 语音转写、近音纠错、麦克风采集 |
+| `workspace/m400/app/ros_bridge/` | ROS2 与 PSDK 客户端、飞行/动作/仿真桥接 |
+| `workspace/m400/app/deployment/launch.sh` | 三进程启动脚本（llama-server + ros2_bridge + gateway） |
+| `native/source/` | PSDK 3.17.0 原生程序（云台、飞行、视觉跟踪、MOP 指令） |
+| `native/runtime/`、`workspace/m4e*/` | 历史启动脚本与共享应用备份 |
+
+## 二、怎么用
+
+### 启动服务（妙算机上）
+```sh
+bash workspace/m400/app/deployment/launch.sh
+# 或整机容器（含 Mic 3 USB 重绑定）：bash workspace/m400/start.sh
+```
+脚本会依次拉起：
+1. `llama-server` —— 本地 Qwen，`127.0.0.1:18714`
+2. `ros_bridge.ros2_bridge` —— ROS2 ↔ PSDK（Unix socket `control-ipc/psdk.sock`）
+3. `console.gateway` —— 网页与 API，`127.0.0.1:18104`
+
+### 使用网页控制台
+浏览器打开 `http://<妙算IP>:18104`：
+- 输入文字或按住说话 → 语音转写 → Qwen 生成计划 → 页面显示中文预演 → 点击确认才执行
+- 多步动作、条件/循环只做文本预演；人员识别/跟踪/侦察走技能节点
+- `/health` 返回 `{"asr":"ready","model":"ready"}` 表示模型已加载
+
+### 前置依赖
+- 模型权重：`workspace/m400/app/model.gguf`（Qwen3-1.7B 量化版，**不在仓库**）
+- ASR：`workspace/m400/app/asr-models/`（Paraformer INT8）与 `asr-runtime/`（sherpa-onnx + ffmpeg，**不在仓库**）
+- 运行环境：PSDK 3.17.0、ROS2 Humble、CUDA 11.4、llama.cpp
+
+### 回归测试
+```sh
+cd workspace/m400/app
+python3 -m unittest skills.test_simulation skills.test_runtime console.test_vision_control \
+  planner.test_compact_plan console.test_flight_transport console.test_simulator \
+  console.test_plan_filter console.test_radio_recording console.test_takeoff_height -q
+```
+
+## 三、和大模型相关的关键点
+- 模型：本地 `Qwen3-1.7B-v9`，OpenAI 兼容接口 `/v1/chat/completions`
+- 三种调用：意图分类（`console/m4e_control.py`）、计划生成（`planner/compact_plan.py`）、闲聊（`gateway.py`）
+- 安全约束：JSON Schema 强约束 + 温度 0 + 多层校验丢弃 + 带反馈重试（最多 3 次）+ 人工确认 + 飞控状态校验
+
+---
+
+# 附：原始备份说明
 
 本版本记录妙算上实际运行的程序，以及配套的遥控器、Mac 仿真桥接源码。机载产品源码从 **192.168.77.2 实际部署目录和机载构建目录直接采集**，205 个文件逐一核对 SHA-256。遥控器和 Mac 工具单独注明来源。
 
