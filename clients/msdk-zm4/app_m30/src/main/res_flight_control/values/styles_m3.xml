@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  妙算3 控制页样式
+  说明: 布局参数(width/height/columnWeight/margin)写在布局中, 此处只定义视觉属性,
+        避免通过 style 传布局参数在部分 ROM 上不生效。
+-->
+<resources>
+
+    <!-- 12 个功能控件按钮 -->
+    <style name="M3GridButton">
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:background">@drawable/bg_m3_btn</item>
+    </style>
+
+    <!-- 底部操作条按钮 -->
+    <style name="M3ActionButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">38dp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:background">@drawable/bg_m3_btn</item>
+    </style>
+
+</resources>

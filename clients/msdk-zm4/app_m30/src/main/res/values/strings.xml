@@ -1,0 +1,58 @@
+<resources>
+    <string name="app_name">中科语翼</string>
+    <string name="title_activity_login">LoginActivity</string>
+    <string name="title_activity_main">MainActivity</string>
+    <string name="prompt_email">Email</string>
+    <string name="prompt_password">Password</string>
+    <string name="action_sign_in">Sign in or register</string>
+    <string name="action_sign_in_short">Sign in</string>
+    <string name="welcome">"Welcome !"</string>
+    <string name="invalid_username">Not a valid username</string>
+    <string name="invalid_password">Password must be >5 characters</string>
+    <string name="login_failed">"Login failed"</string>
+    <string name="login_title">用户登录</string>
+    <string name="login_hint">请输入用户名</string>
+    <string name="login_password">密码</string>
+    <string name="login">登录</string>
+    <string name="succeed">Success</string>
+    <string name="login_ing">登录中</string>
+    <string name="drone_disconnect">无人机未连接</string>
+    <string name="sdk_registration_success_message">sdk注册成功</string>
+    <string name="sdk_registration_message">sdk注册失败，</string>
+    <string name="filechoose_already">您已经选中该文件夹</string>
+    <string name="filechoose_sure">确定</string>
+    <string name="auth_time_out">试用结束</string>
+    <string name="auth_fail_message">试用使用期限已到期或者使用次数已达上限，请联系APP提供方</string>
+    <string name="permission_need">缺少必要的权限！!请手动在权限管理里授予权限！</string>
+    <string name="user_password_empty">用户名或密码不能为空</string>
+    <string name="vision_note_horizontal" translatable="false">飞行器在前后左右四个方向遇到障碍物时，在避障刹停距离自动刹停并显示红色以示障碍物，在告警距离内显示黄色以示障碍物 </string>
+    <string name="vision_note_upward" translatable="false">飞行器在上方遇到障碍物时，在避障刹停距离自动刹停并显示红色以示障碍物，在告警距离内显示黄色以示障碍物 </string>
+    <string name="vision_note_downward" translatable="false">飞行器在下方遇到障碍物时，在避障刹停距离自动刹停并显示红色以示障碍物，在告警距离内显示黄色以示障碍物 </string>
+    <string name="dialog_title_download">下载进度</string>
+    <string name="dialog_title_upload">上传进度</string>
+    <string name="dialog_title_delete">删除进度</string>
+    <string name="dialog_ok">确定(%1$d)</string>
+    <string name="setting_flight_go_home_mode" translatable="false">返航模式</string>
+    <string name="setting_flight_go_home_mode1" translatable="false">设定高度返航</string>
+    <string name="setting_flight_go_home_mode2" translatable="false">智能高度返航</string>
+    <string name="setting_flight_go_home_mode1_des" translatable="false">当环境，光线满足视觉系统工作要求时，飞行器将寻找空旷环境上升到设定返航高度，并自动规划最佳返航路线进行返航</string>
+    <string name="setting_flight_go_home_mode2_des" translatable="false">当环境，光线满足视觉系统工作要求时，飞行器将自动规划最佳返航路线及返航高度，请注意飞行安全</string>
+    <string name="exit_waypoint_setting" translatable="false">拼接航线配置</string>
+    <string name="refresh" translatable="false">刷新</string>
+    <string name="cancel" translatable="false">取消</string>
+    <string name="confirm" translatable="false">确定</string>
+    <string name="height_type_tips" translatable="false">高度类型：相对起飞点高度</string>
+    <string name="unit_tips" translatable="false">海拔高度/米</string>
+    <string name="enter_the_sampling_mode" translatable="false">进入采点模式</string>
+    <string name="exit_the_sampling_mode" translatable="false">退出采点模式</string>
+    <string name="please_exit_the_sampling_mode_tips" translatable="false">请先退出采点模式</string>
+    <string name="no_uav_connect" translatable="false">无人机未连接</string>
+    <string name="set_enter_exit_height" translatable="false">进出高度设置</string>
+    <string name="way_max_point" translatable="false">最高拍照点</string>
+    <string name="max_safe_point" translatable="false">安全点高度</string>
+    <string name="enter_exit_height" translatable="false">进出塔高度</string>
+    <string name="input_limit_tips" translatable="false">进出塔高度不能低于航线最高点</string>
+    <string name="vision_note_horizontal_disable" translatable="false">飞行器在前后左右四个方向遇到障碍物时，在告警距离内显示黄色以示障碍物,但不会刹停 </string>
+    <string name="vision_note_upward_disable" translatable="false">飞行器在上方遇到障碍物时，在告警距离内显示黄色以示障碍物,但不会刹停 </string>
+    <string name="vision_note_downward_disable" translatable="false">飞行器在下方遇到障碍物时，在告警距离内显示黄色以示障碍物,但不会刹停 </string>
+</resources>

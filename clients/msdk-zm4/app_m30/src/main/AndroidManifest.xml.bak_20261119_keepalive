@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.airia.drone">
+
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /> <!-- DJI SDK need these permissions -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" /> <!-- 允许写设备缓存，用于问题排查 -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <!-- 补全工程修改：Android 11 (targetSdk 30) 下写 /sdcard/fczw 需要"所有文件访问"权限 -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <uses-permission
+        android:name="android.permission.MOUNT_UNMOUNT_FILESYSTEMS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission
+        android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+
+    <uses-feature
+        android:glEsVersion="0x00030000"
+        android:required="true" />
+
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.usb.accessory"
+        android:required="true" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <application
+        android:name=".application.App"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_aipatrol_round"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:roundIcon="@mipmap/ic_aipatrol_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Aipatrol"
+        android:usesCleartextTraffic="true"
+        tools:remove="android:requestLegacyExternalStorage"
+        tools:replace="android:usesCleartextTraffic">
+        <!--<activity
+            android:name=".ui.activity.ManualRecordTowerDataManageFragment"
+            android:configChanges="orientation|screenSize"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />-->
+
+        <activity
+            android:name=".payload.page.manage.PointRecordActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="userLandscape"
+            android:theme="@style/AppTheme" />
+
+        <activity
+            android:name=".payload.page.PDFReadActivity"
+            android:configChanges="orientation|screenSize"
+            android:screenOrientation="landscape" />
+        <activity
+            android:name=".payload.page.LidarSettingActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.activity.OriginalPhotoCheckActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleInstance"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.TaskPhotoManageActivity"
+            android:configChanges="orientation|screenSize"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.GridLineTaskPhotoManageActivity"
+            android:configChanges="orientation|screenSize"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.flightpath.activity.PointFileManageActivity"
+            android:configChanges="orientation|screenSize"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.TaskChooseActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name="dji.v5.ux.sample.showcase.defaultlayout.DefaultLayoutActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/full_screen_theme" />
+
+        <meta-data
+            android:name="design_width_in_dp"
+            android:value="960" />
+        <meta-data
+            android:name="design_height_in_dp"
+            android:value="540" />
+        <meta-data
+            android:name="com.dji.sdk.API_KEY"
+            android:value="90dba88f37fdca9ff640e6c4" />
+
+        <!--<meta-data
+            android:name="com.amap.api.v2.apikey"
+            android:value="642026bcbdd3cdeff71b1aca068d0a7a" />-->
+        <meta-data
+            android:name="com.amap.api.v2.apikey"
+            android:value="2cfeb2cd45f128bca146712df284e50f" />
+
+        <uses-library
+            android:name="org.apache.http.legacy"
+            android:required="false" />
+        <uses-library android:name="com.android.future.usb.accessory" />
+
+        <activity
+            android:name="com.amap.api.navi.AmapRouteActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|navigation"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.NoTitleBar" />
+        <activity
+            android:name=".ui.activity.DJIConnectionControlActivity"
+            android:exported="true"
+            android:permission="FriendsOnly"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.Translucent">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
+                android:resource="@xml/accessory_filter" />
+        </activity>
+        <activity
+            android:name=".ui.activity.LaunchActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme">
+            <!--<intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>-->
+        </activity>
+        <activity
+            android:name=".openGL.PointCloudPlayActivity"
+            android:launchMode="singleTop"
+            android:screenOrientation="userLandscape" />
+        <activity
+            android:name=".openGL.PointCloudPreviewActivity"
+            android:launchMode="singleTop"
+            android:screenOrientation="userLandscape" />
+        <activity
+            android:name=".payload.gl.PointCloudPreviewActivity1"
+            android:launchMode="singleTop"
+            android:screenOrientation="userLandscape" />
+        <activity
+            android:name=".payload.page.manage.PointRecordSettingActivity"
+            android:configChanges="orientation|screenSize"
+            android:screenOrientation="userLandscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".payload.page.manage.LogManagementActivity"
+            android:configChanges="orientation|screenSize"
+            android:screenOrientation="userLandscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.RadarUpgradeActivity"
+            android:configChanges="orientation|screenSize"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.SplashActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Pager">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+        <activity
+            android:name=".ui.activity.LoginDJIAccountActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.MainActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.flightpath.activity.ChooseFileActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.SettingActivity"
+            android:configChanges="orientation|screenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name="com.amap.api.maps.offlinemap.OfflineMapActivity"
+            android:screenOrientation="fullSensor" />
+        <activity
+            android:name=".ui.activity.ImgPreviewAc"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTop"
+            android:screenOrientation="userLandscape"
+            android:theme="@style/AppTheme" />
+        <activity
+            android:name=".ui.activity.ViewTutorialActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:launchMode="singleTop"
+            android:screenOrientation="userLandscape" />
+        <!-- add for Android 12 exported test
+        <service
+            android:name="com.mapzen.android.lost.internal.GeofencingIntentService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.mapzen.lost.action.ACTION_GEOFENCING_SERVICE" />
+            </intent-filter>
+        </service>-->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/provider_paths_2" />
+        </provider>
+        <activity
+            android:name="com.airia.drone.m3.M3WidgetControlActivity"
+            android:exported="true"
+            android:screenOrientation="landscape" />
+        <!-- 航迹管理: 查看/删除/添加(采点)/执行 -->
+        <activity
+            android:name="com.airia.drone.m3.M3TrackActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+        <service
+            android:name="com.airia.drone.m3.M3WidgetFloatingService"
+            android:exported="false" />
+    </application>
+
+</manifest>

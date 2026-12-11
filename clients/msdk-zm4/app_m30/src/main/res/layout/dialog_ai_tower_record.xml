@@ -1,0 +1,1071 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_dialog_dark"
+    android:orientation="vertical"
+    android:paddingHorizontal="@dimen/uxsdk_6_dp">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/ly_line_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp">
+
+        <TextView
+            style="@style/white_mini_bold"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="线路名称"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <EditText
+            android:id="@+id/edittext_line_name"
+            style="@style/white_mini"
+            android:layout_width="250dp"
+            android:layout_height="30dp"
+            android:background="@drawable/shape_edittext_stoke_white_1"
+            android:hint="10kV测试线"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingStart="@dimen/uxsdk_6_dp"
+            android:singleLine="true"
+            android:textColorHint="@color/white"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <Spinner
+            android:id="@+id/spinner_line_name_info"
+            style="@style/white_mini"
+            android:layout_width="250dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/shape_spinner"
+            android:padding="@dimen/uxsdk_6_dp"
+            android:popupBackground="@drawable/spinner_popup_bg"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/edittext_line_name" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/uxsdk_0_5_dp"
+        android:layout_marginVertical="16dp"
+        android:background="@color/white2" />
+
+    <RelativeLayout
+        android:id="@+id/ly_tower_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_10"
+        android:gravity="center_vertical">
+
+        <TextView
+            style="@style/white_mini_bold"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_gravity="center"
+            android:text="塔号(当前塔)" />
+
+        <EditText
+            android:id="@+id/edittext_tower_name"
+            style="@style/white_mini"
+            android:layout_width="250dp"
+            android:layout_height="30dp"
+            android:layout_alignParentEnd="true"
+            android:background="@drawable/shape_edittext_stoke_white_1"
+            android:hint="#001"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingStart="@dimen/uxsdk_6_dp"
+            android:singleLine="true"
+            android:textColorHint="@color/white" />
+    </RelativeLayout>
+
+    <RelativeLayout
+        android:id="@+id/ly_next_tower_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_10"
+        android:gravity="center_vertical">
+
+        <TextView
+            style="@style/white_mini_bold"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_gravity="center"
+            android:text="塔号(下一基)" />
+
+        <EditText
+            android:id="@+id/edittext_next_tower_name"
+            style="@style/white_mini"
+            android:layout_width="250dp"
+            android:layout_height="30dp"
+            android:layout_alignParentEnd="true"
+            android:background="@drawable/shape_edittext_stoke_white_1"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingStart="@dimen/uxsdk_6_dp"
+            android:singleLine="true"
+            android:textColorHint="@color/white" />
+    </RelativeLayout>
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_wp_label"
+            style="@style/white_mini_bold"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="航迹"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/tv_wp_crt"
+            style="@style/white_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:text="匹配线路"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tv_wp_label" />
+
+        <Spinner
+            android:id="@+id/sp_wp_crt"
+            android:layout_width="250dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/spinner_popup_bg"
+            app:layout_constraintBottom_toBottomOf="@id/tv_wp_crt"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tv_wp_crt" />
+
+        <TextView
+            android:id="@+id/tv_wp_next"
+            style="@style/white_mini"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:layout_marginTop="10dp"
+            android:drawableEnd="@mipmap/icon_yes"
+            android:gravity="start|center_vertical"
+            android:text="下一基航迹"
+            app:layout_constraintStart_toStartOf="@id/tv_wp_crt"
+            app:layout_constraintTop_toBottomOf="@id/tv_wp_crt" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <TextView
+        android:id="@+id/ai_tower_record_wp_crt_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@android:color/white"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/ai_tower_record_wp_next_warn"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@android:color/holo_orange_dark"
+        android:visibility="gone" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/ll_lines_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/uxsdk_0_5_dp"
+                android:layout_marginVertical="@dimen/dp_10"
+                android:background="@color/color_878787" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/white_mini_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start"
+                    android:paddingVertical="@dimen/uxsdk_8_dp"
+                    android:text="杆塔属性" />
+
+                <com.airia.drone.ui.view.base.checkable.CheckableLayout
+                    android:id="@+id/ly_check_tower_attribute"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    app:checkableMultiChoice="true"
+                    app:darkMode="true">
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_tower_attribute_1"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="起始塔" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_tower_attribute_2"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="终端塔" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_tower_attribute_3"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="支出塔"
+                        android:visibility="gone" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_tower_attribute_4"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="交跨塔"
+                        android:visibility="gone" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_tower_attribute_5"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="台区塔"
+                        android:visibility="gone" />
+                </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/uxsdk_0_5_dp"
+                android:layout_marginVertical="@dimen/dp_10"
+                android:background="@color/color_878787"
+                android:visibility="invisible" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/white_mini_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:paddingVertical="@dimen/uxsdk_8_dp"
+                    android:text="杆塔类型" />
+
+                <com.airia.drone.ui.view.base.checkable.CheckableLayout
+                    android:id="@+id/ly_check_tower_type"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    app:checkableMultiChoice="false"
+                    app:darkMode="true">
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_zhixian"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="直线塔" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_naizhang"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="耐张塔" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_zhuanjiao"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="转角塔"
+                        android:visibility="gone" />
+                </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/label_check_fly_direction"
+                    style="@style/white_mini_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:paddingVertical="@dimen/uxsdk_8_dp"
+                    android:text="巡检方向" />
+
+                <com.airia.drone.ui.view.base.checkable.CheckableLayout
+                    android:id="@+id/ly_check_fly_direction"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end"
+                    app:checkableMultiChoice="false"
+                    app:darkMode="true">
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_fly_direction_left"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="左侧" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                        android:id="@+id/check_fly_direction_right"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                        android:text="右侧" />
+                </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/uxsdk_0_5_dp"
+                android:layout_marginVertical="@dimen/dp_10"
+                android:background="@color/color_878787"
+                android:visibility="gone" />
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/allow_down"
+                    style="@style/white_mini_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="下降高度"
+                    app:layout_constraintBottom_toBottomOf="@+id/switch_allow_down"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="@+id/switch_allow_down" />
+
+                <Switch
+                    android:id="@+id/switch_allow_down"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_switch"
+                    android:checked="true"
+                    android:thumbTint="@color/transparent"
+                    android:trackTint="@color/transparent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <TextView
+                    android:id="@+id/allow_down_des"
+                    style="@style/color_d4d4d4_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/dp_10"
+                    android:text="开启后：允许下降到离塔顶两米高度"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/switch_allow_down" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/uxsdk_0_5_dp"
+                android:layout_marginVertical="@dimen/dp_10"
+                android:background="@color/color_878787"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/ly_shot_others"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/ly_shot_others_normal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:id="@+id/allow_surround_tower_normal"
+                            style="@style/white_mini_bold"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="拍照方位"
+                            app:layout_constraintBottom_toBottomOf="@+id/ly_allow_surround_tower_normal"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="@+id/ly_allow_surround_tower_normal" />
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableLayout
+                            android:id="@+id/ly_allow_surround_tower_normal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:checkableMultiChoice="true"
+                            app:darkMode="true"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent">
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_front"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                                android:text="前" />
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_back"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                                android:text="后" />
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_left"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                                android:text="左" />
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_right"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="右" />
+                        </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/ly_shoot_next_tower"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/allow_shoot_next_tower"
+                            style="@style/white_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="拍摄通道"
+                            app:layout_constraintBottom_toBottomOf="@+id/switch_allow_shoot_next_tower"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="@+id/switch_allow_shoot_next_tower" />
+
+                        <Switch
+                            android:id="@+id/switch_allow_shoot_next_tower"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="27dp"
+                            android:layout_marginTop="@dimen/dp_5"
+                            android:background="@drawable/bg_switch"
+                            android:checked="true"
+                            android:thumbTint="@color/transparent"
+                            android:trackTint="@color/transparent"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <TextView
+                            android:id="@+id/allow_shoot_next_tower_des"
+                            style="@style/color_d4d4d4_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/dp_10"
+                            android:text="开启后：允许拍摄本塔到下一个塔的通道照片"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toBottomOf="@+id/switch_allow_shoot_next_tower" />
+
+                        <View
+                            android:id="@+id/divider_shoot_next_tower"
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/uxsdk_0_5_dp"
+                            android:layout_marginVertical="@dimen/dp_10"
+                            android:background="@color/color_878787"
+                            android:visibility="gone"
+                            app:layout_constraintTop_toBottomOf="@+id/allow_shoot_next_tower_des" />
+
+                        <LinearLayout
+                            android:id="@+id/ly_shoot_next_tower_pitch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/dp_10"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toBottomOf="@+id/divider_shoot_next_tower">
+
+                            <TextView
+                                style="@style/white_mini"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="start"
+                                android:text="拍摄通道云台俯仰角" />
+
+                            <com.airia.drone.ui.view.base.StepAdjustTextWidget
+                                android:id="@+id/view_tutorial_shoot_next_tower_pitch"
+                                style="@style/white_mini"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="end"
+                                app:darkMode="true" />
+                        </LinearLayout>
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ly_shot_others_diagonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:id="@+id/allow_surround_tower_diagonal"
+                            style="@style/white_mini_bold"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="拍照方位"
+                            app:layout_constraintBottom_toBottomOf="@+id/ly_allow_surround_tower_diagonal"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="@+id/ly_allow_surround_tower_diagonal" />
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableLayout
+                            android:id="@+id/ly_allow_surround_tower_diagonal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:checkableMultiChoice="true"
+                            app:darkMode="true"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent">
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_left_front"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                                android:text="左前" />
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_right_front"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                                android:text="右前" />
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_left_back"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="@dimen/uxsdk_8_dp"
+                                android:text="左后" />
+
+                            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                                android:id="@+id/check_allow_surround_tower_right_back"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="右后" />
+                        </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+
+                        <TextView
+                            android:id="@+id/allow_surround_tower_diagonal_des"
+                            style="@style/color_d4d4d4_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/dp_10"
+                            android:text="拍照方位：指允许飞至塔侧拍对角线绝缘子和导线"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toBottomOf="@+id/ly_allow_surround_tower_diagonal" />
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/ly_shoot_allow_fly_down"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/allow_shoot_fly_down"
+                            style="@style/white_mini_bold"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="下降拍照"
+                            app:layout_constraintBottom_toBottomOf="@+id/switch_allow_shoot_fly_down"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="@+id/switch_allow_shoot_fly_down" />
+
+                        <Switch
+                            android:id="@+id/switch_allow_shoot_fly_down"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_switch"
+                            android:checked="true"
+                            android:thumbTint="@color/transparent"
+                            android:trackTint="@color/transparent"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <TextView
+                            android:id="@+id/allow_shoot_fly_down_des"
+                            style="@style/color_d4d4d4_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/dp_10"
+                            android:text="开启后：允许下降至塔侧拍对角线绝缘子和导线的方位"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toBottomOf="@+id/switch_allow_shoot_fly_down" />
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ll_shoot_count"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/ly_fly_speed">
+
+                    <TextView
+                        android:id="@+id/tv_tower_side_shoot_count"
+                        style="@style/white_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="start"
+                        android:text="每一侧需要的拍照层数" />
+
+                    <com.airia.drone.ui.view.base.StepAdjustTextWidget
+                        android:id="@+id/view_tutorial_tower_side_shoot_count"
+                        style="@style/white_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="end"
+                        app:darkMode="true" />
+
+                </LinearLayout>
+
+                <RelativeLayout
+                    android:id="@+id/ly_shoot_bianyaqi"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/allow_shoot_bianyaqi"
+                        style="@style/white_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentStart="true"
+                        android:text="拍摄塔上设备" />
+
+                    <Switch
+                        android:id="@+id/switch_allow_shoot_bianyaqi"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:background="@drawable/bg_switch"
+                        android:showText="false"
+                        android:thumbTint="@color/transparent"
+                        android:trackTint="@color/transparent" />
+
+                    <TextView
+                        android:id="@+id/tv_device_gimbal_pitch"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@id/allow_shoot_bianyaqi"
+                        android:layout_alignParentLeft="true"
+                        android:layout_marginTop="15dp"
+                        android:text="起始云台俯角: "
+                        android:visibility="gone" />
+
+                    <EditText
+                        android:id="@+id/et_device_gimbal_pitch"
+                        style="@style/white_mini"
+                        android:layout_width="60dp"
+                        android:layout_height="wrap_content"
+                        android:layout_alignTop="@id/tv_device_gimbal_pitch"
+                        android:layout_marginLeft="5dp"
+                        android:layout_toRightOf="@id/tv_device_gimbal_pitch"
+                        android:background="@drawable/shape_edittext_stoke_white_1"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberSigned"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:text="-40"
+                        android:textColorHint="@color/white"
+                        android:visibility="gone" />
+                </RelativeLayout>
+
+                <RelativeLayout
+                    android:id="@+id/ly_shoot_tower_no"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="@dimen/dp_10"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+
+                    <View
+                        android:id="@+id/divider_shoot_tower_no"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/uxsdk_0_5_dp"
+                        android:layout_alignParentTop="true"
+                        android:layout_marginBottom="@dimen/dp_10"
+                        android:background="@color/color_878787" />
+
+                    <TextView
+                        android:id="@+id/allow_shoot_tower_no"
+                        style="@style/white_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@+id/divider_shoot_tower_no"
+                        android:layout_alignParentStart="true"
+                        android:text="拍摄塔号牌" />
+
+                    <Switch
+                        android:id="@+id/switch_allow_shoot_tower_no"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@+id/divider_shoot_tower_no"
+                        android:layout_alignParentEnd="true"
+                        android:background="@drawable/bg_switch"
+                        android:checked="false"
+                        android:showText="false"
+                        android:thumbTint="@color/transparent"
+                        android:trackTint="@color/transparent"
+                        android:visibility="visible" />
+
+                </RelativeLayout>
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/ct_tower_no"
+                    android:layout_width="match_parent"
+                    android:layout_height="320dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/tv_no_position"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="拍照方位:塔号牌拍摄的方位"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableLayout
+                        android:id="@+id/cl_no_left"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:layout_marginRight="15dp"
+                        app:checkableMultiChoice="true"
+                        app:darkMode="true"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/tv_no_position">
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                            android:id="@+id/ct_no_leftF"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/uxsdk_10_dp"
+                            android:padding="5dp"
+                            android:text="左前" />
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                            android:id="@+id/ct_no_leftM"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/uxsdk_10_dp"
+                            android:padding="5dp"
+                            android:text="左中" />
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                            android:id="@+id/ct_no_leftB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/uxsdk_10_dp"
+                            android:padding="5dp"
+                            android:text="左后" />
+
+                    </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+                    <com.airia.drone.ui.view.base.checkable.CheckableLayout
+                        android:id="@+id/cl_no_right"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:layout_marginRight="15dp"
+                        app:checkableMultiChoice="true"
+                        app:darkMode="true"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/cl_no_left">
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                            android:id="@+id/ct_no_rightF"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/uxsdk_10_dp"
+                            android:padding="5dp"
+                            android:text="右前" />
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                            android:id="@+id/ct_no_rightM"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/uxsdk_10_dp"
+                            android:padding="5dp"
+                            android:text="右中" />
+
+                        <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                            android:id="@+id/ct_no_rightB"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/uxsdk_10_dp"
+                            android:padding="5dp"
+                            android:text="右后" />
+
+                    </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+
+                    <TextView
+                        android:id="@+id/tv_no_position_des"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="25dp"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:text="拍照方位：塔号牌拍摄的方位"
+                        android:visibility="gone"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/cl_no_right" />
+
+
+                    <TextView
+                        android:id="@+id/tv_side_distance"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:text="塔侧距离: "
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/tv_no_position_des" />
+
+                    <EditText
+                        android:id="@+id/et_side_distance"
+                        style="@style/white_mini"
+                        android:layout_width="60dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:background="@drawable/shape_edittext_stoke_white_1"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberDecimal"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:text="4.0"
+                        android:textColorHint="@color/white"
+                        app:layout_constraintLeft_toRightOf="@id/tv_side_distance"
+                        app:layout_constraintTop_toBottomOf="@id/tv_no_position_des" />
+
+                    <TextView
+                        android:id="@+id/tv_side_distance_des"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="5dp"
+                        android:layout_marginTop="20dp"
+                        android:text="米"
+                        app:layout_constraintLeft_toRightOf="@id/et_side_distance"
+                        app:layout_constraintTop_toBottomOf="@id/tv_no_position_des" />
+
+
+                    <TextView
+                        android:id="@+id/tv_down_distance"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="50dp"
+                        android:layout_marginTop="20dp"
+                        android:text="下降距离: "
+                        app:layout_constraintLeft_toRightOf="@id/tv_side_distance_des"
+                        app:layout_constraintTop_toBottomOf="@id/tv_no_position_des" />
+
+                    <EditText
+                        android:id="@+id/et_down_distance"
+                        style="@style/white_mini"
+                        android:layout_width="60dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="15dp"
+                        android:background="@drawable/shape_edittext_stoke_white_1"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberDecimal"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:text="2.0"
+                        android:textColorHint="@color/white"
+                        app:layout_constraintLeft_toRightOf="@id/tv_down_distance"
+                        app:layout_constraintTop_toBottomOf="@id/tv_no_position_des" />
+
+                    <TextView
+                        android:id="@+id/tv_down_distance_des"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="5dp"
+                        android:layout_marginTop="20dp"
+                        android:text="米"
+                        app:layout_constraintLeft_toRightOf="@id/et_down_distance"
+                        app:layout_constraintTop_toBottomOf="@id/tv_no_position_des" />
+
+                    <TextView
+                        android:id="@+id/tv_no_gimbal_pitch"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="25dp"
+                        android:text="云台俯角: "
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/tv_side_distance" />
+
+                    <EditText
+                        android:id="@+id/et_no_gimbal_pitch"
+                        style="@style/white_mini"
+                        android:layout_width="60dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="15dp"
+                        android:background="@drawable/shape_edittext_stoke_white_1"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberSigned"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:text="-60"
+                        android:textColorHint="@color/white"
+                        app:layout_constraintLeft_toRightOf="@id/tv_no_gimbal_pitch"
+                        app:layout_constraintTop_toBottomOf="@id/tv_side_distance" />
+
+                    <TextView
+                        android:id="@+id/tv_no_shot_strategy"
+                        style="@style/color_d4d4d4_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:text="拍照策略:"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_no_gimbal_pitch" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_no_shot_strategy"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="15dp"
+                        android:layout_marginLeft="20dp"
+                        android:orientation="horizontal"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_no_shot_strategy">
+
+                        <RadioButton
+                            android:id="@+id/rb_no_first"
+                            style="@style/white_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:buttonTint="@color/white"
+                            android:checked="true"
+                            android:text="策略一" />
+
+                        <RadioButton
+                            android:id="@+id/rb_no_second"
+                            style="@style/white_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="10dp"
+                            android:buttonTint="@color/white"
+                            android:text="策略二" />
+
+                    </RadioGroup>
+
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/grey_e9eaee" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="60dp">
+
+        <TextView
+            android:id="@+id/tv_negative"
+            style="@style/red_ff3e3e_medium"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="放弃本塔"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/grey_e9eaee"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_positive"
+            style="@style/color_D8EBFF_medium_bold"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="确认设置(C2)" />
+    </LinearLayout>
+</LinearLayout>

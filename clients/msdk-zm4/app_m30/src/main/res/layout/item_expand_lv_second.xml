@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/uxsdk_41_dp">
+
+    <ImageView
+        android:id="@+id/iv_expand"
+        android:layout_width="@dimen/uxsdk_22_dp"
+        android:layout_height="@dimen/uxsdk_22_dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/group_indicator" />
+
+    <CheckBox
+        android:id="@+id/cb"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_5"
+        android:focusable="false" />
+
+    <ImageView
+        android:id="@+id/iv_folder"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@mipmap/ic_select_flight_folder" />
+
+    <TextView
+        android:id="@+id/tv"
+        style="@style/black_222222_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:text="我是航线名" />
+
+    <TextView
+        style="@style/black_222222_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_5"
+        android:text=" ( " />
+
+    <TextView
+        android:id="@+id/size"
+        style="@style/black_222222_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="10" />
+
+    <TextView
+        style="@style/black_222222_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text=" ) " />
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_gravity="center_vertical"
+        android:layout_marginStart="@dimen/dp_5"
+        android:layout_weight="1"
+        android:background="@color/grey_e9eaee" />
+
+</LinearLayout>

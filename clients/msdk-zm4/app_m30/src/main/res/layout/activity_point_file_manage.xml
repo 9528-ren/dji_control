@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".ui.flightpath.activity.PointFileManageActivity">
+
+
+    <TextView
+        android:id="@+id/tv_point_file_manage_back"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_33"
+        android:layout_marginTop="@dimen/dp_20"
+        android:background="@color/white"
+        android:drawableStart="@mipmap/icon_black_left"
+        android:drawablePadding="@dimen/dp_10"
+        android:gravity="center_vertical"
+        android:paddingBottom="@dimen/dp_10"
+        android:text="航迹管理"
+        android:textColor="@color/black"
+        android:textSize="@dimen/dp_20" />
+
+
+    <androidx.appcompat.widget.SearchView
+        android:id="@+id/sv_point_file_filter"
+        android:layout_width="300dp"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_marginTop="@dimen/dp_10"
+        android:layout_marginEnd="30dp"
+        android:background="@drawable/shape_edittext_stoke_gray"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        app:iconifiedByDefault="false"
+        app:queryHint="输入搜索内容" />
+
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rcv_point_file_map"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_below="@+id/tv_point_file_manage_back"
+        android:layout_marginTop="@dimen/dp_5"
+        android:layout_marginBottom="130dp" />
+
+
+    <Button
+        android:id="@+id/btn_load_point_file"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_33"
+        android:layout_marginBottom="@dimen/dp_10"
+        android:layout_above="@+id/btn_delete_point_file"
+        android:background="@drawable/shape_circle_head_blue_button"
+        android:text="导入"
+        android:textColor="@color/white"
+        android:textSize="@dimen/dp_20"
+        android:visibility="invisible" />
+
+    <Button
+        android:id="@+id/btn_delete_point_file"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_marginHorizontal="@dimen/dp_33"
+        android:layout_marginBottom="15dp"
+        android:background="@drawable/shape_circle_head_red_button"
+        android:text="删除"
+        android:textColor="@color/white"
+        android:textSize="@dimen/dp_20"
+        android:visibility="invisible" />
+
+
+</RelativeLayout>

@@ -1,0 +1,773 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_white_2">
+
+    <include
+        android:id="@+id/dialog_ly_title"
+        layout="@layout/dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_16" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="300dp"
+        android:layout_below="@+id/dialog_ly_title"
+        android:layout_marginStart="@dimen/dp_20"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="@dimen/dp_20"
+        android:scrollbarSize="4dp"
+        android:scrollbarThumbVertical="@color/colorAccent"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/ll_dialog_mission_setting"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ll_dialog_groundAlt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:id="@+id/tv_groundAlt"
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="地面海拔高度"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <EditText
+                    android:id="@+id/edittext_groundAlt"
+                    style="@style/black_222222_small"
+                    android:layout_width="98.5dp"
+                    android:layout_height="24dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/shape_edittext_stoke_gray_1"
+                    android:enabled="false"
+                    android:importantForAutofill="no"
+                    android:inputType="numberSigned"
+                    android:paddingStart="6dp"
+                    android:textAlignment="textStart"
+                    app:layout_constraintStart_toStartOf="@+id/tv_groundAlt"
+                    app:layout_constraintTop_toBottomOf="@+id/tv_groundAlt" />
+
+                <TextView
+                    android:id="@+id/tv_groundAlt_m"
+                    style="@style/black_222222_small_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="米"
+                    app:layout_constraintBottom_toBottomOf="@+id/edittext_groundAlt"
+                    app:layout_constraintStart_toEndOf="@+id/edittext_groundAlt"
+                    app:layout_constraintTop_toTopOf="@+id/edittext_groundAlt" />
+
+                <TextView
+                    android:id="@+id/tv_highest_alt"
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="26dp"
+                    android:text="最高航点高度"
+                    app:layout_constraintStart_toEndOf="@+id/tv_groundAlt_m"
+                    app:layout_constraintTop_toTopOf="@+id/tv_groundAlt" />
+
+                <EditText
+                    android:id="@+id/edittext_highest_alt"
+                    style="@style/black_222222_small"
+                    android:layout_width="98.5dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/shape_edittext_stoke_gray_1"
+                    android:enabled="false"
+                    android:importantForAutofill="no"
+                    android:inputType="numberSigned"
+                    android:paddingStart="6dp"
+                    android:textAlignment="textStart"
+                    app:layout_constraintStart_toStartOf="@+id/tv_highest_alt"
+                    app:layout_constraintTop_toTopOf="@+id/edittext_groundAlt" />
+
+                <TextView
+                    android:id="@+id/tv_highest_alt_m"
+                    style="@style/black_222222_small_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="米"
+                    app:layout_constraintBottom_toBottomOf="@+id/edittext_highest_alt"
+                    app:layout_constraintStart_toEndOf="@+id/edittext_highest_alt"
+                    app:layout_constraintTop_toTopOf="@+id/edittext_highest_alt" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ll_dialog_takeOff_alt"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_takeoff_Alt"
+                    style="@style/red_ff3e3e_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="*起飞高度"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <EditText
+                    android:id="@+id/edittext_takeoff_Alt"
+                    style="@style/black_222222_small"
+                    android:layout_width="98.5dp"
+                    android:layout_height="24dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/shape_edittext_stoke_gray_1"
+                    android:importantForAutofill="no"
+                    android:inputType="numberDecimal"
+                    android:paddingStart="6dp"
+                    android:text="60"
+                    android:textAlignment="textStart"
+                    app:layout_constraintStart_toStartOf="@+id/tv_takeoff_Alt"
+                    app:layout_constraintTop_toBottomOf="@+id/tv_takeoff_Alt" />
+
+                <TextView
+                    android:id="@+id/tv_takeoff_Alt_m"
+                    style="@style/black_222222_small_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="米"
+                    app:layout_constraintBottom_toBottomOf="@+id/edittext_takeoff_Alt"
+                    app:layout_constraintStart_toEndOf="@+id/edittext_takeoff_Alt"
+                    app:layout_constraintTop_toTopOf="@+id/edittext_takeoff_Alt" />
+
+                <TextView
+                    android:id="@+id/tv_goHome_Alt"
+                    style="@style/red_ff3e3e_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="26dp"
+                    android:text="*返航高度"
+                    app:layout_constraintStart_toEndOf="@+id/tv_takeoff_Alt_m"
+                    app:layout_constraintTop_toTopOf="@+id/tv_takeoff_Alt" />
+
+                <EditText
+                    android:id="@+id/edittext_goHome_Alt"
+                    style="@style/black_222222_small"
+                    android:layout_width="98.5dp"
+                    android:layout_height="24dp"
+                    android:background="@drawable/shape_edittext_stoke_gray_1"
+                    android:importantForAutofill="no"
+                    android:inputType="numberDecimal"
+                    android:paddingStart="6dp"
+                    android:text="90"
+                    android:textAlignment="textStart"
+                    app:layout_constraintStart_toStartOf="@+id/tv_goHome_Alt"
+                    app:layout_constraintTop_toTopOf="@+id/edittext_takeoff_Alt" />
+
+                <TextView
+                    android:id="@+id/tv_goHome_Alt_m"
+                    style="@style/black_222222_small_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="米"
+                    app:layout_constraintBottom_toBottomOf="@+id/edittext_goHome_Alt"
+                    app:layout_constraintStart_toEndOf="@+id/edittext_goHome_Alt"
+                    app:layout_constraintTop_toTopOf="@+id/edittext_goHome_Alt" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <TextView
+                android:id="@+id/tv_dialog_mission_alt_setting_alert"
+                style="@style/red_ff3e3e_small_bold"
+                android:layout_width="wrap_content"
+                android:layout_height="20dp"
+                android:layout_marginTop="12dp"
+                android:text="高度设置有风险，请仔细检查"
+                android:visibility="invisible" />
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_fly_speed"
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="飞行速度"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+
+                <SeekBar
+                    android:id="@+id/seekbar_dialog_mission_flight_speed"
+                    android:layout_width="178dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:layout_marginTop="9dp"
+                    android:max="15"
+                    android:min="1"
+                    android:progress="3"
+                    android:progressDrawable="@drawable/seek_bar_progress_blue"
+                    android:thumb="@drawable/seek_thumb_white_blue"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/tv_fly_speed" />
+
+                <LinearLayout
+                    android:id="@+id/ly_set_fly_speed"
+                    android:layout_width="49dp"
+                    android:layout_height="20dp"
+                    android:background="@drawable/shape_corner_all_e4e7ed"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    app:layout_constraintBottom_toBottomOf="@+id/seekbar_dialog_mission_flight_speed"
+                    app:layout_constraintStart_toEndOf="@+id/seekbar_dialog_mission_flight_speed"
+                    app:layout_constraintTop_toTopOf="@+id/seekbar_dialog_mission_flight_speed">
+
+                    <ImageView
+                        android:id="@+id/iv_fly_speed_plus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/ic_plus" />
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="10dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@color/grey_2e3c3c43" />
+
+                    <ImageView
+                        android:id="@+id/iv_fly_speed_minus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/ic_minus" />
+
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_dialog_mission_speed"
+                    style="@style/black_222222_small_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:layout_marginStart="10dp"
+                    android:text="3 米/秒"
+                    app:layout_constraintBottom_toBottomOf="@+id/seekbar_dialog_mission_flight_speed"
+                    app:layout_constraintStart_toEndOf="@+id/ly_set_fly_speed"
+                    app:layout_constraintTop_toTopOf="@+id/seekbar_dialog_mission_flight_speed" />
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="19dp"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="飞行时机头模式选择" />
+
+                <RadioGroup
+                    android:id="@+id/rg_head_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rb_head_mode_along"
+                        style="@style/black_222222_small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="飞行时朝下一个点，到点转头" />
+
+                    <RadioButton
+                        android:id="@+id/rb_head_mode_rotate"
+                        style="@style/black_222222_small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="飞行时转头，提前转到拍照角度" />
+                </RadioGroup>
+
+            </LinearLayout>
+
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_16"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="飞行时云台模式选择" />
+
+                <RadioGroup
+                    android:id="@+id/rg_gimbal_pitch_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rb_gimbal_pitch_mode_along"
+                        style="@style/black_222222_small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="飞行时朝向正前方，到点后转云台" />
+
+                    <RadioButton
+                        android:id="@+id/rb_gimbal_pitch_mode_rotate"
+                        style="@style/black_222222_small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="飞行时转云台，提前转到拍照角度" />
+                </RadioGroup>
+
+            </LinearLayout>
+
+            <TextView
+                style="@style/grey_7A7F8B_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_16"
+                android:text="功能选择" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:orientation="horizontal">
+
+                <CheckBox
+                    android:id="@+id/cb_rectify_enable"
+                    style="@style/black_222222_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:checked="true"
+                    android:text="智能纠偏" />
+
+                <CheckBox
+                    android:id="@+id/cb_focus_auto"
+                    style="@style/black_222222_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="15dp"
+                    android:layout_weight="1"
+                    android:checked="true"
+                    android:text="智能调光" />
+
+                <CheckBox
+                    android:id="@+id/cb_spot_check"
+                    style="@style/cb_text_color_able_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="15dp"
+                    android:layout_weight="1"
+                    android:checked="false"
+                    android:text="精准调光"
+                    android:visibility="gone" />
+
+                <CheckBox
+                    android:id="@+id/cb_defect_enable"
+                    style="@style/cb_text_color_able_small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="15dp"
+                    android:checked="false"
+                    android:text="缺陷检测" />
+            </LinearLayout>
+
+            <CheckBox
+                android:id="@+id/cb_ai_contrast"
+                style="@style/cb_text_color_able_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="false"
+                android:text="AI效果对比" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_12"
+                android:background="#F2F3F5"
+                android:orientation="vertical"
+                android:padding="9dp">
+
+                <LinearLayout
+                    android:id="@+id/ll_dialog_mission_rectify"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/grey_7A7F8B_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="纠偏时间:" />
+
+
+                    <SeekBar
+                        android:id="@+id/seekbar_dialog_mission_rectify_time"
+                        android:layout_width="114dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:max="35"
+                        android:min="5"
+                        android:progress="12"
+                        android:progressDrawable="@drawable/seek_bar_progress_blue"
+                        android:thumb="@drawable/seek_thumb_white_blue" />
+
+                    <LinearLayout
+                        android:id="@+id/ly_set_rectify_time"
+                        android:layout_width="49dp"
+                        android:layout_height="20dp"
+                        android:background="@drawable/shape_corner_all_e4e7ed"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/iv_rectify_time_plus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/ic_plus" />
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="10dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@color/grey_2e3c3c43" />
+
+                        <ImageView
+                            android:id="@+id/iv_rectify_time_minus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/ic_minus" />
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_dialog_mission_rectify_time"
+                        style="@style/black_222222_small_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="10dp"
+                        android:text="1.2 秒" />
+
+                </LinearLayout>
+
+
+                <LinearLayout
+                    android:id="@+id/ll_dialog_mission_ev"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="17.5dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/grey_7A7F8B_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="调光系数:" />
+
+                    <SeekBar
+                        android:id="@+id/seekbar_dialog_mission_ev_steps"
+                        android:layout_width="114dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:max="9"
+                        android:min="0"
+                        android:progress="0"
+                        android:progressDrawable="@drawable/seek_bar_progress_blue"
+                        android:thumb="@drawable/seek_thumb_white_blue" />
+
+                    <LinearLayout
+                        android:id="@+id/ly_set_ev_steps"
+                        android:layout_width="49dp"
+                        android:layout_height="20dp"
+                        android:background="@drawable/shape_corner_all_e4e7ed"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:id="@+id/iv_ev_steps_plus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/ic_plus" />
+
+                        <View
+                            android:layout_width="1dp"
+                            android:layout_height="10dp"
+                            android:layout_marginStart="6dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@color/grey_2e3c3c43" />
+
+                        <ImageView
+                            android:id="@+id/iv_ev_steps_minus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/ic_minus" />
+
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_dialog_mission_ev_steps"
+                        style="@style/black_222222_small_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="10dp"
+                        android:text="0" />
+
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="35dp"
+                android:layout_marginTop="@dimen/dp_5"
+                android:orientation="horizontal">
+
+                <CheckBox
+                    android:id="@+id/cb_record_video"
+                    style="@style/black_222222_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/uxsdk_15_dp"
+                    android:layout_weight="1"
+                    android:checked="false"
+                    android:text="采集数据"
+                    android:visibility="gone" />
+
+                <CheckBox
+                    android:id="@+id/cb_thermal_need"
+                    style="@style/black_222222_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:checked="false"
+                    android:text="红外照片" />
+
+                <CheckBox
+                    android:id="@+id/cb_use_NPU"
+                    style="@style/cb_text_color_able_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="15dp"
+                    android:layout_weight="1"
+                    android:checked="false"
+                    android:enabled="false"
+                    android:text="高性能"
+                    android:visibility="gone" />
+
+                <CheckBox
+                    android:id="@+id/cb_watch_rtk"
+                    style="@style/cb_text_color_able_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="15dp"
+                    android:layout_weight="1"
+                    android:checked="false"
+                    android:enabled="false"
+                    android:text="严格监控RTK" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="35dp"
+                android:layout_marginTop="@dimen/dp_5"
+                android:orientation="horizontal">
+
+                <CheckBox
+                    android:id="@+id/cb_detour"
+                    style="@style/cb_text_color_able_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:checked="false"
+                    android:enabled="false"
+                    android:text="开启绕障"
+                    android:visibility="visible" />
+
+                <CheckBox
+                    android:id="@+id/cb_reverse_waypoints"
+                    style="@style/cb_text_color_able_small"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="15dp"
+                    android:layout_weight="1"
+                    android:checked="false"
+                    android:text="逆序飞行"
+                    android:visibility="visible" />
+
+            </LinearLayout>
+
+            <CheckBox
+                android:id="@+id/cb_only_show_next_tower"
+                style="@style/cb_text_color_able_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_5"
+                android:checked="false"
+                android:text="只拍通道"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_16"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="线路选择"
+                    android:textColor="@color/black" />
+
+                <RadioGroup
+                    android:id="@+id/rg_model"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rb_model_pd"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="配电"
+                        android:textColor="@color/black" />
+
+                    <RadioButton
+                        android:id="@+id/rb_model_sd"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="35dp"
+                        android:text="输电"
+                        android:textColor="@color/black" />
+                </RadioGroup>
+
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_16"
+                android:background="@color/grey_e9eaee" />
+
+            <TextView
+                android:id="@+id/tv_dialog_mission_load_waypoints"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="5dp"
+                android:gravity="center"
+                android:padding="@dimen/dp_16"
+                android:background="@drawable/selector_button_white_blue"
+                android:text="确认"
+                android:textColor="@color/btn_blue" />
+        </LinearLayout>
+    </ScrollView>
+
+
+    <RelativeLayout
+        android:id="@+id/rl_dialog_mission_uploading"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/dialog_ly_title"
+        android:layout_marginTop="@dimen/uxsdk_21_dp"
+        android:background="@color/white"
+        android:visibility="gone">
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/nestSV"
+            android:layout_width="match_parent"
+            android:layout_height="200dp"
+            android:layout_marginHorizontal="@dimen/dp_20"
+            android:scrollbars="vertical">
+
+            <TextView
+                android:id="@+id/tv_dialog_mission_brief_info"
+                style="@style/black_222222_mini"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/dp_20"
+                android:gravity="center"
+                android:text="----"
+                android:textAlignment="viewStart"
+                tools:ignore="RtlCompat" />
+        </androidx.core.widget.NestedScrollView>
+
+        <LinearLayout
+            android:id="@+id/ly_progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/nestSV"
+            android:layout_margin="@dimen/dp_20">
+
+            <ProgressBar
+                android:id="@+id/pb_dialog_progress"
+                style="@style/MyProgressBar"
+                android:layout_width="0dp"
+                android:layout_height="8dp"
+                android:layout_weight="1"
+                android:progress="0"
+                android:textAlignment="viewStart"
+                android:textDirection="firstStrongLtr" />
+
+            <TextView
+                android:id="@+id/tv_dialog_mission_uploading_progress_tip"
+                style="@style/black_222222_mini_bold"
+                android:layout_width="wrap_content"
+                android:layout_height="25dp"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="--- " />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0.5dp"
+            android:layout_marginTop="@dimen/uxsdk_19_dp"
+            android:background="@color/grey_e9eaee" />
+
+        <TextView
+            android:id="@+id/btn_dialog_mission_start"
+            style="@style/selector_menu_text_small"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_below="@+id/ly_progress"
+            android:layout_marginHorizontal="@dimen/dp_33"
+            android:layout_marginBottom="18dp"
+            android:background="@drawable/selector_button_blue_gray_enable"
+            android:enabled="false"
+            android:gravity="center"
+            android:text="启动任务" />
+    </RelativeLayout>
+
+</RelativeLayout>

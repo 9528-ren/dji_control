@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/rtmp_link"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="RTMP直播链接"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_rtmp_link"
+            app:layout_constraintBottom_toBottomOf="@+id/et_rtmp_link" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="rtmp://"
+            app:layout_constraintEnd_toStartOf="@+id/et_rtmp_link"
+            app:layout_constraintTop_toTopOf="@+id/et_rtmp_link"
+            app:layout_constraintBottom_toBottomOf="@+id/et_rtmp_link" />
+
+        <EditText
+            android:id="@+id/et_rtmp_link"
+            android:layout_width="320dp"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <View
+            android:id="@+id/divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_rtmp_link"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/bite_rate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="推流码率（单位kbit/s）"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_bite_rate"
+            app:layout_constraintBottom_toBottomOf="@+id/et_bite_rate" />
+
+        <EditText
+            android:id="@+id/et_bite_rate"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider" />
+
+        <View
+            android:id="@+id/divider2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_bite_rate"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/video_resolution"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="视频尺寸"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/spinner_video_resolution"
+            app:layout_constraintBottom_toBottomOf="@+id/spinner_video_resolution" />
+
+        <Spinner
+            android:id="@+id/spinner_video_resolution"
+            android:layout_width="150dp"
+            android:textAlignment="center"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:entries="@array/string_array_default_live_video_resolution"
+            app:layout_constraintTop_toBottomOf="@+id/divider2" />
+
+        <View
+            android:id="@+id/divider3"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_video_resolution"
+            android:background="@color/gray_light_divider_line" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:layout_constraintTop_toBottomOf="@+id/divider3"
+            android:layout_marginTop="@dimen/dp_10"
+            android:id="@+id/ly_mimetype"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintBottom_toBottomOf="parent"
+                android:text="视频类型"
+                android:textColor="@color/white"
+                android:textSize="13dp" />
+
+            <RadioGroup
+                android:id="@+id/rg_mimetype"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                android:checkedButton="@+id/rb_h264"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/rb_h264"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="原始视频"
+                    android:textColor="@color/white"
+                    android:layout_marginEnd="@dimen/dp_10" />
+
+                <RadioButton
+                    android:id="@+id/rb_h265"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/white"
+                    android:text="压缩视频" />
+            </RadioGroup>
+
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <View
+            android:id="@+id/divider4"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/ly_mimetype"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/publish_url"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="publish链接"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_publish_url"
+            app:layout_constraintBottom_toBottomOf="@+id/et_publish_url" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="http://"
+            app:layout_constraintEnd_toStartOf="@+id/et_publish_url"
+            app:layout_constraintTop_toTopOf="@+id/et_publish_url"
+            app:layout_constraintBottom_toBottomOf="@+id/et_publish_url" />
+
+        <EditText
+            android:id="@+id/et_publish_url"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider4" />
+
+        <View
+            android:id="@+id/divider5"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_publish_url"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/save_rtmp"
+            android:layout_width="wrap_content"
+            android:paddingEnd="@dimen/dp_40"
+            android:paddingTop="@dimen/dp_16"
+            android:paddingBottom="@dimen/dp_16"
+            android:paddingStart="@dimen/dp_40"
+            android:layout_height="wrap_content"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:textColor="@color/blue"
+            android:background="@drawable/bg_rename"
+            android:layout_marginTop="@dimen/dp_40"
+            app:layout_constraintTop_toBottomOf="@+id/divider5"
+            android:text="保存" />
+
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rl_item_point_file_map_bg"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/selector_bg_point_file_map"
+    android:padding="@dimen/dp_10">
+
+    <RelativeLayout
+        android:id="@+id/rl_left_part"
+        android:layout_width="80dp"
+        android:layout_height="80dp">
+
+        <ImageView
+            android:id="@+id/rl_load_point_file"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@mipmap/ic_file_import" />
+
+        <com.amap.api.maps.TextureMapView
+            android:id="@+id/TextureMapView_point_file"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView
+            android:id="@+id/tv_map_hint"
+            style="@style/white_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_alignParentBottom="true"
+            android:background="@drawable/shape_dark_blue_all_corner"
+            android:text="航迹" />
+    </RelativeLayout>
+
+
+    <TextView
+        android:id="@+id/tv_point_file_load"
+        style="@style/black_222222_small_bold"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_10"
+        android:layout_toEndOf="@id/rl_left_part"
+        android:text="文件导入" />
+
+    <TextView
+        android:id="@+id/tv_point_file_description"
+        style="@style/grey_7A7F8B_mini"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/tv_point_file_load"
+        android:layout_alignStart="@+id/tv_point_file_load"
+        android:layout_marginTop="6dp"
+        android:text="支持trl和kml格式" />
+
+    <TextView
+        android:id="@+id/tv_point_file_position"
+        style="@style/grey_7A7F8B_mini"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/tv_point_file_description"
+        android:layout_alignStart="@+id/tv_point_file_load"
+        android:layout_marginTop="6dp"
+        android:text="江苏省南京市江宁区麒麟街道人工智能产业园" />
+
+    <CheckBox
+        android:id="@+id/cb_file_choose"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentEnd="true" />
+
+</RelativeLayout>

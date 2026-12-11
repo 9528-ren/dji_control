@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <CheckBox
+        android:id="@+id/cb_tower_item_choose"
+        style="@style/selector_cb_textcolor_mini"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:button="@null"
+        android:drawableStart="@drawable/selector_checkbox"
+        android:drawablePadding="@dimen/dp_10"
+        android:maxLines="3"
+        android:minWidth="200dp"
+        android:text="#001" />
+
+</RelativeLayout>

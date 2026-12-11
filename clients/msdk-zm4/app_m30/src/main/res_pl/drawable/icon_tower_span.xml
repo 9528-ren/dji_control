@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M29.2584,23.822L26.3066,23.822L27.1136,1L28.4515,1L29.2584,23.822Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M34.6349,3.71484L20.9307,3.71484L20.9307,5.58429L34.6349,5.58429V3.71484Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M35.5036,9.58203L20.0625,9.58203L20.0625,11.4515L35.5036,11.4515V9.58203Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M22.1934,2.4751L20.4424,2.4751V3.27997L22.1934,3.27997V2.4751Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M21.7051,3.27197L20.9316,3.27197V3.71515L21.7051,3.71515V3.27197Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M21.7051,1.96924L20.9316,1.96924V2.47514L21.7051,2.47514V1.96924Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M21.3174,8.34229L19.5664,8.34229V9.14716L21.3174,9.14716V8.34229Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M20.8292,9.13916L20.0557,9.13916V9.58234L20.8292,9.58234V9.13916Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M20.8292,7.83643L20.0557,7.83643V8.34233L20.8292,8.34233V7.83643Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M36,8.34229L34.249,8.34229V9.14716L36,9.14716V8.34229Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M35.5118,9.13916L34.7383,9.13916V9.58234L35.5118,9.58234V9.13916Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M35.5118,7.83643L34.7383,7.83643V8.34233L35.5118,8.34233V7.83643Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M35.125,2.4751L33.374,2.4751V3.27997L35.125,3.27997V2.4751Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M34.6368,3.27197L33.8633,3.27197V3.71515L34.6368,3.71515V3.27197Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M34.6368,1.96924L33.8633,1.96924V2.47514L34.6368,2.47514V1.96924Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M19.1553,9.06948C19.1553,9.06948 20.8145,12.4871 26.8145,11.4871C32.8145,10.4871 34.2859,2.97314 34.2859,2.97314"
+        android:strokeColor="@color/tower_span_blue"
+        android:strokeLineCap="round"
+        android:strokeWidth="1" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M20.3057,16.3653C20.3057,16.3653 22.5002,18.9999 27.5002,17.9999C32.5002,16.9999 35.1915,8.75098 35.1915,8.75098"
+        android:strokeColor="@color/tower_span_blue"
+        android:strokeLineCap="round"
+        android:strokeWidth="1" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3.19336,9.31233C3.19336,9.31233 4.61704,12.6253 11.5419,12.0021C18.4667,11.379 21.3103,3.02588 21.3103,3.02588"
+        android:strokeColor="@color/tower_span_blue"
+        android:strokeLineCap="round"
+        android:strokeWidth="1" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M2.10254,16.5853C2.10254,16.5853 5.25418,19.7369 11.7999,18.3631C18.3456,16.9893 20.4467,8.9082 20.4467,8.9082"
+        android:strokeColor="@color/tower_span_blue"
+        android:strokeLineCap="round"
+        android:strokeWidth="1" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M13.05,35.0002L9.38086,35.0002L10.3838,6.63135L12.047,6.63135L13.05,35.0002Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M19.7314,10.0054L2.69629,10.0054L2.69629,12.3291L19.7314,12.3291L19.7314,10.0054Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M20.8103,17.2993L1.61621,17.2993L1.61621,19.6231L20.8103,19.6231L20.8103,17.2993Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M4.26543,8.46436L2.08887,8.46436L2.08887,9.46503L4.26543,9.46503L4.26543,8.46436Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M3.65833,9.45459L2.69727,9.45459L2.69727,10.0056L3.65833,10.0056L3.65833,9.45459Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M3.65833,7.83545L2.69727,7.83545L2.69727,8.46387L3.65833,8.46387L3.65833,7.83545Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M3.17657,15.7578L1,15.7578L1,16.7585L3.17657,16.7585L3.17657,15.7578Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M2.56947,16.748H1.6084L1.6084,17.2991H2.56947L2.56947,16.748Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M2.56947,15.1289L1.6084,15.1289L1.6084,15.7573L2.56947,15.7573L2.56947,15.1289Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M21.4275,15.7578L19.251,15.7578V16.7585L21.4275,16.7585V15.7578Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M20.8204,16.748H19.8594V17.2991H20.8204V16.748Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M20.8204,15.1289L19.8594,15.1289V15.7573L20.8204,15.7573V15.1289Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M20.3397,8.46436L18.1631,8.46436V9.46503L20.3397,9.46503V8.46436Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M19.7326,9.45459L18.7715,9.45459V10.0056L19.7326,10.0056V9.45459Z" />
+    <path
+        android:fillColor="@color/tower_span_blue"
+        android:pathData="M19.7326,7.83545L18.7715,7.83545V8.46387L19.7326,8.46387V7.83545Z" />
+</vector>

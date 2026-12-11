@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+        <TextView android:id="@+id/diyu_stick_mode" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:text="摇杆模式" android:drawableEnd="@drawable/diyu_chevron_right" android:textSize="15sp" android:textColor="#FFFFFF" />
+        <TextView android:id="@+id/diyu_custom_buttons" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:text="遥控器自定义按键" android:drawableEnd="@drawable/diyu_chevron_right" android:textSize="15sp" android:textColor="#FFFFFF" />
+        <dji.v5.ux.remotecontroller.RCPairingWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="80dp"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/iv_date_to_detail"
+            android:layout_width="@dimen/uxsdk_28_dp"
+            android:layout_height="@dimen/uxsdk_35_dp"
+            android:padding="@dimen/dp_10"
+            android:src="@mipmap/ic_point_file_to_detail" />
+
+        <ImageView
+            android:id="@+id/iv_date_expand"
+            android:layout_width="@dimen/uxsdk_35_dp"
+            android:layout_height="@dimen/uxsdk_28_dp"
+            android:padding="@dimen/dp_10"
+            android:src="@mipmap/ic_point_file_detail_expand"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_date_adapter_title"
+            style="@style/black_222222_small"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/dp_16"
+            android:layout_weight="1"
+            android:text="10kV测试线" />
+
+
+        <Button
+            android:id="@+id/btn_export_photos_adapter_date"
+            style="@style/white_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/shape_corner_all_blue"
+            android:clickable="true"
+            android:focusable="false"
+            android:paddingHorizontal="@dimen/uxsdk_15_dp"
+            android:paddingVertical="@dimen/uxsdk_7_dp"
+            android:text="导出图片" />
+
+        <Button
+            android:id="@+id/btn_upload_photo_adapter_date"
+            style="@style/cb_text_color_able_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="18dp"
+            android:background="@drawable/checked_text_dark_normal"
+            android:clickable="true"
+            android:enabled="false"
+            android:focusable="false"
+            android:paddingHorizontal="@dimen/uxsdk_15_dp"
+            android:paddingVertical="@dimen/uxsdk_7_dp"
+            android:text="上传线路" />
+
+    </LinearLayout>
+
+</LinearLayout>

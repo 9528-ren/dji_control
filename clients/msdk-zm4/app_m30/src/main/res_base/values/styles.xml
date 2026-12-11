@@ -1,0 +1,498 @@
+<resources>
+    <style name="HL.Black.High" parent="TextAppearance.MaterialComponents.Headline2">
+        <item name="android:textColor">@color/black6</item>
+    </style>
+
+    <style name="HL.Black.High.Left" parent="HL.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="HL.Black.High.Center" parent="HL.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="HL.Black.High.Right" parent="HL.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="HS.White.High" parent="TextAppearance.MaterialComponents.Headline4">
+        <item name="android:textColor">@color/white1</item>
+    </style>
+
+    <style name="HS.White.High.Left" parent="HS.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="HS.White.High.Center" parent="HS.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="HS.White.High.Right" parent="HS.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="HS.Black.High" parent="TextAppearance.MaterialComponents.Headline4">
+        <item name="android:textColor">@color/black6</item>
+    </style>
+
+    <style name="HS.Black.High.Left" parent="HS.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="HS.Black.High.Center" parent="HS.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="HS.Black.High.Right" parent="HS.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="TL.Black.High" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="android:textColor">@color/black6</item>
+    </style>
+
+    <style name="TL.Black.High.Left" parent="TL.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TL.Black.High.Center" parent="TL.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TL.Black.High.Right" parent="TL.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="TL.White.High" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="TL.White.High.Left" parent="TL.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TL.White.High.Center" parent="TL.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TL.White.High.Right" parent="TL.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--16sp-->
+    <style name="TM.White.High" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textColor">@color/white1</item>
+    </style>
+
+    <style name="TM.White.High.Left" parent="TM.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TM.White.High.Center" parent="TM.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TM.White.High.Right" parent="TM.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="TM.White.Medium" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textColor">@color/white2</item>
+    </style>
+
+    <style name="TM.White.Medium.Left" parent="TM.White.Medium">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TM.White.Medium.Center" parent="TM.White.Medium">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TM.White.Medium.Right" parent="TM.White.Medium">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="TM.Black.High" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textColor">@color/black6</item>
+    </style>
+
+    <style name="TM.Black.High.Left" parent="TM.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TM.Black.High.Center" parent="TM.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TM.Black.High.Right" parent="TM.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="TM.Black.Medium" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textColor">@color/black5</item>
+    </style>
+
+    <style name="TM.Black.Medium.Left" parent="TM.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TM.Black.Medium.Center" parent="TM.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TM.Black.Medium.Right" parent="TM.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="TM.Black.Disabled" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textColor">@color/black7</item>
+    </style>
+
+    <style name="TM.Black.Disabled.Left" parent="TM.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TM.Black.Disabled.Center" parent="TM.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TM.Black.Disabled.Right" parent="TM.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--14sp-->
+    <style name="TS.White.High" parent="TextAppearance.MaterialComponents.Subtitle2">
+        <item name="android:textColor">@color/white1</item>
+    </style>
+
+    <style name="TS.White.High.Left" parent="TS.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="TS.White.High.Center" parent="TS.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="TS.White.High.Right" parent="TS.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--16sp-->
+    <style name="BL.Black.High" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textColor">@color/black6</item>
+    </style>
+
+    <style name="BL.Black.High.Left" parent="BL.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BL.Black.High.Center" parent="BL.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BL.Black.High.Right" parent="BL.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BL.Black.Medium" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textColor">@color/black5</item>
+    </style>
+
+    <style name="BL.Black.Medium.Left" parent="BL.Black.Medium">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BL.Black.Medium.Center" parent="BL.Black.Medium">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BL.Black.Medium.Right" parent="BL.Black.Medium">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BL.White.High" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="BL.White.High.Left" parent="BL.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BL.White.High.Center" parent="BL.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BL.White.High.Right" parent="BL.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BL.White.Medium" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="android:textColor">@color/white2</item>
+    </style>
+
+    <style name="BL.White.Medium.Left" parent="BL.White.Medium">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BL.White.Medium.Center" parent="BL.White.Medium">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BL.White.Medium.Right" parent="BL.White.Medium">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--14sp-->
+    <style name="BM.Black.High" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/black6</item>
+    </style>
+
+    <style name="BM.Black.High.Left" parent="BM.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BM.Black.High.Center" parent="BM.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BM.Black.High.Right" parent="BM.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BM.Black.Medium" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/black1</item>
+    </style>
+
+    <style name="BM.Black.Medium.Left" parent="BM.Black.Medium">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BM.Black.Medium.Center" parent="BM.Black.Medium">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BM.Black.Medium.Right" parent="BM.Black.Medium">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BM.White.High" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/white1</item>
+    </style>
+
+    <style name="BM.White.High.Left" parent="BM.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BM.White.High.Center" parent="BM.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BM.White.High.Right" parent="BM.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BM.White.Medium" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/white2</item>
+    </style>
+
+    <style name="BM.White.Medium.Left" parent="BM.White.Medium">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BM.White.Medium.Center" parent="BM.White.Medium">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BM.White.Medium.Right" parent="BM.White.Medium">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--12sp-->
+    <style name="BS.Black.High" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textColor">@color/black6</item>
+    </style>
+
+    <style name="BS.Black.High.Left" parent="BS.Black.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BS.Black.High.Center" parent="BS.Black.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BS.Black.High.Right" parent="BS.Black.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BS.Black.Medium" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textColor">@color/black5</item>
+    </style>
+
+    <style name="BS.Black.Medium.Left" parent="BS.Black.Medium">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BS.Black.Medium.Center" parent="BS.Black.Medium">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BS.Black.Medium.Right" parent="BS.Black.Medium">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BS.Black.Disabled" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textColor">@color/black7</item>
+    </style>
+
+    <style name="BS.Black.Disabled.Left" parent="BS.Black.Disabled">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BS.Black.Disabled.Center" parent="BS.Black.Disabled">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BS.Black.Disabled.Right" parent="BS.Black.Disabled">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BS.White.High" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="BS.White.High.Left" parent="BS.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BS.White.High.Center" parent="BS.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BS.White.High.Right" parent="BS.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="BS.White.Medium" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="android:textColor">@color/white2</item>
+    </style>
+
+    <style name="BS.White.Medium.Left" parent="BS.White.Medium">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="BS.White.Medium.Center" parent="BS.White.Medium">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="BS.White.Medium.Right" parent="BS.White.Medium">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--12sp-->
+    <style name="LL.White.High" parent="TextAppearance.MaterialComponents.Button">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="LL.White.High.Left" parent="LL.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="LL.White.High.Center" parent="LL.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="LL.White.High.Right" parent="LL.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--10sp-->
+    <style name="LM.White.High" parent="TextAppearance.MaterialComponents.Overline">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="LM.White.High.Left" parent="LM.White.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="LM.White.High.Center" parent="LM.White.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="LM.White.High.Right" parent="LM.White.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="LM.Primary.High" parent="TextAppearance.MaterialComponents.Overline">
+        <item name="android:textColor">@color/colorPrimary</item>
+    </style>
+
+    <style name="LM.Primary.High.Left" parent="LM.Primary.High">
+        <item name="android:gravity">start</item>
+    </style>
+
+    <style name="LM.Primary.High.Center" parent="LM.Primary.High">
+        <item name="android:gravity">center</item>
+    </style>
+
+    <style name="LM.Primary.High.Right" parent="LM.Primary.High">
+        <item name="android:gravity">end</item>
+    </style>
+
+    <!--============================button============================-->
+
+    <style name="Button.Unelevated.Base" parent="Widget.MaterialComponents.Button.UnelevatedButton">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:padding">0dp</item>
+    </style>
+
+    <style name="Button.White" parent="Button.Unelevated.Base">
+        <item name="backgroundTint">@color/white1</item>
+        <item name="cornerRadius">8dp</item>
+        <item name="android:textColor">@color/black6</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Button.White.Small" parent="Button.Unelevated.Base">
+        <item name="backgroundTint">@color/white1</item>
+        <item name="cornerRadius">2dp</item>
+        <item name="android:textColor">@color/black6</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Button.Gray" parent="Button.Unelevated.Base">
+        <item name="backgroundTint">@color/white4</item>
+        <item name="cornerRadius">2dp</item>
+        <item name="android:textColor">@color/black5</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <style name="Button.Gray.White" parent="Button.Unelevated.Base">
+        <item name="backgroundTint">@color/white4</item>
+        <item name="cornerRadius">2dp</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <style name="Button.Outline" parent="Button.Unelevated.Base">
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="cornerRadius">2dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Button.Outline.White" parent="Button.Outline">
+        <item name="android:textColor">@color/white</item>
+        <item name="strokeColor">@color/white1</item>
+    </style>
+
+    <style name="Button.Outline.Black" parent="Button.Outline">
+        <item name="android:textColor">@color/black6</item>
+        <item name="strokeColor">@color/black6</item>
+    </style>
+</resources>

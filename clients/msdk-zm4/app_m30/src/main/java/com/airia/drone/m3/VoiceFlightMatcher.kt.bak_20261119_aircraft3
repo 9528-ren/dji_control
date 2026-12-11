@@ -1,0 +1,67 @@
+package com.airia.drone.m3
+
+internal enum class VoiceFlightAction(val label: String, val completed: String) {
+    PREPARE("准备", "停在起飞点上方约 1 m"),
+    ASCEND("升高", "本机已升高 1 m，等待出发"),
+    DEPART("出发", "已到达斜向飞行终点并悬停")
+}
+
+internal data class VoiceFlightUtterance(
+    val action: VoiceFlightAction,
+    val target: VoiceCommandMatcher.Aircraft? = null,
+    val corrected: Boolean = false
+)
+
+internal object VoiceFlightMatcher {
+    private val prepare = listOf("各无人机准备", "全体无人机准备")
+    private val depart = setOf("出发", "出发吧")
+    // 只有经过选择的短词误写。泛化拼音会把「处罚」「除法」混进来。
+    private val departSoundAlikes = setOf("初发", "出法", "出罚", "出伐", "粗发", "出發", "初發")
+    private val aircraft = mapOf(
+        '1' to VoiceCommandMatcher.Aircraft.ONE, '一' to VoiceCommandMatcher.Aircraft.ONE,
+        '幺' to VoiceCommandMatcher.Aircraft.ONE, '2' to VoiceCommandMatcher.Aircraft.TWO,
+        '二' to VoiceCommandMatcher.Aircraft.TWO, '两' to VoiceCommandMatcher.Aircraft.TWO
+    )
+
+    val hints: List<String> = prepare + depart + aircraft.keys.map { "${it}号机" }
+
+    fun match(raw: String): VoiceFlightUtterance? {
+        if (raw.any { it == '?' || it == '？' }) return null
+        val text = VoiceCommandMatcher.normalize(raw)
+        if (text in prepare) return VoiceFlightUtterance(VoiceFlightAction.PREPARE)
+        if (text in depart) return VoiceFlightUtterance(VoiceFlightAction.DEPART)
+        if (text.removeSuffix("吧") in departSoundAlikes) {
+            return VoiceFlightUtterance(VoiceFlightAction.DEPART, corrected = true)
+        }
+
+        if (text.length == 3) {
+            val target = aircraft[text[0]] ?: return null
+            val suffix = text.substring(1).replace('號', '号').replace('機', '机')
+            if (suffix == "号机" || soundsLike(suffix, "号机")) {
+                return VoiceFlightUtterance(VoiceFlightAction.ASCEND, target, corrected = suffix != "号机")
+            }
+        }
+        if (prepare.any { text.length == it.length && soundsLike(text, it) }) {
+            return VoiceFlightUtterance(VoiceFlightAction.PREPARE, corrected = true)
+        }
+        return null
+    }
+
+    private fun soundsLike(text: String, command: String): Boolean {
+        val heard = VoiceCommandMatcher.toPinyinKey(text).split(' ')
+        val expected = VoiceCommandMatcher.toPinyinKey(command).split(' ')
+        if (heard.size != expected.size || heard.size != command.length) return false
+        val different = heard.zip(expected).filter { (a, b) -> a != b }
+        return different.size <= 1 && different.all { (a, b) -> fold(a) == fold(b) }
+    }
+
+    private fun fold(syllable: String): String {
+        val initial = when {
+            syllable.startsWith("zh") || syllable.startsWith("ch") ||
+                syllable.startsWith("sh") -> syllable.removeRange(1, 2)
+            syllable.startsWith("n") -> "l" + syllable.drop(1)
+            else -> syllable
+        }
+        return if (initial.endsWith("ng")) initial.dropLast(1) else initial
+    }
+}

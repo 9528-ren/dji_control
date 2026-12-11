@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/shape_corner_all_white">
+
+    <TextView
+        android:id="@+id/dialog_kuaixun_choose_line_title"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center"
+        android:text="请选择要飞行的杆塔航迹"
+        android:textColor="@color/black"
+        android:textSize="20sp"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/ly_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/shape_edittext_stoke_gray_1"
+        android:orientation="horizontal"
+        android:padding="@dimen/dp_5"
+        app:layout_constraintTop_toBottomOf="@+id/dialog_kuaixun_choose_line_title">
+
+        <TextView
+            style="@style/black_222222_mini_bold"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="线路杆塔名" />
+
+        <TextView
+            style="@style/black_222222_mini_bold"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="杆塔海拔高度" />
+
+    </LinearLayout>
+
+    <com.airia.drone.ui.view.ChooseLineListView
+        android:id="@+id/dialog_param_choose_line_lv"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        app:layout_constraintBottom_toTopOf="@id/dialog_kuaixun_choose_line_action_layout"
+        app:layout_constraintTop_toBottomOf="@id/ly_label" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="3dp"
+        android:layout_marginBottom="3dp"
+        android:background="@color/text_gray_1"
+        app:layout_constraintTop_toBottomOf="@id/dialog_param_choose_line_lv" />
+
+    <LinearLayout
+        android:id="@+id/dialog_kuaixun_choose_line_action_layout"
+        android:layout_width="match_parent"
+        android:layout_height="45dp"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <TextView
+            android:id="@+id/dialog_param_choose_line_action_cancel"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="取消"
+            android:textColor="@android:color/holo_red_light"
+            android:textSize="18dp" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/color_gray_3" />
+
+        <TextView
+            android:id="@+id/dialog_param_choose_line_action_confirm"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="确认"
+            android:textColor="@color/btn_blue"
+            android:textSize="18dp" />
+    </LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

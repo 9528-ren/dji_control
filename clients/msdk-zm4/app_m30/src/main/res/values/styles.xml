@@ -1,0 +1,763 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+
+    <style name="full_screen_theme" parent="@style/Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+
+    <style name="activity_theme" parent="@style/Theme.AppCompat.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+    <!-- Base application theme. -->
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <!-- Customize your theme here. -->
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <item name="android:windowFullscreen">true</item>
+        <!--        <item name="android:windowTranslucentStatus">false</item>-->
+        <!--        <item name="android:windowDrawsSystemBarBackgrounds">true</item>-->
+        <!--        <item name="android:statusBarColor">@android:color/transparent</item>-->
+        <!--        &lt;!&ndash; Android 6.0以上 状态栏字色和图标为浅黑色&ndash;&gt;-->
+        <!--        <item name="android:windowLightStatusBar">true</item>-->
+        <!--        <item name="android:fitsSystemWindows">true</item>-->
+        <!--改变toolbar menu 图标的颜色-->
+        <item name="android:textColorSecondary">@color/text_gray_1</item>
+        <item name="colorControlNormal">@color/grey_7A7F8B</item>
+        <item name="colorControlActivated">@color/colorAccent</item>
+    </style>
+
+    <style name="Widget.Theme.Aipatrol.ActionBar.Fullscreen" parent="Widget.AppCompat.ActionBar">
+        <item name="android:background">@color/white_40_percent</item>
+    </style>
+
+
+    <style name="LancherTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <!-- Customize your theme here. -->
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <!--状态栏颜色-->
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <!--控制各个控件被选中时的颜色-->
+        <item name="colorAccent">@color/colorAccent</item>
+        <!--改变toolbar menu 图标的颜色-->
+        <item name="android:textColorSecondary">#ffffff</item>
+    </style>
+
+    <!--自定义dialog-->
+    <style name="myDialogTheme" parent="Theme.AppCompat.Light.Dialog">
+        <!-- 边框 -->
+        <item name="android:windowFrame">@null</item>
+        <!-- 是否浮现在activity之上 -->
+        <item name="android:windowIsFloating">true</item>
+        <!-- 半透明 -->
+        <item name="android:windowIsTranslucent">true</item>
+        <!-- 无标题 -->
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:background">@android:color/transparent</item>
+        <!-- 页面背景色 : 背景透明 -->
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <!-- 模糊 -->
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <!--各个控制控件的默认颜色-->
+        <item name="android:colorControlNormal">@color/grey_7A7F8B</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+
+    <!--自定义dialog-->
+    <style name="myDialogDarkTheme" parent="Theme.AppCompat.Light.Dialog">
+        <!-- 边框 -->
+        <item name="android:windowFrame">@null</item>
+        <!-- 是否浮现在activity之上 -->
+        <item name="android:windowIsFloating">true</item>
+        <!-- 半透明 -->
+        <item name="android:windowIsTranslucent">false</item>
+        <!-- 无标题 -->
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <!-- 页面背景色 : 背景透明 -->
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <!-- 模糊 -->
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <!--各个控制控件的默认颜色-->
+        <item name="android:colorControlNormal">@color/grey_7A7F8B</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+
+    <style name="MyProgressBar" parent="@android:style/Widget.ProgressBar.Horizontal">
+        <item name="android:maxHeight">50dip</item>
+        <item name="android:minHeight">5dip</item>
+        <item name="android:indeterminateOnly">false</item>
+        <item name="android:indeterminateDrawable">
+            @android:drawable/progress_indeterminate_horizontal
+        </item>
+        <item name="android:progressDrawable">@drawable/progressbar_h</item>
+    </style>
+
+    <!-- 自定义dialog的样式 -->
+    <style name="CustomDialog">
+        <item name="android:windowFrame">@null</item><!--边框-->
+        <item name="android:windowIsFloating">true</item><!--是否浮现在activity之上-->
+        <item name="android:windowIsTranslucent">false</item><!--半透明-->
+        <item name="android:windowNoTitle">true</item><!--无标题-->
+        <item name="android:windowBackground">@android:color/transparent</item><!--背景透明-->
+        <item name="android:backgroundDimEnabled">false</item><!--模糊-->
+        <item name="android:backgroundDimAmount">0.6</item>
+        <!--各个控制控件的默认颜色-->
+        <item name="android:colorControlNormal">@color/grey_7A7F8B</item>
+    </style>
+
+    <style name="LauncherEditTextStyle" parent="Theme.AppCompat.Light">
+        <!--文本的颜色，textColor和textSize不要放到style中-->
+        <item name="android:textColorHint">@color/color_c7c7c7</item>
+        <item name="colorControlNormal">@color/white</item>
+        <item name="colorControlActivated">@color/colorAccent</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
+
+    <style name="DialogEditTextStyle" parent="Theme.AppCompat.Light">
+        <!--文本的颜色，textColor和textSize不要放到style中-->
+        <item name="android:textColorHint">@color/color_c7c7c7</item>
+        <item name="colorControlNormal">@color/white</item>
+        <item name="colorControlActivated">@color/colorAccent</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
+
+    <style name="tiny">
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="mini">
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="small">
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="medium">
+        <item name="android:textSize">20sp</item>
+    </style>
+
+    <style name="large">
+        <item name="android:textSize">22sp</item>
+    </style>
+
+    <style name="Xlarge">
+        <item name="android:textSize">24sp</item>
+    </style>
+
+    <style name="black_222222_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/black_222222</item>
+    </style>
+
+    <style name="black_222222_xlarge_bold" parent="Xlarge">
+        <item name="android:textColor">@color/black_222222</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_222222_large" parent="large">
+        <item name="android:textColor">@color/black_222222</item>
+    </style>
+
+    <style name="black_222222_large_bold" parent="large">
+        <item name="android:textColor">@color/black_222222</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_222222_medium_bold" parent="medium">
+        <item name="android:textColor">@color/black_222222</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_222222_medium" parent="medium">
+        <item name="android:textColor">@color/black_222222</item>
+    </style>
+
+    <style name="black_222222_small" parent="small">
+        <item name="android:textColor">@color/black_222222</item>
+    </style>
+
+    <style name="black_222222_small_bold" parent="small">
+        <item name="android:textColor">@color/black_222222</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_222222_mini" parent="mini">
+        <item name="android:textColor">@color/black_222222</item>
+    </style>
+
+    <style name="black_222222_mini_bold" parent="mini">
+        <item name="android:textColor">@color/black_222222</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+
+    <style name="black_080808_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/black_080808</item>
+    </style>
+
+    <style name="black_080808_xlarge_bold" parent="Xlarge">
+        <item name="android:textColor">@color/black_080808</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_080808_large" parent="large">
+        <item name="android:textColor">@color/black_080808</item>
+    </style>
+
+    <style name="black_080808_large_bold" parent="large">
+        <item name="android:textColor">@color/black_080808</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_080808_medium_bold" parent="medium">
+        <item name="android:textColor">@color/black_080808</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_080808_medium" parent="medium">
+        <item name="android:textColor">@color/black_080808</item>
+    </style>
+
+    <style name="black_080808_small" parent="small">
+        <item name="android:textColor">@color/black_080808</item>
+    </style>
+
+    <style name="black_080808_small_bold" parent="small">
+        <item name="android:textColor">@color/black_080808</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="black_080808_mini" parent="mini">
+        <item name="android:textColor">@color/black_080808</item>
+    </style>
+
+    <style name="black_080808_mini_bold" parent="mini">
+        <item name="android:textColor">@color/black_080808</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="color_c7c7c7_large" parent="large">
+        <item name="android:textColor">@color/color_c7c7c7</item>
+    </style>
+
+    <style name="color_c7c7c7_medium" parent="medium">
+        <item name="android:textColor">@color/color_c7c7c7</item>
+    </style>
+
+    <style name="color_c7c7c7_small" parent="small">
+        <item name="android:textColor">@color/color_c7c7c7</item>
+    </style>
+
+    <style name="color_c7c7c7_mini" parent="mini">
+        <item name="android:textColor">@color/color_c7c7c7</item>
+    </style>
+
+
+    <style name="color_cdd1d9_large" parent="large">
+        <item name="android:textColor">@color/color_cdd1d9</item>
+    </style>
+
+    <style name="color_cdd1d9_medium" parent="medium">
+        <item name="android:textColor">@color/color_cdd1d9</item>
+    </style>
+
+    <style name="color_cdd1d9_small" parent="small">
+        <item name="android:textColor">@color/color_cdd1d9</item>
+    </style>
+
+    <style name="color_cdd1d9_mini" parent="mini">
+        <item name="android:textColor">@color/color_cdd1d9</item>
+    </style>
+
+    <style name="color_D8EBFF_large" parent="large">
+        <item name="android:textColor">@color/color_D8EBFF</item>
+    </style>
+
+    <style name="color_D8EBFF_large_bold" parent="large">
+        <item name="android:textColor">@color/color_D8EBFF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="color_D8EBFF_medium" parent="medium">
+        <item name="android:textColor">@color/color_D8EBFF</item>
+    </style>
+
+    <style name="color_D8EBFF_medium_bold" parent="medium">
+        <item name="android:textColor">@color/color_D8EBFF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="color_D8EBFF_small" parent="small">
+        <item name="android:textColor">@color/color_D8EBFF</item>
+    </style>
+
+    <style name="color_D8EBFF_mini" parent="mini">
+        <item name="android:textColor">@color/color_D8EBFF</item>
+    </style>
+
+    <style name="grey_7A7F8B_large_bold" parent="large">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="grey_7A7F8B_large" parent="large">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+    </style>
+
+    <style name="grey_7A7F8B_medium_bold" parent="medium">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="grey_7A7F8B_medium" parent="medium">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+    </style>
+
+    <style name="grey_7A7F8B_small_bold" parent="small">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="grey_7A7F8B_small" parent="small">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+    </style>
+
+    <style name="grey_7A7F8B_mini_bold" parent="mini">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="grey_7A7F8B_mini" parent="mini">
+        <item name="android:textColor">@color/grey_7A7F8B</item>
+    </style>
+
+    <style name="green_2AD80C_large" parent="large">
+        <item name="android:textColor">@color/green_2AD80C</item>
+    </style>
+
+    <style name="green_2AD80C_medium" parent="medium">
+        <item name="android:textColor">@color/green_2AD80C</item>
+    </style>
+
+    <style name="green_2AD80C_small" parent="small">
+        <item name="android:textColor">@color/green_2AD80C</item>
+    </style>
+
+    <style name="green_2AD80C_mini" parent="mini">
+        <item name="android:textColor">@color/green_2AD80C</item>
+    </style>
+
+    <style name="green_40DB33_large" parent="large">
+        <item name="android:textColor">@color/green_40DB33</item>
+    </style>
+
+    <style name="green_40DB33_medium" parent="medium">
+        <item name="android:textColor">@color/green_40DB33</item>
+    </style>
+
+    <style name="green_40DB33_small" parent="small">
+        <item name="android:textColor">@color/green_40DB33</item>
+    </style>
+
+    <style name="green_40DB33_mini" parent="mini">
+        <item name="android:textColor">@color/green_40DB33</item>
+    </style>
+
+    <style name="white_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="white_large" parent="large">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="white_large_bold" parent="large">
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="white_medium_bold" parent="medium">
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="white_medium" parent="medium">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="white_small" parent="small">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="white_small_bold" parent="small">
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="white_mini" parent="mini">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="white_mini_bold" parent="mini">
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="white_tiny" parent="tiny">
+        <item name="android:textColor">@color/white</item>
+    </style>
+
+    <style name="white_tiny_bold" parent="tiny">
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="accent_Xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/colorAccent</item>
+    </style>
+
+    <style name="accent_Xlarge_bold" parent="Xlarge">
+        <item name="android:textColor">@color/colorAccent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="accent_large" parent="large">
+        <item name="android:textColor">@color/colorAccent</item>
+    </style>
+
+    <style name="accent_large_bold" parent="large">
+        <item name="android:textColor">@color/colorAccent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="accent_medium" parent="medium">
+        <item name="android:textColor">@color/colorAccent</item>
+    </style>
+
+    <style name="accent_medium_bold" parent="medium">
+        <item name="android:textColor">@color/colorAccent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="accent_small" parent="small">
+        <item name="android:textColor">@color/colorAccent</item>
+    </style>
+
+    <style name="accent_small_bold" parent="small">
+        <item name="android:textColor">@color/colorAccent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="accent_mini" parent="mini">
+        <item name="android:textColor">@color/colorAccent</item>
+    </style>
+
+    <style name="accent_mini_bold" parent="mini">
+        <item name="android:textColor">@color/colorAccent</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="red_ff3e3e_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+    </style>
+
+    <style name="red_ff3e3e_xlarge_bold" parent="Xlarge">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="red_ff3e3e_large" parent="large">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+    </style>
+
+    <style name="red_ff3e3e_large_bold" parent="large">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="red_ff3e3e_medium_bold" parent="medium">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="red_ff3e3e_medium" parent="medium">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+    </style>
+
+    <style name="red_ff3e3e_small" parent="small">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+    </style>
+
+    <style name="red_ff3e3e_small_bold" parent="small">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="red_ff3e3e_mini" parent="mini">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+    </style>
+
+    <style name="red_ff3e3e_mini_bold" parent="mini">
+        <item name="android:textColor">@color/red_ff3e3e</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="blue_8EC4FF_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+    </style>
+
+    <style name="blue_8EC4FF_xlarge_bold" parent="Xlarge">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="blue_8EC4FF_large" parent="large">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+    </style>
+
+    <style name="blue_8EC4FF_large_bold" parent="large">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="blue_8EC4FF_medium_bold" parent="medium">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="blue_8EC4FF_medium" parent="medium">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+    </style>
+
+    <style name="blue_8EC4FF_small" parent="small">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+    </style>
+
+    <style name="blue_8EC4FF_small_bold" parent="small">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="blue_8EC4FF_mini" parent="mini">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+    </style>
+
+    <style name="blue_8EC4FF_mini_bold" parent="mini">
+        <item name="android:textColor">@color/blue_8EC4FF</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="white_f2f3f5_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+    </style>
+
+    <style name="white_f2f3f5_large" parent="large">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+    </style>
+
+    <style name="white_f2f3f5_large_bold" parent="large">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="white_f2f3f5_medium_bold" parent="medium">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="white_f2f3f5_medium" parent="medium">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+    </style>
+
+    <style name="white_f2f3f5_small" parent="small">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+    </style>
+
+    <style name="white_f2f3f5_small_bold" parent="small">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="white_f2f3f5_mini" parent="mini">
+        <item name="android:textColor">@color/color_f2f3f5</item>
+    </style>
+
+    <style name="selector_menu_text_mini" parent="mini">
+        <item name="android:textColor">@color/selector_menu_text</item>
+    </style>
+
+    <style name="selector_menu_text_small" parent="small">
+        <item name="android:textColor">@color/selector_menu_text</item>
+    </style>
+
+    <style name="cb_text_color_able_mini" parent="mini">
+        <item name="android:textColor">@color/cb_text_color_able</item>
+    </style>
+
+    <style name="cb_text_color_able_small" parent="small">
+        <item name="android:textColor">@color/cb_text_color_able</item>
+    </style>
+
+    <style name="selector_point_label_text_mini" parent="mini">
+        <item name="android:textColor">@color/selector_point_label_text</item>
+    </style>
+
+    <style name="selector_point_label_text_small" parent="small">
+        <item name="android:textColor">@color/selector_point_label_text</item>
+    </style>
+
+    <style name="selector_cb_textcolor_mini" parent="mini">
+        <item name="android:textColor">@color/selector_cb_textcolor</item>
+    </style>
+
+    <style name="selector_cb_textcolor_small" parent="small">
+        <item name="android:textColor">@color/selector_cb_textcolor</item>
+    </style>
+
+    <style name="grey_A1A1A1_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+    </style>
+
+    <style name="grey_A1A1A1_large" parent="large">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+    </style>
+
+    <style name="grey_A1A1A1_large_bold" parent="large">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="grey_A1A1A1_medium_bold" parent="medium">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="grey_A1A1A1_medium" parent="medium">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+    </style>
+
+    <style name="grey_A1A1A1_small" parent="small">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+    </style>
+
+    <style name="grey_A1A1A1_small_bold" parent="small">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="grey_A1A1A1_mini" parent="mini">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+    </style>
+
+    <style name="grey_A1A1A1_mini_bold" parent="mini">
+        <item name="android:textColor">@color/color_a1a1a1</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="color_d4d4d4_xlarge" parent="Xlarge">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+    </style>
+
+    <style name="color_d4d4d4_large" parent="large">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+    </style>
+
+    <style name="color_d4d4d4_large_bold" parent="large">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="color_d4d4d4_medium_bold" parent="medium">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="color_d4d4d4_medium" parent="medium">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+    </style>
+
+    <style name="color_d4d4d4_small" parent="small">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+    </style>
+
+    <style name="color_d4d4d4_small_bold" parent="small">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="color_d4d4d4_mini" parent="mini">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+    </style>
+
+    <style name="color_d4d4d4_mini_bold" parent="mini">
+        <item name="android:textColor">@color/color_d4d4d4</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!--全屏dialog-->
+    <style name="full_screen_dialog">
+        <item name="android:windowBackground">@color/transparent</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowIsTranslucent">true</item><!--半透明-->
+        <item name="android:backgroundDimEnabled">true</item><!--模糊-->
+        <item name="android:windowSoftInputMode">adjustPan</item>
+    </style>
+
+    <!--底部进出动画-->
+    <style name="bottom_in_out">
+        <item name="android:windowEnterAnimation">@anim/anim_dialog_bottom_in</item>
+        <item name="android:windowExitAnimation">@anim/anim_dialog_bottom_out</item>
+    </style>
+
+    <style name="myTransDialogTheme" parent="@android:style/Theme.Dialog">
+        <!-- 边框 -->
+        <item name="android:windowFrame">@null</item>
+        <!-- 是否浮现在activity之上 -->
+        <item name="android:windowIsFloating">true</item>
+        <!-- 半透明 -->
+        <item name="android:windowIsTranslucent">true</item>
+        <!-- 无标题 -->
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:background">@android:color/transparent</item>
+        <!-- 背景透明 -->
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <!-- 模糊 -->
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
+    <style name="PointRecordAirborneTabStyle">
+        <item name="android:background">@drawable/selector_point_record_airborne_tab_bg</item>
+    </style>
+
+    <style name="PointRecordAirborneTabTextStyle">
+        <item name="android:textColor">@color/selector_point_record_airborne_tab_content</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="PointRecordLocalTabStyle">
+        <item name="android:background">@drawable/selector_point_record_airborne_tab_bg</item>
+    </style>
+
+    <style name="PointRecordLocalTabTextStyle">
+        <item name="android:textColor">@color/selector_point_record_airborne_tab_content</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="PointRecordTopTabStyle">
+        <item name="android:background">@drawable/selector_point_record_top_tab_bg</item>
+    </style>
+
+    <style name="PointRecordTopTabTextStyle">
+        <item name="android:textColor">@color/selector_point_record_top_tab_text</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

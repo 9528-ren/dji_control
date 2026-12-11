@@ -1,0 +1,1031 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_white_2"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_20"
+        android:gravity="center"
+        android:text="AI自主导航配置"
+        android:textColor="@color/black"
+        android:textSize="20dp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="1dp"
+        android:background="@color/text_gray_1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_weight="2"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tv_peiwang_chose_dialog_ai_navigation_setting"
+            android:layout_width="wrap_content"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:background="@drawable/selector_title_blue_gray"
+            android:gravity="center"
+            android:text="配网"
+            android:textColor="@color/white"
+            android:textSize="18dp" />
+
+        <TextView
+            android:id="@+id/tv_jijian_chose_dialog_ai_navigation_setting"
+            android:layout_width="wrap_content"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:background="@drawable/selector_title_blue_gray"
+            android:gravity="center"
+            android:text="基建"
+            android:textColor="@color/white"
+            android:textSize="18dp" />
+
+        <TextView
+            android:id="@+id/tv_kuaiXun_chose_dialog_ai_navigation_setting"
+            android:layout_width="wrap_content"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:background="@drawable/selector_title_blue_gray"
+            android:gravity="center"
+            android:text="快巡"
+            android:textColor="@color/white"
+            android:textSize="18dp" />
+
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="254dp"
+        android:scrollbarSize="3dp"
+        android:scrollbarThumbVertical="@color/blue_light">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="45dp"
+                android:layout_marginStart="@dimen/dp_20"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="起飞安全高度:"
+                    android:textColor="@color/black"
+                    android:textSize="13dp" />
+
+                <EditText
+                    android:id="@+id/et_safeAlt_dialog_ai_navigation_setting"
+                    android:layout_width="80dp"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="@dimen/dp_5"
+                    android:background="@drawable/shape_edittext_stoke_gray"
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:inputType="numberSigned"
+                    android:text="20"
+                    android:textAlignment="center"
+                    android:textColor="@color/black"
+                    android:textSize="16dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text=" 米"
+                    android:textColor="@color/btn_blue" />
+
+            </LinearLayout>
+
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="45dp"
+                android:layout_marginStart="@dimen/dp_20"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="速度大小控制系数:"
+                    android:textColor="@color/black"
+                    android:textSize="13dp" />
+
+
+                <SeekBar
+                    android:id="@+id/seekbar_velocity_control_dialog_ai_navigation_setting"
+                    android:layout_width="240dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:max="100"
+                    android:min="20"
+                    android:progress="70"
+                    android:progressDrawable="@drawable/seek_bar_progress_blue" />
+
+                <TextView
+                    android:id="@+id/tv_velocity_control_dialog_ai_navigation_setting"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="0.7"
+                    android:textColor="@color/btn_blue" />
+
+            </LinearLayout>
+
+
+            <!-- 配网配置项 开始-->
+            <LinearLayout
+                android:id="@+id/ll_peiwang_dialog_ai_navigation_setting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="35dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:layout_marginTop="@dimen/dp_5">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="线路前进最接近的方向:"
+                        android:textColor="@color/black" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_line_direction_peiwang_dialog_ai_navigation_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="28dp"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/rb_front_peiwang_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="前"
+                            android:textColor="@color/black" />
+
+                        <RadioButton
+                            android:id="@+id/rb_right_peiwang_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="右"
+                            android:textColor="@color/black" />
+
+                        <RadioButton
+                            android:id="@+id/rb_back_peiwang_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="后"
+                            android:textColor="@color/black" />
+
+                        <RadioButton
+                            android:id="@+id/rb_left_peiwang_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="左"
+                            android:textColor="@color/black" />
+                    </RadioGroup>
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:layout_marginTop="3dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="线路名称"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <EditText
+                        android:id="@+id/edittext_line_name_peiwang_dialog_ai_navigation_setting"
+                        android:layout_width="180dp"
+                        android:layout_height="30dp"
+                        android:layout_marginHorizontal="@dimen/dp_5"
+                        android:background="@drawable/shape_edittext_stoke_gray"
+                        android:hint="10kV配电线"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:singleLine="true"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_5"
+                        android:text="起始杆塔号"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <EditText
+                        android:id="@+id/edittext_tower_no_peiwang_dialog_ai_navigation_setting"
+                        android:layout_width="50dp"
+                        android:layout_height="30dp"
+                        android:layout_marginStart="@dimen/dp_5"
+                        android:background="@drawable/shape_edittext_stoke_gray"
+                        android:hint="1"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:text="塔号升序采集"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <Switch
+                        android:id="@+id/switch_tower_reccord_order_peiwang_dialog_ai_navigation_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_switch"
+                        android:checked="true"
+                        android:thumbTint="@color/transparent"
+                        android:trackTint="@color/transparent" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="45dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="杆塔拍照距离(米):"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <SeekBar
+                        android:id="@+id/seekbar_peiwang_shot_distance_dialog_ai_navigation_setting"
+                        android:layout_width="240dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:max="60"
+                        android:min="20"
+                        android:progress="27"
+                        android:progressDrawable="@drawable/seek_bar_progress_blue" />
+
+                    <TextView
+                        android:id="@+id/tv_peiwang_shot_distance_dialog_ai_navigation_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="2.7"
+                        android:textColor="@color/btn_blue" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="45dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="杆塔拍照塔头框最小占比:"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <SeekBar
+                        android:id="@+id/seekbar_peiwang_shot_rect_scale_dialog_ai_navigation_setting"
+                        android:layout_width="240dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:max="60"
+                        android:min="30"
+                        android:progress="45"
+                        android:progressDrawable="@drawable/seek_bar_progress_blue" />
+
+                    <TextView
+                        android:id="@+id/tv_peiwang_shot_rect_scale_dialog_ai_navigation_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="0.45"
+                        android:textColor="@color/btn_blue" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="45dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="四周拍照云台俯角:"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <EditText
+                        android:id="@+id/et_gimbal_pitch_peiwang_dialog_ai_navigation_setting"
+                        android:layout_width="80dp"
+                        android:layout_height="30dp"
+                        android:layout_marginStart="@dimen/dp_5"
+                        android:background="@drawable/shape_edittext_stoke_gray"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberSigned"
+                        android:text="-50"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        android:textSize="16dp" />
+
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="35dp"
+                        android:text="四周和通道拍照"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+
+                    <Switch
+                        android:id="@+id/switch_tower_shot_peiwang_dialog_ai_navigation_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:background="@drawable/bg_switch"
+                        android:checked="true"
+                        android:thumbTint="@color/transparent"
+                        android:trackTint="@color/transparent" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="35dp"
+                        android:text="需要红外"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+
+                    <Switch
+                        android:id="@+id/switch_thermal_need_peiwang_dialog_ai_navigation_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:background="@drawable/bg_switch"
+                        android:checked="false"
+                        android:thumbTint="@color/transparent"
+                        android:trackTint="@color/transparent" />
+
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 配网配置项 结束-->
+
+            <!-- 基建配置项 开始-->
+            <LinearLayout
+                android:id="@+id/ll_jijian_dialog_ai_navigation_setting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="35dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:layout_marginTop="@dimen/dp_5"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="塔形选择:"
+                        android:textColor="@color/black" />
+
+                    <RadioGroup
+                        android:id="@+id/rg_tower_type_jijian_dialog_ai_navigation_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="28dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <RadioButton
+                            android:id="@+id/rb_tower_type_nzt_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:text="耐张角钢塔"
+                            android:textColor="@color/black" />
+
+                        <RadioButton
+                            android:id="@+id/rb_tower_type_zxt_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:text="直线角钢塔"
+                            android:textColor="@color/black" />
+
+                        <RadioButton
+                            android:id="@+id/rb_tower_type_zdt_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:text="终端角钢塔"
+                            android:textColor="@color/black" />
+                    </RadioGroup>
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ll_task_info_jijian_dialog_ai_navigation_setting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="35dp"
+                        android:layout_marginStart="@dimen/dp_20"
+                        android:layout_marginTop="@dimen/dp_5">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="线路名称："
+                            android:textColor="@color/black"
+                            android:textSize="16dp" />
+
+                        <EditText
+                            android:id="@+id/et_line_name_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="350dp"
+                            android:layout_height="30dp"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:background="@drawable/shape_edittext_stoke_gray"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:textAlignment="center"
+                            android:textColor="@color/black"
+                            android:textSize="16dp" />
+
+                        <Spinner
+                            android:id="@+id/spinner_line_name_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="350dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:background="@drawable/spinner"
+                            android:padding="@dimen/dp_5"
+                            android:textAlignment="center"
+                            android:visibility="gone" />
+
+                        <RadioGroup
+                            android:id="@+id/rg_line_name_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="28dp"
+                            android:orientation="horizontal"
+                            android:visibility="gone">
+
+                            <RadioButton
+                                android:id="@+id/rb_create_jijian_dialog_ai_navigation_setting"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="@dimen/dp_5"
+                                android:checked="true"
+                                android:text="新建线路"
+                                android:textColor="@color/black" />
+
+                            <RadioButton
+                                android:id="@+id/rb_exit_jijian_dialog_ai_navigation_setting"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="@dimen/dp_5"
+                                android:text="已有线路"
+                                android:textColor="@color/black" />
+                        </RadioGroup>
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_20"
+                            android:text="任务名称："
+                            android:textColor="@color/black"
+                            android:textSize="16dp" />
+
+                        <EditText
+                            android:id="@+id/et_task_name_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="350dp"
+                            android:layout_height="30dp"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:background="@drawable/shape_edittext_stoke_gray"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:textAlignment="center"
+                            android:textColor="@color/black"
+                            android:textSize="16dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="30dp"
+                        android:layout_marginTop="3dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_20"
+                            android:text="杆塔编号："
+                            android:textColor="@color/black"
+                            android:textSize="16dp" />
+
+                        <EditText
+                            android:id="@+id/et_tower_name_jijian_dialog_ai_navigation_setting"
+                            android:layout_width="350dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/dp_5"
+                            android:background="@drawable/shape_edittext_stoke_gray"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:padding="5dp"
+                            android:textColor="@color/black"
+                            android:textSize="16dp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/cl_jijian_photo_ai_navigation_setting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:layout_marginTop="@dimen/dp_10"
+                    android:layout_marginEnd="@dimen/dp_20"
+                    android:background="@drawable/shape_corner_divider_gray"
+                    android:padding="@dimen/dp_10">
+
+                    <View
+                        android:id="@+id/divider_vertical_1"
+                        android:layout_width="1dp"
+                        android:layout_height="0dp"
+                        android:layout_marginStart="150dp"
+                        android:background="@color/dark_gray"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <TextView
+                        android:id="@+id/tv_jijian_forward_back_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:padding="@dimen/dp_5"
+                        android:text="前后侧拍照配置"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <TextView
+                        android:id="@+id/tv_jijian_side_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:padding="@dimen/dp_5"
+                        android:text="侧端拍照配置"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <View
+                        android:id="@+id/divider_horizontal_1"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/dark_gray"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_jijian_forward_back_setting" />
+
+                    <TextView
+                        android:id="@+id/tv_jijian_distance_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:padding="@dimen/dp_5"
+                        android:text="距离"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                    <EditText
+                        android:id="@+id/et_jijian_forward_back_distance_setting"
+                        android:layout_width="@dimen/dp_60"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/bg_edittext"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:padding="@dimen/dp_5"
+                        android:singleLine="true"
+                        android:textColor="@color/black"
+                        android:textSize="16dp"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:padding="@dimen/dp_5"
+                        android:text="米"
+                        android:textColor="@color/black"
+                        android:textSize="16dp"
+                        app:layout_constraintStart_toEndOf="@+id/et_jijian_forward_back_distance_setting"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                    <EditText
+                        android:id="@+id/et_jijian_side_distance_setting"
+                        android:layout_width="@dimen/dp_60"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/bg_edittext"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:padding="@dimen/dp_5"
+                        android:singleLine="true"
+                        android:textColor="@color/black"
+                        android:textSize="16dp"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:padding="@dimen/dp_5"
+                        android:text="米"
+                        android:textColor="@color/black"
+                        android:textSize="16dp"
+                        app:layout_constraintStart_toEndOf="@+id/et_jijian_side_distance_setting"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                    <View
+                        android:id="@+id/divider_horizontal_2"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@color/dark_gray"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_jijian_distance_setting" />
+
+                    <TextView
+                        android:id="@+id/tv_jijian_nose_ratios_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:padding="@dimen/dp_5"
+                        android:text="塔头焦距:"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_2" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_forward_back_top_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/super_photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_2" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_side_top_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/super_photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                        app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_2" />
+
+                    <TextView
+                        android:id="@+id/tv_jijian_body_ratios_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:padding="@dimen/dp_5"
+                        android:text="塔身焦距:"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/spinner_jijian_forward_back_top_ratios_setting" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_forward_back_middle_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/super_photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_jijian_nose_ratios_setting" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_side_middle_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/super_photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_jijian_nose_ratios_setting" />
+
+                    <TextView
+                        android:id="@+id/tv_jijian_tail_ratios_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:padding="@dimen/dp_5"
+                        android:text="塔基焦距:"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_jijian_body_ratios_setting" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_forward_back_bottom_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/super_photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_jijian_body_ratios_setting" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_side_bottom_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/super_photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_jijian_body_ratios_setting" />
+
+                    <TextView
+                        android:id="@+id/tv_jijian_keypoint_ratios_setting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:padding="@dimen/dp_5"
+                        android:text="关键点位焦距:"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/spinner_jijian_forward_back_bottom_ratios_setting" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_forward_back_keypoint_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                        app:layout_constraintTop_toBottomOf="@+id/spinner_jijian_forward_back_bottom_ratios_setting" />
+
+                    <View
+                        android:id="@+id/divider_vertical_2"
+                        android:layout_width="1dp"
+                        android:layout_height="0dp"
+                        android:layout_marginLeft="150dp"
+                        android:background="@color/dark_gray"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintLeft_toRightOf="@+id/spinner_jijian_forward_back_keypoint_ratios_setting"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <Spinner
+                        android:id="@+id/spinner_jijian_side_keypoint_ratios_setting"
+                        android:layout_width="150dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:entries="@array/photo_zoom_ratios"
+                        android:padding="@dimen/dp_5"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                        app:layout_constraintTop_toBottomOf="@+id/spinner_jijian_forward_back_bottom_ratios_setting" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+            </LinearLayout>
+            <!-- 基建配置项 结束-->
+
+
+            <!-- 快巡配置项  开始-->
+            <LinearLayout
+                android:id="@+id/ll_kuaiXun_dialog_ai_navigation_setting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="45dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="识别塔头宽度 小于"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <EditText
+                        android:id="@+id/et_kuaiXun_tower_width_min_setting"
+                        android:layout_width="80dp"
+                        android:layout_height="30dp"
+                        android:layout_marginStart="@dimen/dp_5"
+                        android:background="@drawable/shape_edittext_stoke_gray"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:text="160"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        android:textSize="16dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text=" ， 将目标拉近 "
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="45dp"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text="识别塔头宽度 大于"
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                    <EditText
+                        android:id="@+id/et_kuaiXun_tower_width_max_setting"
+                        android:layout_width="80dp"
+                        android:layout_height="30dp"
+                        android:layout_marginStart="@dimen/dp_5"
+                        android:background="@drawable/shape_edittext_stoke_gray"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="number"
+                        android:text="220"
+                        android:textAlignment="center"
+                        android:textColor="@color/black"
+                        android:textSize="16dp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:text=" ， 将目标放远 "
+                        android:textColor="@color/black"
+                        android:textSize="13dp" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+            <!-- 快检配置项  结束-->
+
+
+        </LinearLayout>
+    </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="3dp"
+        android:layout_marginBottom="3dp"
+        android:background="@color/text_gray_1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="45dp">
+
+        <TextView
+            android:id="@+id/tv_negative_dialog_ai_navigation_setting"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="取消"
+            android:textColor="@android:color/holo_red_light"
+            android:textSize="18dp" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/color_gray_3" />
+
+        <TextView
+            android:id="@+id/tv_positive_dialog_ai_navigation_setting"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="确认"
+            android:textColor="@color/btn_blue"
+            android:textSize="18dp" />
+
+    </LinearLayout>
+
+</LinearLayout>

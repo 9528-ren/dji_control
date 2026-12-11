@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/card_view"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground"
+    app:cardCornerRadius="0dp"
+    app:cardElevation="0dp">
+
+    <RelativeLayout
+        android:id="@+id/main_frame_layout"
+        android:layout_width="match_parent"
+        android:layout_height="100dp">
+
+        <TextView
+            android:id="@+id/item_choose_line_tower_name"
+            style="@style/black_222222_small"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_toStartOf="@+id/tv_select"
+            android:layout_marginEnd="@dimen/dp_5"
+            android:gravity="center" />
+
+        <TextView
+            android:id="@+id/tv_select"
+            style="@style/white_mini"
+            android:layout_width="@dimen/uxsdk_23_dp"
+            android:layout_height="@dimen/uxsdk_23_dp"
+            android:layout_alignParentTop="true"
+            android:layout_alignParentEnd="true"
+            android:layout_marginTop="5dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/accent_select_oval_selector"
+            android:enabled="true"
+            android:gravity="center"
+            android:text="12" />
+
+        <TextView
+            android:id="@+id/tv_select_v"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_alignParentTop="true"
+            android:layout_alignParentEnd="true"
+            android:layout_marginTop="5dp"
+            android:layout_marginEnd="5dp" />
+
+    </RelativeLayout>
+
+</androidx.cardview.widget.CardView>

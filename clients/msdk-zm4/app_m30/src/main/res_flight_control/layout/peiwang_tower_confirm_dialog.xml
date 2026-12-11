@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="400dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/dialog_center_bottom_bg"
+        android:layout_gravity="center_horizontal|bottom">
+
+        <TextView
+            android:id="@+id/peiwang_tower_confirm_des"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:gravity="center"
+            android:textSize="18sp"
+            android:textColor="@color/white_80_percent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="20dp"
+            android:layout_marginStart="18dp"
+            android:text="到达下一基塔?"/>
+
+        <TextView
+            android:id="@+id/peiwang_tower_confirm_no"
+            android:layout_width="0dp"
+            android:layout_height="54dp"
+            android:gravity="center"
+            android:text="未到达"
+            android:textColor="@android:color/holo_red_light"
+            android:textSize="18dp"
+            app:layout_constraintTop_toBottomOf="@id/peiwang_tower_confirm_des"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/peiwang_tower_confirm_yes"/>
+
+        <TextView
+            android:id="@+id/peiwang_tower_confirm_yes"
+            android:layout_width="0dp"
+            android:layout_height="54dp"
+            android:gravity="center"
+            android:text="已到达"
+            android:textSize="18dp"
+            app:layout_constraintTop_toTopOf="@id/peiwang_tower_confirm_no"
+            app:layout_constraintStart_toEndOf="@id/peiwang_tower_confirm_no"
+            app:layout_constraintEnd_toEndOf="parent"/>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</FrameLayout>

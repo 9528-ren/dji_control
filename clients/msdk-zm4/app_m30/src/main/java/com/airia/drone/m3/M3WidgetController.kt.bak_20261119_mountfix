@@ -1,0 +1,1067 @@
+package com.airia.drone.m3
+
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import dji.sdk.keyvalue.value.mop.PipelineDeviceType
+import dji.sdk.keyvalue.value.mop.TransmissionControlType
+import dji.sdk.keyvalue.value.payload.WidgetType
+import dji.sdk.keyvalue.value.payload.WidgetValue
+import dji.v5.common.callback.CommonCallbacks
+import dji.v5.common.error.DJIPipeLineError
+import dji.v5.manager.aircraft.payload.PayloadCenter
+import dji.v5.manager.aircraft.payload.PayloadIndexType
+import dji.v5.manager.interfaces.IPayloadManager
+import dji.v5.manager.mop.PipelineManager
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * 妙算3 控件控制器 (MOP 通道 8888 + Widget 兜底)
+ *
+ * 保留全部既有公开 API, 不影响 M3WidgetFloatingService / M3EntryStatusView 等调用方。
+ *
+ * ==== 延迟与状态准确性优化(2026-11-12) ====
+ * 1. 移除 RC 侧周期心跳: 原实现每 2 秒 writeData 一次, 与指令共用 writeLock,
+ *    一旦遭遇 TIMEOUT(本链路约每 25 秒一次)会持锁阻塞数十秒, 期间所有按钮指令排队
+ *    —— 这是"用一会儿之后延迟变大"的主因。妙算服务端已每 3 秒主动下发 HB,
+ *    RC 侧心跳纯属冗余。startHeartbeat/stopHeartbeat 语义改为被动链路监测看门狗。
+ *
+ * 2. connect 重试循环与指令发送拆分为两个独立线程池, 重连等待期间指令不再被串行阻塞。
+ *
+ * 3. 连接后预热: MOP RELIABLE 通道首次 writeData 存在建链协商阻塞(实测 24~25 秒),
+ *    用预热包一次性吸收, 之后指令实测 144ms。
+ *
+ * 4. 新增 WARMING_UP 状态: connectPipeline 返回成功仅代表管道已建立, 并不代表数据面
+ *    已打通。预热完成前状态横幅显示橙色"链路预热中", 避免绿灯期间点击无效。
+ *    预热期间 connected 保持 false, 指令自动走 Widget 兜底, 不会撞上预热占用的 writeLock。
+ *
+ * 5. 指令送达确认: 仅凭 writeData 返回无错不足以证明送达(实测出现过 RC 报成功、
+ *    妙算端完全没有收到指令的情况)。改为等待妙算端回包(OK / ERROR:unknown)作为凭证。
+ *    确认失败时不重发、不回落 Widget, 避免飞行动作被执行两次。
+ */
+object M3WidgetController {
+    private const val TAG = "M3WidgetController"
+    private const val CHANNEL_ID = 8888
+
+    /** 连续写超时上限: 单次 TIMEOUT 不判死(妙算侧日志证明此时对端链路仍活) */
+    private const val WRITE_TIMEOUT_TOLERANCE = 3
+
+    /** 预热最大尝试次数(含首次)。预热失败不代表链路死, 实测失败后指令仍可能正常 */
+    private const val WARMUP_MAX_TRIES = 2
+
+    /** 预热重试间隔 */
+    private const val WARMUP_RETRY_DELAY_MS = 1500L
+
+    /**
+     * 妙算服务端心跳周期。服务端 MopCommandServer 的 kHeartbeatIntervalMs 已从 3000 改为
+     * 15000(仓库版重构为独立 SendLoop 线程), 本值必须与服务端保持一致, 否则看门狗误判。
+     */
+    private const val SERVER_HB_MS = 15_000L
+
+    /**
+     * 链路判死阈值 = 2 个服务端心跳周期 + 5 秒余量。
+     *
+     * 修正说明: 原值为 12 秒(按服务端 3 秒心跳 × 4 周期设定)。服务端改为 15 秒后,
+     * 12 秒阈值必然在每个心跳间隔内触发 —— 实测表现为链路每 12~15 秒被误判中断并重连
+     * (日志: "12812ms 无数据, 判定链路中断")。虽然重连很快(约 73ms), 但指令若撞上
+     * 重连窗口会退化为 Widget 兜底, 且 ACK 等待可能超时。
+     *
+     * 取 35 秒的权衡: 覆盖 2 个心跳周期 + 余量, 既不误判, 又能在真实断链后
+     * 35 秒内恢复(链路本身每 5~9 分钟会因 SDK 层 Execution timeout 断一次)。
+     * 被动监测, 不产生任何写操作。
+     */
+    private const val RX_DEAD_MS = SERVER_HB_MS * 2 + 5_000L
+
+    /** 看门狗轮询间隔 */
+    private const val WATCHDOG_INTERVAL_MS = 1_000L
+
+    /** 指令送达确认等待上限 */
+    private const val CMD_ACK_TIMEOUT_MS = 4000L
+
+    enum class ConnState { DISCONNECTED, CONNECTING, WARMING_UP, CONNECTED }
+
+    interface StatusListener {
+        fun onStatusChanged(state: ConnState, detail: String)
+    }
+
+    enum class WidgetAction(val index: Int, val cmd: String, val label: String) {
+        TAKEOFF(0, "TAKEOFF", "起飞"),
+        LANDING(1, "LANDING", "降落"),
+        PITCH_UP(2, "PITCH_UP", "上仰"),
+        PITCH_DOWN(3, "PITCH_DOWN", "下俯"),
+        RECENTER(4, "RECENTER", "回中"),
+        FLY_TO_TARGET(5, "FLY_TO_TARGET", "飞往目标"),
+        MOVE_FORWARD(6, "MOVE_FORWARD", "前进"),
+        MOVE_BACKWARD(7, "MOVE_BACKWARD", "后退"),
+        MOVE_LEFT(8, "MOVE_LEFT", "左移"),
+        MOVE_RIGHT(9, "MOVE_RIGHT", "右移"),
+        GO_HOME(10, "GO_HOME", "返航"),
+        GO_HOME_RTK(11, "GO_HOME_RTK", "RTK返航");
+
+        val isFlightCommand: Boolean
+            get() = this != PITCH_UP && this != PITCH_DOWN && this != RECENTER
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    // 原名 heartbeating, 现语义为"链路监测看门狗运行中"
+    private val heartbeating = AtomicBoolean(false)
+    private val connected = AtomicBoolean(false)
+    private val connecting = AtomicBoolean(false)
+    private val warming = AtomicBoolean(false)
+    private val shouldDisconnect = AtomicBoolean(false)
+
+    // 拆分线程池: 连接重试循环不再阻塞指令发送
+    private val connectExecutor = Executors.newSingleThreadExecutor()
+    private val cmdExecutor = Executors.newSingleThreadExecutor()
+    private val voiceExecutor = Executors.newSingleThreadExecutor()
+    private val motionSequence = AtomicInteger(0)
+
+    private val writeLock = Any()
+
+    // 连续写超时计数(受 writeLock 保护)
+    private var writeTimeoutStreak = 0
+
+    // 最近一次成功收到字节的时刻, 由 read 线程更新, 看门狗读取
+    @Volatile private var lastRxMs = 0L
+
+    // 妙算端回包(按行)队列, 用于指令送达确认; HB 心跳包不入队
+    private val rxQueue = LinkedBlockingQueue<String>()
+
+    /**
+     * 接收字节缓冲: 按**字节**累积, 找到 '\n' 后才对该行字节整体用 UTF-8 解码。
+     *
+     * 修复的缺陷: 原实现为 rxLineBuf.append(String(buf, 0, len)), 即每收到一个 4096
+     * 字节包就立刻用平台默认字符集解码再拼字符串。中文 UTF-8 是多字节编码, 若某个汉字
+     * 正好跨包边界被切成两半, 前半截会解成乱码且无法与后半截重新拼合 —— 航迹名含中文时
+     * 必现, 导致名称错乱、后续 LIST/GET/DEL 全部匹配不上。
+     *
+     * 改为字节级累积后, 解码只发生在"完整一行"上, 跨包汉字会在整行凑齐后才解码, 不会损坏。
+     * 仅 read 线程访问, 无需加锁。
+     */
+    private var rxBytes = ByteArray(8192)
+    private var rxLen = 0
+
+    /** 单行字节上限: 防御异常数据流(长时间无 '\n')导致缓冲无限增长而 OOM */
+    private val maxRxLineBytes = 65536
+
+    // ==================== 航迹命令通道(与飞行指令完全隔离) ====================
+
+    /** 航迹响应/事件行队列: 只收 "TRK," 开头的行, 由 dispatchLoop 消费 */
+    private val trackQueue = LinkedBlockingQueue<String>()
+
+    /** 在途航迹请求: rid -> 待完成项。由 dispatchLoop 路由响应, 超时由 dispatchLoop 清理 */
+    private val pendingTracks = ConcurrentHashMap<Int, PendingTrack>()
+
+    /** 航迹事件监听器(服务端主动推送的 TRK,EVT 行) */
+    private val trackListeners = CopyOnWriteArrayList<TrackEventListener>()
+
+    /** 航迹请求串行执行器: 同一时刻只允许一个未完成请求, rid 只是双保险 */
+    private val trackExecutor = Executors.newSingleThreadExecutor()
+
+    /**
+     * RTK 轮询在途去重标志。
+     *
+     * 单线程执行器是 FIFO: RTK 每 [M3TrackActivity.RTK_POLL_MS] 排一个新任务, 而单次
+     * RTK 最坏占用执行线程一整个超时时长。链路慢时(实测往返 >3s)任务产生快于消费,
+     * 队列无限积压, 用户的采点/保存会被排在几十个 RTK 之后**永远轮不到**(实测已发生:
+     * 点"记录此点"后日志只有 RTK 超时, 一条 CAPTURE 都没发出)。
+     * 故此标志保证**同一时刻至多一个 RTK 在途或排队**, 后到的轮询直接丢弃。
+     */
+    private val rtkInFlight = AtomicBoolean(false)
+
+    /**
+     * 在途的**用户主动操作**数(采点/保存/删除/执行/列表/详情等非轮询请求)。
+     * 正在等待响应的 RTK 轮询发现该值 >0 时, 立即放弃等待并让路, 使用户操作插队执行。
+     */
+    private val userOpsPending = AtomicInteger(0)
+
+    /** 航迹分发循环运行标志与线程(与读循环同生命周期) */
+    @Volatile private var dispatching = false
+    private var dispatchThread: Thread? = null
+
+    /**
+     * 各动词的等待超时(ms)。
+     *
+     * **实测校准(2026-11-17, 两轮)**:
+     *   第一轮设 3000ms → 真机往返 3.3s+, 每轮必超时;
+     *   第二轮设 8000ms → 仍见响应在超时后 0.4~0.6s 才到(往返约 8.5~9s)。
+     * 该链路(MOP over USB-FFS)本就有周期性 writeData TIMEOUT 与建链协商, 时延抖动大。
+     * 超时过短的代价是"假失败": 响应晚到时 rid 已从 pendingTracks 移除, 被当 unknown 丢弃,
+     * 用户看到的是永远查不到/采不上, 而载荷其实一直在正常回复。
+     * 故查询/写类统一给 15s, EXEC 与多行聚合给 20s。
+     * **长超时不会堵塞界面**, 因为已有两道保护: RTK 轮询去重(同时至多一个在途) +
+     * 用户操作优先(轮询在等待中主动让路), 见 sendTrackRequest。
+     */
+    private fun trackTimeoutMs(verb: M3TrackProtocol.Verb): Long = when (verb) {
+        M3TrackProtocol.Verb.EXEC -> 20000L
+        M3TrackProtocol.Verb.LIST, M3TrackProtocol.Verb.GET -> 20000L
+        else -> 15000L  // HELLO / RTK / BEGIN / CLEAR / STAT / CAPTURE / SAVE / DEL / ABORT
+    }
+
+    /** 航迹事件监听接口 */
+    interface TrackEventListener {
+        fun onTrackEvent(event: M3TrackProtocol.TrackEvent)
+    }
+
+    /** 一次在途航迹请求的上下文 */
+    private class PendingTrack(
+        val rid: Int,
+        val verb: M3TrackProtocol.Verb,
+        var deadlineMs: Long
+    ) {
+        // 多行响应(LIST/GET)的聚合缓冲
+        val items = ArrayList<M3TrackProtocol.TrackItem>()
+        val points = ArrayList<M3TrackProtocol.TrackPoint>()
+        var listTotal = 0
+        var detailName = ""
+        var detailTotal = 0
+
+        /**
+         * 结果与完成标志。**必须先写 result 再写 done**: 二者都是 volatile,
+         * 写 result 对写 done 有 happens-before 序, 因此轮询线程一旦看到 done=true,
+         * 必然能看到已赋值的 result。若顺序颠倒(或 result 非 volatile), 轮询线程可能
+         * 在 done=true 时读到 null, 导致 cb 不触发、UI 按钮永久卡死。
+         */
+        @Volatile var result: M3TrackProtocol.TrackResult? = null
+        @Volatile var done = false
+    }
+
+    private var currentDeviceType = PipelineDeviceType.PAYLOAD
+
+    @Volatile private var lastDetail = "通道 $CHANNEL_ID · 未开始连接"
+    private val listeners = CopyOnWriteArrayList<StatusListener>()
+
+    @Volatile private var reading = false
+    private var readThread: Thread? = null
+    private var watchdogThread: Thread? = null
+
+    // ==================== 状态监听 ====================
+
+    fun registerStatusListener(listener: StatusListener, register: Boolean, sticky: Boolean = true) {
+        if (register) {
+            if (!listeners.contains(listener)) listeners.add(listener)
+            if (sticky) {
+                val s = getState()
+                val d = lastDetail
+                mainHandler.post { listener.onStatusChanged(s, d) }
+            }
+        } else {
+            listeners.remove(listener)
+        }
+    }
+
+    fun getState(): ConnState = when {
+        connected.get() -> ConnState.CONNECTED
+        warming.get() -> ConnState.WARMING_UP
+        connecting.get() -> ConnState.CONNECTING
+        else -> ConnState.DISCONNECTED
+    }
+
+    fun isConnecting(): Boolean = connecting.get()
+
+    fun isWarmingUp(): Boolean = warming.get()
+
+    /** 语义已变更为"链路监测看门狗运行中", API 名保持不变以兼容既有调用方 */
+    fun isHeartbeatRunning(): Boolean = heartbeating.get()
+
+    private fun publishState(detail: String) {
+        lastDetail = detail
+        val s = getState()
+        mainHandler.post {
+            for (l in listeners) {
+                try { l.onStatusChanged(s, detail) } catch (e: Throwable) {
+                    Log.w(TAG, "listener error: ${e.message}")
+                }
+            }
+        }
+    }
+
+    // ==================== 连接管理 ====================
+
+    fun connect() {
+        if (connecting.get() || connected.get() || warming.get()) {
+            publishState(
+                when (getState()) {
+                    ConnState.CONNECTED -> "通道 $CHANNEL_ID · 已连接"
+                    ConnState.WARMING_UP -> "通道 $CHANNEL_ID · 链路预热中..."
+                    else -> "通道 $CHANNEL_ID · 正在连接..."
+                }
+            )
+            return
+        }
+        connecting.set(true)
+        shouldDisconnect.set(false)
+        publishState("通道 $CHANNEL_ID · 正在连接...")
+
+        connectExecutor.execute {
+            try {
+                PipelineManager.getInstance().init()
+            } catch (e: Throwable) {
+                Log.w(TAG, "PipelineManager.init(): ${e.message}")
+            }
+            while (!shouldDisconnect.get()) {
+                try {
+                    // 重连前先清理可能半关闭的旧管道, 否则通道被占用一直 NOT_READY
+                    runCatching {
+                        if (PipelineManager.getInstance().pipelines[CHANNEL_ID] != null) {
+                            PipelineManager.getInstance().disconnectPipeline(
+                                CHANNEL_ID, currentDeviceType, TransmissionControlType.STABLE
+                            )
+                            Thread.sleep(300)
+                        }
+                    }
+                    Log.i(TAG, "MOP connect start, channel=$CHANNEL_ID")
+                    for (deviceType in listOf(PipelineDeviceType.PAYLOAD, PipelineDeviceType.ONBOARD)) {
+                        val error = PipelineManager.getInstance().connectPipeline(
+                            CHANNEL_ID, deviceType, TransmissionControlType.STABLE
+                        )
+                        if (error == null) {
+                            Log.i(TAG, "MOP pipeline built, deviceType=$deviceType, warming up")
+                            currentDeviceType = deviceType
+                            connecting.set(false)
+                            // 注意: 此时不置 connected —— 管道已建立但数据面尚未打通,
+                            // 预热期间指令走 Widget 兜底, 避免撞上预热占用的 writeLock
+                            warming.set(true)
+                            lastRxMs = System.currentTimeMillis()
+                            publishState("通道 $CHANNEL_ID · $deviceType · 链路预热中(约24秒)")
+                            startReadLoop()
+                            warmUpLink()
+                            return@execute
+                        } else {
+                            Log.w(TAG, "MOP fail ($deviceType): ${error.description()}")
+                            if (!shouldDisconnect.get()) {
+                                publishState("通道 $CHANNEL_ID · 重试中(${error.errorCode()})")
+                            }
+                        }
+                    }
+                } catch (e: Throwable) {
+                    Log.w(TAG, "MOP not ready: ${e.message}")
+                    if (!shouldDisconnect.get()) {
+                        publishState("通道 $CHANNEL_ID · MOP 未就绪, 2秒后重试")
+                    }
+                }
+                Thread.sleep(2000)
+            }
+            connecting.set(false)
+            if (!connected.get()) publishState("通道 $CHANNEL_ID · 连接已取消")
+        }
+    }
+
+    /**
+     * 预热链路: 连接建立后立刻发包, 吸收 MOP RELIABLE 通道首次写入的建链协商阻塞
+     * (实测 24~25 秒), 使用户随后点击的指令即可低延迟发送(实测 144ms)。
+     *
+     * 用 HEARTBEAT: 妙算服务端对其特判只回 OK, 不会记为 unknown 指令。
+     * 预热失败自动重试; 即便全部失败仍标记为 CONNECTED —— 实测存在预热失败但
+     * 后续指令正常的情况, 真正的死链由看门狗在 12 秒内捕获。
+     */
+    private fun warmUpLink() {
+        Thread {
+            var ok = false
+            var totalCost = 0L
+            for (attempt in 1..WARMUP_MAX_TRIES) {
+                if (shouldDisconnect.get()) break
+                val t0 = System.currentTimeMillis()
+                // allowReconnect=false: 预热自身的失败由本方法重试, 不触发外层重连
+                ok = writeData("HEARTBEAT\n".toByteArray(), allowReconnect = false)
+                val cost = System.currentTimeMillis() - t0
+                totalCost += cost
+                Log.i(TAG, "warmup try$attempt ok=$ok cost=${cost}ms")
+                if (ok) break
+                if (attempt < WARMUP_MAX_TRIES) Thread.sleep(WARMUP_RETRY_DELAY_MS)
+            }
+
+            warming.set(false)
+            // 预热期间用户可能已点"断开": 此时必须保持断开态, 不得回写 connected
+            if (shouldDisconnect.get()) {
+                Log.i(TAG, "warmup aborted by disconnect request")
+                publishState("通道 $CHANNEL_ID · 已断开")
+                return@Thread
+            }
+            lastRxMs = System.currentTimeMillis()
+            connected.set(true)
+            writeTimeoutStreak = 0
+
+            if (ok) {
+                publishState("通道 $CHANNEL_ID · $currentDeviceType · 链路正常(预热${totalCost}ms)")
+            } else {
+                Log.w(TAG, "warmup not confirmed after $WARMUP_MAX_TRIES tries, mark connected anyway")
+                publishState("通道 $CHANNEL_ID · $currentDeviceType · 预热未确认, 首条指令可能较慢")
+            }
+            // 预热结束后才启动看门狗: 预热期间通道尚未通流, 收不到字节属正常,
+            // 过早启动会在预热中途误判"12秒无数据"而触发无谓重连
+            startHeartbeat(0)
+        }.apply { isDaemon = true; name = "m3-warmup"; start() }
+    }
+
+    fun disconnect() {
+        shouldDisconnect.set(true)
+        connected.set(false)
+        connecting.set(false)
+        warming.set(false)
+        stopHeartbeat()
+        stopReadLoop()
+        try {
+            PipelineManager.getInstance().disconnectPipeline(
+                CHANNEL_ID, currentDeviceType, TransmissionControlType.STABLE
+            )
+        } catch (e: Throwable) {
+            Log.w(TAG, "disconnect error: ${e.message}")
+        }
+        Log.i(TAG, "MOP disconnected")
+        publishState("通道 $CHANNEL_ID · 已断开")
+    }
+
+    fun isPayloadConnected(): Boolean = connected.get()
+
+    private fun getPayloadManager(): IPayloadManager? {
+        return try {
+            val map = PayloadCenter.getInstance().payloadManager
+            for (type in listOf(PayloadIndexType.LEFT_OR_MAIN, PayloadIndexType.UP)) {
+                map[type]?.let { return it }
+            }
+            null
+        } catch (e: Exception) { null }
+    }
+
+    // ==================== 接收排空 + 被动链路监测 ====================
+
+    /**
+     * 持续 readData 排空入向数据。妙算端每 3 秒回一次 HB, 若不消费,
+     * SDK 接收缓冲积满会关闭通道。同时按行解析回包供送达确认使用,
+     * 并记录最后收包时刻供看门狗判活。
+     *
+     * 循环条件不依赖 connected: 预热阶段 connected 仍为 false, 但服务端 HB 已在下发,
+     * 此时若不排空会导致缓冲积满而断链。
+     */
+    private fun startReadLoop() {
+        if (reading) return
+        reading = true
+        // 重置字节缓冲: 重连会重新进入本方法。若不清空, 上一条连接遗留的半行
+        // (无 '\n' 结尾)会与新连接的首包拼接, 导致首行错乱。
+        rxLen = 0
+        // 清空航迹队列里的陈旧行: 上一条连接遗留的 TRK 响应/事件若不清, 会与新连接混淆
+        trackQueue.clear()
+        // 分发循环随读循环一起启动(而非仅发请求时才启动): 执行航迹期间服务端会主动推
+        // EVT 事件, 即使 App 没发起请求也必须有人消费 trackQueue, 否则队列堆积。
+        startDispatchLoop()
+        readThread = Thread {
+            val buf = ByteArray(4096)
+            var drainCount = 0L
+            while (reading && !shouldDisconnect.get()) {
+                val pipeline = try {
+                    PipelineManager.getInstance().pipelines[CHANNEL_ID]
+                } catch (e: Throwable) { null }
+                if (pipeline == null) {
+                    Thread.sleep(50)
+                    continue
+                }
+                val res = try {
+                    pipeline.readData(buf)
+                } catch (t: Throwable) { null }
+                val len = res?.length ?: -1
+                if (len > 0) {
+                    drainCount++
+                    lastRxMs = System.currentTimeMillis()
+
+                    // 字节级累积(见 rxBytes 注释): 解码推迟到整行凑齐, 跨包汉字不会损坏
+                    if (rxLen + len > rxBytes.size) growRxBuffer(rxLen + len)
+                    System.arraycopy(buf, 0, rxBytes, rxLen, len)
+                    rxLen += len
+
+                    // 逐字节找 '\n'(0x0A), 每凑齐一行才对这一行的字节做 UTF-8 解码
+                    var search = 0
+                    var lineStart = 0
+                    while (search < rxLen) {
+                        if (rxBytes[search] == 0x0A.toByte()) {
+                            val line = String(rxBytes, lineStart, search - lineStart,
+                                Charsets.UTF_8).trim()
+                            if (line.isNotEmpty() && line != "HB") {
+                                // 协议分流(关键): 航迹响应/事件走独立队列, 由 dispatchLoop 消费;
+                                // 其余行照旧进 rxQueue 供飞行指令 ACK 使用。
+                                // 二者若共用一个队列, writeCmdWithAck 发送前的 clear() 会吞掉
+                                // 在途的航迹数据, 且航迹多行响应会干扰 OK/ERROR: 前缀判定。
+                                if (line.startsWith("TRK,")) {
+                                    trackQueue.offer(line)
+                                } else {
+                                    rxQueue.offer(line)
+                                }
+                            }
+                            lineStart = search + 1
+                        }
+                        search++
+                    }
+                    // 丢弃已消费的字节, 未凑齐的半行留在缓冲头部等待后续包
+                    if (lineStart > 0) {
+                        val remain = rxLen - lineStart
+                        if (remain > 0) {
+                            System.arraycopy(rxBytes, lineStart, rxBytes, 0, remain)
+                        }
+                        rxLen = remain
+                    }
+                    // 溢出防御: 长时间收不到 '\n' 说明数据流异常, 丢弃而非无限增长
+                    if (rxLen > maxRxLineBytes) {
+                        Log.w(TAG, "rx buffer overflow ($rxLen bytes without newline), dropped")
+                        rxLen = 0
+                    }
+                } else {
+                    val ec = res?.error?.errorCode()
+                    // 仅在链路已确立(connected)时, 通道关闭才判死并重连;
+                    // 预热期间 NOT_READY 属正常过渡态
+                    if (connected.get() &&
+                        (ec == DJIPipeLineError.CLOSED || ec == DJIPipeLineError.NOT_CONNECTED)) {
+                        Log.w(TAG, "read loop: channel closed ($ec), trigger reconnect")
+                        connected.set(false)
+                        publishState("通道 $CHANNEL_ID · 链路中断, 正在重连")
+                        if (!shouldDisconnect.get()) connect()
+                        break
+                    }
+                    Thread.sleep(20)
+                }
+            }
+            reading = false
+            Log.i(TAG, "read loop exit, drained=$drainCount")
+        }.apply { isDaemon = true; name = "m3-mop-read"; start() }
+    }
+
+    private fun stopReadLoop() {
+        reading = false
+        readThread?.interrupt()
+        readThread = null
+        // 分发循环与读循环同生命周期: 读循环停则分发循环也停
+        stopDispatchLoop()
+    }
+
+    /**
+     * 扩容接收字节缓冲至能容纳 [needed] 字节(按 2 倍增长, 至少 8KB)。
+     * 仅在 read 线程调用, 无需加锁。扩容保留已累积内容, 不会丢半行。
+     */
+    private fun growRxBuffer(needed: Int) {
+        var size = rxBytes.size
+        while (size < needed) size *= 2
+        rxBytes = rxBytes.copyOf(size)
+        Log.i(TAG, "rx buffer grown to $size bytes")
+    }
+
+    // ==================== 航迹命令通道 ====================
+
+    /**
+     * 航迹事件监听注册(register=true) / 注销(false)。
+     * 监听器接收服务端主动推送的 TRK,EVT 行(航迹执行进度 RUN/DONE/ABORT/RTKLOSS/ERR)。
+     */
+    fun registerTrackListener(listener: TrackEventListener, register: Boolean) {
+        if (register) {
+            if (!trackListeners.contains(listener)) trackListeners.add(listener)
+        } else {
+            trackListeners.remove(listener)
+        }
+    }
+
+    /**
+     * 发送一条航迹命令并等待响应(异步)。
+     *
+     * 与飞行指令([sendWidgetAction])完全隔离:
+     *  - 不走 Widget 兜底(航迹命令无对应控件, 且带参数无法用按钮索引表达),
+     *    未连接直接回 [M3TrackProtocol.TrackResult.LinkDown];
+     *  - 不触碰 rxQueue / writeCmdWithAck, 飞行指令的 ACK 语义一行未改;
+     *  - 走独立 trackQueue + dispatchLoop, 支持多行响应聚合与事件推送。
+     *
+     * 重试策略见 [M3TrackProtocol.Verb.maxRetry]: 查询类幂等可重发, 写类/EXEC 严禁自动重发
+     * (服务端可能已执行, 重发会导致重复采集/重复起飞航迹)。
+     *
+     * @param verb   命令动词
+     * @param args   参数(名称类需先经 M3TrackProtocol.encodeName)
+     * @param cb     结果回调(在 trackExecutor 线程触发, UI 侧需自行切主线程)
+     */
+    fun sendTrackRequest(
+        verb: M3TrackProtocol.Verb,
+        args: List<String> = emptyList(),
+        cb: (M3TrackProtocol.TrackResult) -> Unit
+    ) = sendTrackRequest(verb, args, { true }, cb)
+
+    fun sendTrackRequest(
+        verb: M3TrackProtocol.Verb,
+        args: List<String>,
+        isCurrent: () -> Boolean,
+        cb: (M3TrackProtocol.TrackResult) -> Unit
+    ) {
+        val motionToken = if (verb == M3TrackProtocol.Verb.WIDGET_LATEST ||
+            (verb == M3TrackProtocol.Verb.VOICE_LATEST && args.firstOrNull() != "STATUS"))
+            motionSequence.incrementAndGet() else null
+        val shouldSend = { isCurrent() && (motionToken == null || motionSequence.get() == motionToken) }
+        if (!connected.get()) {
+            cb(M3TrackProtocol.TrackResult.LinkDown)
+            return
+        }
+        startDispatchLoop()
+
+        // ---- 排队前处理: 轮询去重 + 用户操作计数 ----
+        val isPoll = (verb == M3TrackProtocol.Verb.RTK)
+        if (isPoll) {
+            // 已有一个 RTK 在途或排队 → 直接丢弃本次轮询(幂等状态查询, 丢一次无害)。
+            // 不做这一步的话, 链路偏慢时轮询任务产生快于消费, 会堵死整个串行队列。
+            if (!rtkInFlight.compareAndSet(false, true)) {
+                Log.d(TAG, "track RTK poll dropped: previous still in flight")
+                cb(M3TrackProtocol.TrackResult.Yielded)
+                return
+            }
+        }
+        // 在入队时就递增(而非任务启动时), 这样**正在等待响应的** RTK 能立刻看到并让路,
+        // 用户操作无需等当前这次 RTK 超时。
+        if (!isPoll) userOpsPending.incrementAndGet()
+
+        val executor = if (verb == M3TrackProtocol.Verb.VOICE_LATEST ||
+            verb == M3TrackProtocol.Verb.WIDGET_LATEST) voiceExecutor else trackExecutor
+        try {
+            executor.execute {
+                var registered: PendingTrack? = null
+                try {
+                    if (!shouldSend()) {
+                        cb(M3TrackProtocol.TrackResult.Yielded)
+                        return@execute
+                    }
+                    val timeoutMs = trackTimeoutMs(verb)
+                    var attempt = 0
+                    // rid 在整个请求生命周期内复用: 重试时不换 rid, 否则第一次超时的迟到
+                    // 响应到达时 pendingTracks 里已无该 rid, 会被 dispatchLoop 当作
+                    // "unknown" 丢弃; 而第二次重试的新 rid 的响应可能还没到, 两次都超时。
+                    val rid = M3TrackProtocol.nextRid()
+                    val req = M3TrackProtocol.build(rid, verb, args)
+                    val pending = PendingTrack(rid, verb, System.currentTimeMillis() + timeoutMs)
+                    pendingTracks[rid] = pending
+                    registered = pending
+
+                    while (attempt <= verb.maxRetry) {
+                        attempt++
+                        // 重试时重置完成标志与结果, 复用同一 pending 对象
+                        pending.done = false
+                        pending.result = null
+                        pending.deadlineMs = System.currentTimeMillis() + timeoutMs
+
+                        if (!connected.get()) {
+                            pendingTracks.remove(rid)
+                            cb(M3TrackProtocol.TrackResult.LinkDown)
+                            return@execute
+                        }
+                        // **发送前**再查一次让路: 执行器是 FIFO, 排队的 RTK 可能正好
+                        // 排在用户操作前面。若不在发送前检查, 它会先占一次链路写入才让路,
+                        // 既浪费带宽又把用户操作再往后推。
+                        if (isPoll && userOpsPending.get() > 0) {
+                            Log.i(TAG, "track RTK yielding before send (user op queued)")
+                            pendingTracks.remove(rid)
+                            cb(M3TrackProtocol.TrackResult.Yielded)
+                            return@execute
+                        }
+                        Log.i(TAG, "track send rid=$rid verb=$verb args=$args")
+                        writeData((req + "\n").toByteArray(Charsets.UTF_8), shouldSend = shouldSend)
+                        if (!shouldSend()) {
+                            pendingTracks.remove(rid)
+                            cb(M3TrackProtocol.TrackResult.Yielded)
+                            return@execute
+                        }
+
+                        // 阻塞等待 dispatchLoop 置位 done(done=true 时 result 必已可见,
+                        // 见 finishTrack 的 volatile 写序)
+                        val deadline = pending.deadlineMs
+                        while (!pending.done && System.currentTimeMillis() < deadline) {
+                            if (!shouldSend()) {
+                                pendingTracks.remove(rid)
+                                cb(M3TrackProtocol.TrackResult.Yielded)
+                                return@execute
+                            }
+                            // **让路**: 轮询等待期间若有用户操作在排队, 立即放弃本次轮询,
+                            // 释放串行执行线程让用户操作马上执行。这是修复"点了采点没反应"
+                            // 的关键 —— 否则用户操作要等当前 RTK 跑完整个超时才开始。
+                            if (isPoll && userOpsPending.get() > 0) {
+                                Log.i(TAG, "track RTK yielding to pending user op")
+                                pendingTracks.remove(rid)
+                                cb(M3TrackProtocol.TrackResult.Yielded)
+                                return@execute
+                            }
+                            try { Thread.sleep(50) } catch (e: InterruptedException) { break }
+                        }
+                        if (pending.done) {
+                            pendingTracks.remove(rid)
+                            cb(pending.result ?: M3TrackProtocol.TrackResult.Timeout)
+                            return@execute
+                        }
+                        // 未收到响应: 查询类可重试(同 rid), 写类不重试直接报超时
+                        Log.w(TAG, "track $verb timeout (attempt $attempt/${verb.maxRetry + 1})")
+                    }
+                    pendingTracks.remove(rid)
+                    cb(M3TrackProtocol.TrackResult.Timeout)
+                } catch (error: Throwable) {
+                    val failed = registered
+                    if (failed != null) pendingTracks.remove(failed.rid, failed)
+                    Log.e(TAG, "track $verb request failed: ${error.message}")
+                    cb(M3TrackProtocol.TrackResult.LinkDown)
+                } finally {
+                    // 标志必须在所有路径(含 return@execute 与异常)复位,
+                    // 否则一次异常就让 RTK 轮询永久停摆 / 让路机制永久生效。
+                    if (isPoll) rtkInFlight.set(false) else userOpsPending.decrementAndGet()
+                }
+            }
+        } catch (e: Throwable) {
+            // 执行器已关闭等异常: 必须回滚计数, 否则计数器永久泄漏
+            if (isPoll) rtkInFlight.set(false) else userOpsPending.decrementAndGet()
+            Log.e(TAG, "track $verb submit failed: ${e.message}")
+            cb(M3TrackProtocol.TrackResult.LinkDown)
+        }
+    }
+
+    /**
+     * 航线/路由协议的通用请求方法(供 M3RouteClient.java 调用)。
+     *
+     * 与航迹(TRK)协议和飞行指令(12条)均隔离: 走独立前缀 "ROUTE,", 响应不入 rxQueue
+     * 也不入 trackQueue, 而是通过 callback 直接回传给调用方。
+     *
+     * @param id        请求 ID(由 RouteWire.newId() 生成)
+     * @param operation 操作名(如 ROUTE_HELLO / ROUTE_STATUS / 具体动作)
+     * @param callback  Java SAM 接口, 兼容 Java lambda (received, body) -> {...}
+     */
+    @JvmStatic
+    fun sendRouteRequest(id: String, operation: String, callback: RouteCallback) {
+        if (!connected.get()) {
+            callback.onResponse(false, "NOT_SENT:MOP未连接")
+            return
+        }
+        cmdExecutor.execute {
+            val req = "ROUTE,$id,$operation\n"
+            writeData(req.toByteArray(Charsets.UTF_8))
+
+            // 等待响应: ROUTE 响应格式为 ROUTE,<id>,<body>
+            // 由于读循环目前只按 TRK, 分流, ROUTE 响应会进入 rxQueue。
+            // 这里轮询 rxQueue 匹配本请求的响应行。
+            val deadline = System.currentTimeMillis() + 5000L
+            while (System.currentTimeMillis() < deadline) {
+                val line = rxQueue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                if (line.startsWith("ROUTE,$id,")) {
+                    val body = line.removePrefix("ROUTE,$id,")
+                    callback.onResponse(true, body)
+                    return@execute
+                }
+                // 不是本请求的响应, 放回队列头部(LinkedBlockingQueue 无 offerFirst, 重新 offer)
+                rxQueue.offer(line)
+            }
+            callback.onResponse(false, "timeout")
+        }
+    }
+
+    /** 启动航迹分发循环(幂等): 从 trackQueue 取行, 按 rid 路由或转发事件 */
+    private fun startDispatchLoop() {
+        if (dispatching) return
+        dispatching = true
+        dispatchThread = Thread {
+            while (dispatching) {
+                val line = try {
+                    trackQueue.poll(200, TimeUnit.MILLISECONDS)
+                } catch (e: InterruptedException) { null }
+                if (line == null) {
+                    // 空转时顺带清理已超时的在途请求(防止 dispatch 线程错过 EVT 后永久挂起)
+                    evictExpiredTracks()
+                    continue
+                }
+                handleTrackLine(line)
+            }
+        }.apply { isDaemon = true; name = "m3-track-dispatch"; start() }
+    }
+
+    private fun stopDispatchLoop() {
+        dispatching = false
+        dispatchThread?.interrupt()
+        dispatchThread = null
+    }
+
+    /** 解析一行 TRK 文本并路由 */
+    private fun handleTrackLine(line: String) {
+        when (val parsed = M3TrackProtocol.parseLine(line)) {
+            is M3TrackProtocol.TrackLine.Evt -> {
+                // 事件推送: 无监听者时直接丢弃(trackQueue 若无人消费会堆积)
+                for (l in trackListeners) {
+                    try { l.onTrackEvent(parsed.event) } catch (e: Throwable) {
+                        Log.w(TAG, "track event listener error: ${e.message}")
+                    }
+                }
+            }
+            is M3TrackProtocol.TrackLine.Resp -> {
+                val p = pendingTracks[parsed.rid]
+                if (p == null) {
+                    // rid 不在在途表: 多半是断连重连后姗姗来迟的陈旧响应, 丢弃
+                    Log.d(TAG, "track resp for unknown rid=${parsed.rid}, dropped")
+                    return
+                }
+                routeTrackResp(p, parsed.seg2, parsed.rest)
+            }
+            M3TrackProtocol.TrackLine.Bad -> {
+                Log.w(TAG, "bad track line: $line")
+            }
+        }
+    }
+
+    /** 把响应分发到对应的在途请求, 处理单行与多行聚合 */
+    private fun routeTrackResp(
+        p: PendingTrack,
+        seg2: String,
+        rest: List<String>
+    ) {
+        // ERROR:<code>
+        if (seg2.startsWith("ERROR:")) {
+            finishTrack(p, M3TrackProtocol.TrackResult.Error(seg2.removePrefix("ERROR:")))
+            return
+        }
+        when (seg2) {
+            "OK" -> {
+                // 单行成功
+                finishTrack(p, M3TrackProtocol.TrackResult.Ok(rest))
+            }
+            "LISTOK" -> {
+                // rest = <total>,<off>,<ret>; 进入收 ITEM 模式
+                p.listTotal = rest.getOrNull(0)?.toIntOrNull() ?: 0
+            }
+            "ITEM" -> {
+                M3TrackProtocol.parseItem(rest)?.let { p.items.add(it) }
+            }
+            "LISTEND" -> {
+                finishTrack(p, M3TrackProtocol.TrackResult.TrackList(p.listTotal, ArrayList(p.items)))
+            }
+            "GETOK" -> {
+                // rest = <name>,<total>,<off>,<ret>
+                p.detailName = M3TrackProtocol.decodeName(rest.getOrNull(0) ?: "")
+                p.detailTotal = rest.getOrNull(1)?.toIntOrNull() ?: 0
+            }
+            "PT" -> {
+                M3TrackProtocol.parsePoint(rest)?.let { p.points.add(it) }
+            }
+            "GETEND" -> {
+                finishTrack(p, M3TrackProtocol.TrackResult.TrackDetail(
+                    p.detailName, p.detailTotal, ArrayList(p.points)))
+            }
+            else -> {
+                Log.w(TAG, "unknown track resp seg2=$seg2 rid=${p.rid}")
+            }
+        }
+    }
+
+    /** 置位完成并回调(幂等: done 已置位则忽略重复完成) */
+    /**
+     * 置位完成并存放结果(幂等: done 已置位则忽略重复完成)。
+     *
+     * **顺序不可颠倒**: 先写 p.result 再写 p.done。二者都是 volatile, 写 result
+     * 对写 done 存在 happens-before 序, 因此等待线程一旦观察到 done=true, 必然
+     * 能读到已赋值的 result。若先置 done, 等待线程可能在 result 仍为 null 时退出,
+     * 导致回调不触发、UI 按钮永久卡在"进行中"。
+     */
+    private fun finishTrack(p: PendingTrack, result: M3TrackProtocol.TrackResult) {
+        if (p.done) return
+        p.result = result
+        p.done = true
+    }
+
+    /** 清理超时的在途请求(回 Timeout 并从表移除), 防止 dispatch 线程错过响应后永久挂起 */
+    private fun evictExpiredTracks() {
+        if (pendingTracks.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val it = pendingTracks.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            val p = e.value
+            if (!p.done && now > p.deadlineMs) {
+                finishTrack(p, M3TrackProtocol.TrackResult.Timeout)
+                it.remove()
+            }
+        }
+    }
+
+    // ==================== 发送 ====================
+
+    /**
+     * @param allowReconnect 为 false 时(预热场景)写失败只返回结果, 不触发重连,
+     *                       由调用方自行决定重试策略, 避免预热失败引发重连风暴。
+     */
+    private fun writeData(
+        data: ByteArray, allowReconnect: Boolean = true, shouldSend: () -> Boolean = { true }
+    ): Boolean {
+        synchronized(writeLock) {
+            if (!shouldSend()) return false
+            val pipeline = PipelineManager.getInstance().pipelines[CHANNEL_ID]
+            if (pipeline == null) return false
+            val result = pipeline.writeData(data)
+            val err = result?.error
+            if (err == null) {
+                writeTimeoutStreak = 0
+                return true
+            }
+            val ec = err.errorCode()
+            if (ec == DJIPipeLineError.TIMEOUT) {
+                // 瞬时超时: 容忍, 连续超阈值才判定链路死亡
+                writeTimeoutStreak++
+                Log.w(TAG, "writeData TIMEOUT streak=$writeTimeoutStreak/$WRITE_TIMEOUT_TOLERANCE")
+                if (writeTimeoutStreak < WRITE_TIMEOUT_TOLERANCE) return false
+            } else {
+                writeTimeoutStreak = 0
+                Log.w(TAG, "writeData fail: ${err.description()}")
+            }
+            if (allowReconnect) {
+                connected.set(false)
+                publishState("通道 $CHANNEL_ID · 发送失败($ec), 正在重连")
+                if (!shouldDisconnect.get()) connect()
+            }
+            return false
+        }
+    }
+
+    /**
+     * 指令发送 + 应用层送达确认。
+     *
+     * 仅凭 writeData 返回无错**不足以证明送达**: 实测出现过 writeData 报成功、
+     * 而妙算端完全没有收到该指令的情况(假成功)。妙算端对每条已识别指令都会回 "OK\n"、
+     * 对未知指令回 "ERROR:unknown\n"(见 MopCommandServer.cc DispatchCommand),
+     * 因此以收到回包作为送达凭证, 超时即视为未送达。
+     *
+     * 安全约束: 本方法**只发一次, 不重试**。指令可能已在妙算端执行而仅回包丢失,
+     * 重发会导致飞行动作被执行两次。
+     */
+    private fun writeCmdWithAck(data: ByteArray, shouldSend: () -> Boolean = { true }): Boolean {
+        rxQueue.clear()   // 丢弃陈旧回包, 避免与本次指令误配
+        if (!connected.get()) return false
+
+        writeData(data, shouldSend = shouldSend)
+
+        val deadline = System.currentTimeMillis() + CMD_ACK_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            if (!shouldSend()) return false
+            val line = rxQueue.poll(200, TimeUnit.MILLISECONDS)
+            if (line != null) {
+                if (line.startsWith("OK")) return true
+                if (line.startsWith("ERROR:")) {
+                    Log.w(TAG, "cmd rejected by payload: $line")
+                    return false
+                }
+                // 其它内容继续等待
+            }
+            if (!connected.get()) return false
+        }
+        Log.w(TAG, "cmd ack timeout ${CMD_ACK_TIMEOUT_MS}ms, treat as NOT delivered")
+        return false
+    }
+
+    fun sendWidgetAction(action: WidgetAction, callback: ((Boolean, String) -> Unit)? = null) {
+        if (action.isFlightCommand && connected.get()) {
+            sendTrackRequest(M3TrackProtocol.Verb.WIDGET_LATEST, listOf(action.cmd)) { result ->
+                if (result == M3TrackProtocol.TrackResult.Yielded) return@sendTrackRequest
+                val ok = result is M3TrackProtocol.TrackResult.Ok
+                val message = when (result) {
+                    is M3TrackProtocol.TrackResult.Ok -> "${action.label} 已确认送达"
+                    is M3TrackProtocol.TrackResult.Error -> if (result.code == "unknown")
+                        "请更新配套妙算 3 程序以启用最新指令优先" else "${action.label} 被拒绝(${result.code})"
+                    M3TrackProtocol.TrackResult.LinkDown -> "MOP 已断开，请核对本机状态"
+                    else -> "${action.label} 未确认送达，请核对本机状态"
+                }
+                mainHandler.post { callback?.invoke(ok, message) }
+            }
+            return
+        }
+        val token = if (action.isFlightCommand) motionSequence.incrementAndGet() else null
+        val shouldSend = { token == null || motionSequence.get() == token }
+        Log.i(TAG, "sendCmd: ${action.label}")
+        if (!connected.get()) {
+            // MOP 未就绪(含预热期间): 未通过 MOP 发出任何数据, 回落 Widget 是安全的
+            sendViaWidget(action, callback)
+            return
+        }
+        // 独立线程池: 不再与 connect 重试循环互相阻塞
+        cmdExecutor.execute {
+            if (!shouldSend()) return@execute
+            val t0 = System.currentTimeMillis()
+            val data = (action.cmd + "\n").toByteArray(Charsets.UTF_8)
+            val acked = writeCmdWithAck(data, shouldSend)
+            val cost = System.currentTimeMillis() - t0
+            Log.i(TAG, "sendCmd ${action.label} acked=$acked cost=${cost}ms")
+            mainHandler.post {
+                if (!shouldSend()) return@post
+                if (acked) {
+                    callback?.invoke(true, "${action.label} 已确认送达(${cost}ms)")
+                } else {
+                    // 不重发、不回落 Widget: 指令可能已执行, 重发会导致动作执行两次
+                    callback?.invoke(false, "${action.label} 未确认送达, 为安全未重发")
+                }
+            }
+        }
+    }
+
+    private fun sendViaWidget(action: WidgetAction, callback: ((Boolean, String) -> Unit)? = null) {
+        val pm = getPayloadManager()
+        if (pm == null) {
+            callback?.invoke(false, "Payload未连接")
+            return
+        }
+        Log.i(TAG, "sendViaWidget: ${action.label}(index=${action.index})")
+        val widgetValue = WidgetValue(WidgetType.BUTTON, action.index, 1)
+        pm.setWidgetValue(widgetValue, object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                Log.i(TAG, "widget ${action.label} success")
+                mainHandler.post { callback?.invoke(true, "${action.label}指令已发送(Widget)") }
+                mainHandler.postDelayed({ releaseWidgetButton(pm, action) }, 100)
+            }
+            override fun onFailure(error: dji.v5.common.error.IDJIError) {
+                Log.e(TAG, "widget ${action.label} fail: ${error.description()}")
+                mainHandler.post { callback?.invoke(false, "${action.label}失败:${error.description()}") }
+            }
+        })
+    }
+
+    private fun releaseWidgetButton(pm: IPayloadManager, action: WidgetAction) {
+        val releaseValue = WidgetValue(WidgetType.BUTTON, action.index, 0)
+        pm.setWidgetValue(releaseValue, object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {}
+            override fun onFailure(error: dji.v5.common.error.IDJIError) {}
+        })
+    }
+
+    // ==================== 链路监测看门狗 ====================
+
+    /**
+     * 启动被动链路监测。
+     *
+     * 注意: 本方法**不再发送任何心跳数据**(原实现每 2 秒 writeData 一次, 与指令争锁,
+     * 是延迟的主因)。改为监测 read 线程记录的 lastRxMs —— 妙算服务端每 3 秒主动下发 HB,
+     * 因此超过 [RX_DEAD_MS] 收不到任何字节即可判定链路已死。
+     *
+     * @param intervalMs 兼容旧签名, 已忽略(看门狗固定按 [WATCHDOG_INTERVAL_MS] 轮询)
+     */
+    fun startHeartbeat(intervalMs: Long = 2000) {
+        if (heartbeating.compareAndSet(false, true)) {
+            Log.i(TAG, "link watchdog started (passive, rx-dead=${RX_DEAD_MS}ms)")
+            watchdogThread = Thread {
+                while (heartbeating.get() && !shouldDisconnect.get()) {
+                    if (connected.get() && !warming.get()) {
+                        val silent = System.currentTimeMillis() - lastRxMs
+                        if (silent > RX_DEAD_MS) {
+                            Log.w(TAG, "link watchdog: no rx for ${silent}ms, declare dead")
+                            connected.set(false)
+                            publishState("通道 $CHANNEL_ID · ${silent}ms 无数据, 判定链路中断, 正在重连")
+                            if (!shouldDisconnect.get()) connect()
+                            break
+                        }
+                    }
+                    try { Thread.sleep(WATCHDOG_INTERVAL_MS) } catch (e: Exception) { break }
+                }
+            }.apply { isDaemon = true; name = "m3-watchdog"; start() }
+        }
+    }
+
+    fun stopHeartbeat() {
+        if (heartbeating.compareAndSet(true, false)) {
+            Log.i(TAG, "link watchdog stopped")
+            watchdogThread?.interrupt()
+            watchdogThread = null
+        }
+    }
+}

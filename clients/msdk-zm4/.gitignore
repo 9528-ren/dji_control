@@ -1,0 +1,14 @@
+build/
+*/build/
+.gradle/
+local.properties
+*.apk
+*.iml
+.idea/
+*.log
+.kotlin/
+backup_*/
+voice_fast_backup_*/
+voice_*_build_*.log
+.cxx/
+asr.zip

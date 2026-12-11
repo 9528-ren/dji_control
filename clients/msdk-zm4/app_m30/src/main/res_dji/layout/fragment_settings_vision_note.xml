@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/note_top"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="飞行器在视野中检测到障碍物时，会自动减速，最终自动悬停。如果强行向下拉油门杆维持5秒，飞行器会强行下降。\n注意：前后左右感知摄像头在光线不足、光线过亮、镜头脏污时无法正常工作；障碍物检测精度与障碍物的大小有关，详情请参考用户手册。"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageView
+            android:id="@+id/pm430_obstacle_mian"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/pm430_obstacle_mian"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/pm430_obstacle_side"
+            app:layout_constraintTop_toTopOf="@+id/pm430_obstacle_top"
+            app:layout_constraintBottom_toBottomOf="@+id/pm430_obstacle_top" />
+
+        <ImageView
+            android:id="@+id/pm430_obstacle_side"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/pm430_obstacle_side"
+            app:layout_constraintStart_toEndOf="@+id/pm430_obstacle_mian"
+            app:layout_constraintEnd_toStartOf="@+id/pm430_obstacle_top"
+            app:layout_constraintTop_toTopOf="@+id/pm430_obstacle_top"
+            app:layout_constraintBottom_toBottomOf="@+id/pm430_obstacle_top" />
+
+        <ImageView
+            android:id="@+id/pm430_obstacle_top"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_16"
+            android:background="@drawable/pm430_obstacle_top"
+            app:layout_constraintStart_toEndOf="@+id/pm430_obstacle_side"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/note_top" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:layout_constraintTop_toBottomOf="@+id/pm430_obstacle_top"
+            android:layout_marginTop="@dimen/dp_16"
+            android:textColor="@color/white"
+            android:text="前、后、左、右方向：\n避障系统工作时，水平方向最大飞行速度限制为17m/s。 \n前后感知摄像头可视角度为水平75°，垂直60°，超出视野范围内的障碍物将无法检测。\n上下方向：\n避障系统工作室，上升最大速度限制为5m/s，下降最大速度限制为4m/s。 \n上感知摄像头可视角度为前后75°，左右60°，下感知摄像头可视角度为前后65°，左右50°，超出视野范围的障碍物将无法检测。" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

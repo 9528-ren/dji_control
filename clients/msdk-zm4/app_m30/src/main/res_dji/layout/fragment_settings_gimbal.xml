@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/gimbal_mode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="云台模式"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="@+id/spinner_gimbal_mode"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <Spinner
+            android:id="@+id/spinner_gimbal_mode"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:textAlignment="center"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            app:layout_constraintBottom_toBottomOf="@+id/gimbal_mode"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:entries="@array/settings_list_gimbal_mode"
+            app:layout_constraintTop_toTopOf="@+id/gimbal_mode" />
+
+        <View
+            android:id="@+id/divider1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_gimbal_mode"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/pitch_limit_extension"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="云台俯仰限位扩展"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider1" />
+
+        <Switch
+            android:id="@+id/switch_pitch_limit_extension"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:trackTint="@color/transparent"
+            android:thumbTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/pitch_limit_extension" />
+
+        <View
+            android:id="@+id/divider2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/switch_pitch_limit_extension"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/pitch_smooth_start"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="云台俯仰缓启/停"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider2" />
+
+        <SeekBar
+            android:id="@+id/seekbar_pitch_smooth_start"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:max="30"
+            android:layout_marginEnd="@dimen/dp_20"
+            android:progressDrawable="@drawable/seek_bar_progress_blue"
+            android:thumb="@drawable/seek_thumb_enabled"
+            app:layout_constraintEnd_toStartOf="@+id/tv_pitch_smooth_start"
+            app:layout_constraintTop_toTopOf="@+id/pitch_smooth_start" />
+
+        <TextView
+            android:id="@+id/tv_pitch_smooth_start"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/dp_10"
+            android:text="10"
+            android:textColor="@color/white"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/pitch_smooth_start" />
+
+        <View
+            android:id="@+id/divider3"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/pitch_smooth_start"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/camera_forward_down"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/dp_10"
+            android:text="云台回中/朝下"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintTop_toBottomOf="@id/divider3" />
+
+        <View
+            android:id="@+id/divider4"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            app:layout_constraintTop_toBottomOf="@+id/camera_forward_down"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/gimbal_reset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/dp_10"
+            android:text="重置云台参数"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintTop_toBottomOf="@id/divider4" />
+
+        <View
+            android:id="@+id/divider5"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            app:layout_constraintTop_toBottomOf="@+id/gimbal_reset"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/gimbal_auto_calibrate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/dp_10"
+            android:text="云台自动校准"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintTop_toBottomOf="@id/divider5" />
+
+        <View
+            android:id="@+id/divider6"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            app:layout_constraintTop_toBottomOf="@+id/gimbal_auto_calibrate"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/gimbal_adjust"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/dp_10"
+            android:text="云台微调"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintTop_toBottomOf="@id/divider6" />
+
+        <View
+            android:id="@+id/divider7"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            app:layout_constraintTop_toBottomOf="@+id/gimbal_adjust"
+            android:background="@color/gray_light_divider_line" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

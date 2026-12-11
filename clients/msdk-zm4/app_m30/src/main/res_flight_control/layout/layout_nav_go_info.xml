@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/uxsdk_210_dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <include
+        android:id="@+id/layout_info_title"
+        layout="@layout/layout_info_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/uxsdk_7_dp"
+        android:visibility="gone"/>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:layout_marginTop="@dimen/uxsdk_7_dp"
+        android:background="@color/color_878787"
+        android:visibility="gone"/>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="@dimen/uxsdk_7_dp"
+        android:orientation="vertical">
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="@dimen/dp_18"
+                android:layout_height="@dimen/dp_18"
+                android:background="@mipmap/ic_nav_info_line" />
+
+            <TextView
+                android:id="@+id/tv_nav_line"
+                style="@style/white_mini"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/dp_25"
+                android:layout_gravity="center"
+                android:layout_marginStart="@dimen/uxsdk_35_dp"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:text="10kv门口测试线" />
+
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="@dimen/dp_18"
+                android:layout_height="@dimen/dp_18"
+                android:background="@mipmap/ic_nav_info_tower" />
+
+            <TextView
+                android:id="@+id/tv_nav_tower"
+                style="@style/white_mini"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/dp_25"
+                android:layout_gravity="center"
+                android:layout_marginStart="@dimen/uxsdk_35_dp"
+                android:text="#018" />
+
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="30dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="@dimen/dp_18"
+                android:layout_height="@dimen/dp_18"
+                android:background="@mipmap/ic_nav_info_stage" />
+
+            <com.fczw.aipatrol.autopilot.peiwang.view.MarqueeTextView
+                android:id="@+id/tv_nav_stage"
+                style="@style/white_mini"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/dp_25"
+                android:layout_gravity="center"
+                android:layout_marginStart="@dimen/uxsdk_35_dp"
+                android:gravity="start|center_vertical"
+                android:text="正在飞向杆塔" />
+
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:id="@+id/ly_nav_pic"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="@dimen/dp_18"
+                android:layout_height="@dimen/dp_18"
+                android:background="@mipmap/ic_nav_info_pic" />
+
+            <TextView
+                android:id="@+id/tv_nav_pic"
+                style="@style/white_mini"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/dp_25"
+                android:layout_gravity="center"
+                android:layout_marginStart="@dimen/dp_40"
+                android:text="0/5" />
+
+        </RelativeLayout>
+    </LinearLayout>
+
+</LinearLayout>

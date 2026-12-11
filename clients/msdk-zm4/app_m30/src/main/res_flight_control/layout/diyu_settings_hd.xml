@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+        <dji.v5.ux.core.widget.hd.FrequencyTabSelectWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <dji.v5.ux.core.widget.hd.InfoWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+        <TextView android:id="@+id/diyu_lte" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:text="增强图传配置" android:drawableEnd="@drawable/diyu_chevron_right" android:textColor="#FFFFFF" android:textSize="15sp" />
+        <dji.v5.ux.core.widget.hd.HdmiSettingWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+</ScrollView>

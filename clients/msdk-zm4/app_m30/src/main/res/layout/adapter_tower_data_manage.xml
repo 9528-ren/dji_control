@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="80dp">
+
+    <ImageView
+        android:id="@+id/iv_tower_name_adapter_tower_data_manage"
+        android:layout_width="@dimen/uxsdk_30_dp"
+        android:layout_height="@dimen/uxsdk_38_dp"
+        android:layout_alignParentStart="@+id/tv_tower_name_adapter_tower_data_manage"
+        android:layout_centerVertical="true"
+        android:layout_marginStart="@dimen/uxsdk_38_dp"
+        android:background="@mipmap/ic_manual_data_check" />
+
+    <TextView
+        android:id="@+id/tv_tower_name_adapter_tower_data_manage"
+        style="@style/black_222222_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerVertical="true"
+        android:layout_marginStart="@dimen/uxsdk_38_dp"
+        android:layout_toEndOf="@+id/iv_tower_name_adapter_tower_data_manage"
+        android:text="#001" />
+
+
+    <!--    <CheckBox-->
+    <!--        android:id="@+id/checkbox_tower_check_adapter_tower_data_manage"-->
+    <!--        android:button="@null"-->
+    <!--        android:focusable="false"-->
+    <!--        android:layout_marginStart="40dp"-->
+    <!--        android:text="未确认"-->
+    <!--        android:layout_toEndOf="@id/tv_tower_name_adapter_tower_data_manage"-->
+    <!--        android:drawableStart="@drawable/selector_checkbox"-->
+    <!--        android:checked="false"-->
+    <!--        android:layout_width="wrap_content"-->
+    <!--        android:layout_height="wrap_content"/>-->
+
+
+    <TextView
+        android:id="@+id/btn_manage_point_adapter_tower_data_manage"
+        style="@style/accent_small_bold"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerVertical="true"
+        android:layout_marginEnd="25dp"
+        android:layout_toStartOf="@+id/btn_delete_adapter_tower_data_manage"
+        android:enabled="true"
+        android:padding="@dimen/dp_5"
+        android:text="检查航线" />
+
+
+    <TextView
+        android:id="@+id/btn_delete_adapter_tower_data_manage"
+        style="@style/red_ff3e3e_small_bold"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_centerVertical="true"
+        android:layout_marginEnd="@dimen/dp_16"
+        android:enabled="true"
+        android:padding="@dimen/dp_5"
+        android:text="删除航迹" />
+
+    <View
+        android:id="@+id/view"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/uxsdk_0_5_dp"
+        android:layout_alignParentBottom="true"
+        android:background="@color/color_D3D3D3" />
+
+</RelativeLayout>

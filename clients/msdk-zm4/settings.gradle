@@ -1,0 +1,4 @@
+rootProject.name = "zm4_build"
+include ':app_m30'
+include ':android-sdk-v5-uxsdk'
+include ':OpenCVLibrary'

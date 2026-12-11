@@ -1,0 +1,1000 @@
+package com.airia.drone.m3
+
+import android.Manifest
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Bundle
+import android.util.Log
+import android.util.TypedValue
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import com.airia.drone.R
+import com.airia.drone.core.AiriaDroneController
+import com.airia.drone.m3.VoiceCommandMatcher.Aircraft
+import com.airia.drone.m3.VoiceCommandMatcher.Match
+import com.airia.drone.m3.M3WidgetController.ConnState
+import com.airia.drone.m3.M3WidgetController.StatusListener
+import com.airia.drone.m3.M3WidgetController.WidgetAction
+import dji.sdk.keyvalue.value.common.ComponentIndexType
+import dji.sdk.keyvalue.value.product.ProductType
+import dji.v5.manager.datacenter.MediaDataCenter
+import dji.v5.manager.interfaces.ICameraStreamManager
+import dji.v5.ux.core.widget.fpv.FPVWidget
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 妙算3 控件控制页
+ *
+ * 相较原实现的修正:
+ *  1. 进入页面即发起 MOP 连接(原实现从不 connect, 导致本页状态永远"未连接")
+ *  2. 顶部状态横幅按 未连接/连接中/已连接 三态整体换色, 连接状态一目了然
+ *  3. 加入无人机图传(FPVWidget)与指令日志区
+ *  4. 图传必须显式设置相机源(updateVideoSource), 否则黑屏并显示 NOT_SUPPORTED;
+ *     做法与主界面 MainActivity.updateFPVWidgetSource 一致:
+ *     注册 AvailableCameraUpdatedListener, 取可用相机列表后设置主路源。
+ *
+ * 图传与主界面共存说明: FPVWidgetModel 以 putCameraStreamSurface 按 Surface 注册码流,
+ * 多个 FPVWidget 可同时存在, 互不覆盖。
+ */
+class M3WidgetControlActivity : AppCompatActivity() {
+
+    companion object {
+        private const val TAG = "M3WidgetControl"
+        private const val VOICE_AIRCRAFT_NUMBER = "voice_aircraft_number"
+    }
+
+    /**
+     * 语音引擎三选一。
+     *
+     * 三者的取舍(界面上按此顺序循环切换):
+     * - [VOSK]      : Vosk 小/大模型, 加载最快, 靠拼音模糊匹配纠正同音字, 准确率一般
+     * - [SHERPA]    : sherpa-onnx 流式 zipformer-14M, **支持热词**(事前引导), 边录边出字;
+     *                 但热词必须能被词表编码, 混入不可编码词会导致**整批热词被静默跳过**
+     * - [SENSEVOICE]: sherpa-onnx 离线 SenseVoice(约239MB), 中文准确率最高、不依赖热词表;
+     *                 代价是非自回归 → **无流式中间结果**, 松手后需等整段解码(数百ms~2s)
+     *
+     * 三者音频前端(增益/削波/断句/诊断)完全一致, 差异只在识别环节,
+     * 因此同一句话可在三引擎间横向对比, 识别结果最终都交给 [VoiceCommandMatcher]。
+     */
+    private enum class VoiceEngineKind(val btnLabel: String, val btnColor: String, val logName: String) {
+        VOSK("引擎:Vosk", "#137333", "Vosk(拼音匹配)"),
+        SHERPA("引擎:sherpa", "#1A73E8", "sherpa-onnx(流式热词)"),
+        SENSEVOICE("引擎:SenseVoice", "#B06000", "SenseVoice(离线大模型)");
+
+        /** 循环切换的下一个 */
+        fun next(): VoiceEngineKind {
+            val v = values()
+            return v[(ordinal + 1) % v.size]
+        }
+    }
+
+    /**
+     * 引擎偏好缺失时的**默认引擎**。
+     *
+     * 定为 SenseVoice: 实测准确率最高(229MB 大模型 + 原始直通音频, 已与 Python 参考
+     * 实现对齐), 用户确认这是最合适的引擎。代价是首次加载需数秒(模型 239MB),
+     * 界面已有"加载中, 需数秒"的提示文案覆盖这一点。
+     *
+     * 注意: 该常量只影响"从未选过引擎"的新装用户; 已保存过偏好的用户仍按其选择恢复,
+     * 不会被强行改引擎。若 SenseVoice 模型文件缺失导致加载失败, loadModel 会返回 false
+     * 并提示"请检查模型目录是否就位", 此时可手动切回另两个引擎(模型较小, 已在设备上)。
+     */
+    private val DEFAULT_ENGINE_KIND = VoiceEngineKind.SENSEVOICE
+
+    private lateinit var layoutStatus: LinearLayout
+    private lateinit var viewDot: View
+    private lateinit var tvStatus: TextView
+    private lateinit var tvStatusDetail: TextView
+    private lateinit var tvLog: TextView
+    private lateinit var scrollLog: ScrollView
+    private lateinit var btnHeartbeat: Button
+    private lateinit var btnConnect: Button
+    private lateinit var fpvWidget: FPVWidget
+
+    // ---- 语音 ----
+    private lateinit var btnVoiceHold: Button
+    private lateinit var btnVoiceContinuous: Button
+    private lateinit var btnVoiceLoad: Button
+    private lateinit var btnVoiceHighRisk: Button
+    private lateinit var barVoiceLevel: ProgressBar
+    private lateinit var tvVoiceResult: TextView
+    private var speechEngine: AsrEngine? = null
+    private var continuousVoice: ContinuousVoiceInput? = null
+    private val voiceFlight by lazy {
+        VoiceFlightClient { message ->
+            tvVoiceResult.text = "语音脚本: $message"
+            appendLog("语音脚本: $message")
+        }
+    }
+    @Volatile private var modelLoading = false
+
+    /**
+     * 语音引擎选择(三态), 持久化保存。
+     * 默认 Vosk 以保持与历史版本一致的开箱行为(不要求用户先下载 239MB 离线模型)。
+     */
+    private var engineKind = VoiceEngineKind.VOSK
+
+    /**
+     * 离线引擎松手后正在解码。
+     *
+     * SenseVoice 为非自回归模型, 松手后需要整段解码才出结果(数百ms~2s), 期间界面
+     * 若无提示会被误认为"没反应/卡死", 故用此标志在松手瞬间切换到"识别中…"文案。
+     * 流式引擎松手即出结果, 不会置位。
+     */
+    @Volatile private var offlineDecoding = false
+
+    private lateinit var btnVoiceEngine: Button
+    private var voiceAircraft: Aircraft? = null
+    private var voiceSession = 0
+    /** 等待二次确认的高危指令 */
+    private var pendingConfirm: Match.NeedConfirm? = null
+
+    /**
+     * 语音是否允许触发**受保护**的高危指令(当前仅"飞往目标"一项)。
+     *
+     * **默认关闭**: 实测语音识别准确率尚未达标(小模型下"云台上仰"曾被识别成"向右"等),
+     * 装机状态下一次误识别就会让飞机自主飞走。必须由使用者在确认识别稳定后手动开启。
+     * 关闭期间语音仍可触发云台类安全指令, 受保护指令只提示不下发。
+     *
+     * **注意: 起飞/降落/返航/RTK返航 均不受本开关管辖** —— 按使用者明确要求, 这四条
+     * 喊出即执行, 无二次确认也无开关拦截(见 VoiceCommandMatcher.highRisk)。
+     * 因此本开关关闭时, 语音"起飞""返航"依然会真实下发, 不要误以为它能兜住全部危险动作。
+     */
+    private var voiceHighRiskEnabled = false
+
+    private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    private var currentDetail = ""
+    private var lastBannerConnected = false
+
+    // 12 个功能控件按分组着色, 与底部图例一一对应
+    private val colorFlight = Color.parseColor("#1A73E8")
+    private val colorDanger = Color.parseColor("#C5221F")
+    private val colorGimbal = Color.parseColor("#B06000")
+    private val colorMove = Color.parseColor("#3C4043")
+    private val colorHome = Color.parseColor("#7B1FA2")
+
+    // MOP 状态横幅三态配色
+    private val bannerDisconnected = Color.parseColor("#C5221F")
+    private val bannerConnecting = Color.parseColor("#B06000")
+    private val bannerConnected = Color.parseColor("#137333")
+
+    private val statusListener = object : StatusListener {
+        override fun onStatusChanged(state: ConnState, detail: String) {
+            renderStatus(state, detail)
+        }
+    }
+
+    /** 图传相机源监听: 与主界面同一套做法 */
+    private val cameraUpdatedListener = object : ICameraStreamManager.AvailableCameraUpdatedListener {
+        override fun onAvailableCameraUpdated(availableCameraList: MutableList<ComponentIndexType>) {
+            runOnUiThread { applyFpvSource(availableCameraList) }
+        }
+
+        // 必须显式实现: 该方法是 Java default 方法, Kotlin 匿名对象不会继承默认实现,
+        // 不覆写会在 CameraStreamManager 回调时抛 AbstractMethodError 导致崩溃
+        override fun onCameraStreamEnableUpdate(
+            cameraStreamEnableMap: MutableMap<ComponentIndexType, Boolean>
+        ) {
+            Log.i(TAG, "onCameraStreamEnableUpdate: $cameraStreamEnableMap")
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_m3_widget_control)
+
+        layoutStatus = findViewById(R.id.layout_mop_status)
+        viewDot = findViewById(R.id.view_mop_dot)
+        tvStatus = findViewById(R.id.tv_m3_status)
+        tvStatusDetail = findViewById(R.id.tv_m3_status_detail)
+        tvLog = findViewById(R.id.tv_m3_log)
+        scrollLog = findViewById(R.id.scroll_m3_log)
+        btnHeartbeat = findViewById(R.id.btn_m3_heartbeat)
+        btnConnect = findViewById(R.id.btn_m3_connect)
+        fpvWidget = findViewById(R.id.widget_m3_fpv)
+
+        btnVoiceHold = findViewById(R.id.btn_voice_hold)
+        btnVoiceContinuous = addContinuousVoiceButton()
+        btnVoiceLoad = findViewById(R.id.btn_voice_load)
+        btnVoiceHighRisk = findViewById(R.id.btn_voice_highrisk)
+        btnVoiceEngine = findViewById(R.id.btn_voice_engine)
+        barVoiceLevel = findViewById(R.id.bar_voice_level)
+        tvVoiceResult = findViewById(R.id.tv_voice_result)
+
+        applyButtonColors()
+        bindActionButtons()
+        bindActionBar()
+        setupVoice()
+
+        // 图传: 注册相机源监听, 并立即尝试一次(飞机已连时列表可能已就绪)
+        setupFpvSource()
+
+        appendLog("页面就绪, 开始连接 MOP 通道 8888 ...")
+
+        // 修正点1: 进入页面即连接。原实现只有浮窗服务会 connect()。
+        M3WidgetController.registerStatusListener(statusListener, true)
+        if (!M3WidgetController.isPayloadConnected()) {
+            M3WidgetController.connect()
+        }
+        // 常驻: 前台服务把进程钉住, 任务被划掉后已建好的 MOP 管道仍存活,
+        // 下次打开 App 直接复用, 不再重复付一次 15~25 秒的首包协商(预热)
+        M3MopKeepAliveService.start(this)
+        refreshHeartbeatButton()
+    }
+
+    /** 注册相机源监听并做一次即时设置, 避免图传停留在 NOT_SUPPORTED */
+    /** M400 机身没有云台相机, 只能看 FPV; M4E 仍使用主相机 */
+    private fun isMatrice400(): Boolean =
+        AiriaDroneController.getProductType() == ProductType.DJI_MATRICE_400
+
+    private fun setupFpvSource() {
+        try {
+            val mgr = MediaDataCenter.getInstance().cameraStreamManager
+            mgr.addAvailableCameraUpdatedListener(cameraUpdatedListener)
+            appendLog("图传: 已注册相机源监听")
+        } catch (e: Throwable) {
+            appendLog("图传: 注册相机源监听失败 ${e.message}")
+        }
+        // 立即尝试: M400 无相机只能取 FPV; M4E/其它仍按主相机 LEFT_OR_MAIN, 监听回调后按真实列表再校正
+        val initial = if (isMatrice400()) ComponentIndexType.FPV else ComponentIndexType.LEFT_OR_MAIN
+        fpvWidget.updateVideoSource(initial)
+        appendLog("图传: 初始相机源 $initial (机型=${AiriaDroneController.getProductType()})")
+    }
+
+    private fun applyFpvSource(list: List<ComponentIndexType>?) {
+        if (isMatrice400()) {
+            // M400 只有 FPV, 不走相机源选择逻辑
+            fpvWidget.updateVideoSource(ComponentIndexType.FPV)
+            appendLog("图传: M400 仅 FPV, 相机源设为 FPV (可用${list?.size ?: 0}路)")
+            return
+        }
+        if (list.isNullOrEmpty()) {
+            appendLog("图传: 暂无可用相机源")
+            return
+        }
+        val src = if (list.contains(ComponentIndexType.LEFT_OR_MAIN)) {
+            ComponentIndexType.LEFT_OR_MAIN
+        } else {
+            list[0]
+        }
+        fpvWidget.updateVideoSource(src)
+        appendLog("图传: 相机源已设置 $src (共${list.size}路)")
+    }
+
+    /** 12 个控件按钮按功能分组着色 */
+    private fun applyButtonColors() {
+        mapOf(
+            R.id.btn_takeoff to colorFlight,
+            R.id.btn_landing to colorDanger,
+            R.id.btn_fly_to_target to colorFlight,
+            R.id.btn_pitch_up to colorGimbal,
+            R.id.btn_pitch_down to colorGimbal,
+            R.id.btn_recenter to colorGimbal,
+            R.id.btn_move_forward to colorMove,
+            R.id.btn_move_backward to colorMove,
+            R.id.btn_move_left to colorMove,
+            R.id.btn_move_right to colorMove,
+            R.id.btn_go_home to colorHome,
+            R.id.btn_go_home_rtk to colorHome
+        ).forEach { (id, color) ->
+            findViewById<Button>(id)?.backgroundTintList = tint(color)
+        }
+
+        findViewById<View>(R.id.legend_flight)?.backgroundTintList = tint(colorFlight)
+        findViewById<View>(R.id.legend_gimbal)?.backgroundTintList = tint(colorGimbal)
+        findViewById<View>(R.id.legend_move)?.backgroundTintList = tint(colorMove)
+        findViewById<View>(R.id.legend_home)?.backgroundTintList = tint(colorHome)
+
+        btnConnect.backgroundTintList = tint(Color.parseColor("#1A73E8"))
+        findViewById<Button>(R.id.btn_m3_disconnect)?.backgroundTintList = tint(Color.parseColor("#5F6368"))
+        btnHeartbeat.backgroundTintList = tint(Color.parseColor("#5F6368"))
+        findViewById<Button>(R.id.btn_m3_clear_log)?.backgroundTintList = tint(Color.parseColor("#5F6368"))
+        findViewById<Button>(R.id.btn_m3_float)?.backgroundTintList = tint(Color.parseColor("#3C4043"))
+        findViewById<Button>(R.id.btn_m3_back)?.backgroundTintList = tint(Color.parseColor("#3C4043"))
+    }
+
+    private fun tint(color: Int) = android.content.res.ColorStateList.valueOf(color)
+
+    private fun bindActionButtons() {
+        val buttonMap = mapOf(
+            R.id.btn_takeoff to WidgetAction.TAKEOFF,
+            R.id.btn_landing to WidgetAction.LANDING,
+            R.id.btn_pitch_up to WidgetAction.PITCH_UP,
+            R.id.btn_pitch_down to WidgetAction.PITCH_DOWN,
+            R.id.btn_recenter to WidgetAction.RECENTER,
+            R.id.btn_fly_to_target to WidgetAction.FLY_TO_TARGET,
+            R.id.btn_move_forward to WidgetAction.MOVE_FORWARD,
+            R.id.btn_move_backward to WidgetAction.MOVE_BACKWARD,
+            R.id.btn_move_left to WidgetAction.MOVE_LEFT,
+            R.id.btn_move_right to WidgetAction.MOVE_RIGHT,
+            R.id.btn_go_home to WidgetAction.GO_HOME,
+            R.id.btn_go_home_rtk to WidgetAction.GO_HOME_RTK
+        )
+
+        for ((viewId, action) in buttonMap) {
+            findViewById<Button>(viewId)?.setOnClickListener {
+                val via = if (M3WidgetController.isPayloadConnected()) "MOP" else "Widget兜底"
+                appendLog("[${action.label}] 发送中 ($via)")
+                M3WidgetController.sendWidgetAction(action) { ok, msg ->
+                    runOnUiThread {
+                        appendLog(if (ok) "[$via] OK $msg" else "[$via] FAIL $msg")
+                        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun bindActionBar() {
+        btnConnect.setOnClickListener {
+            appendLog("手动发起连接 ...")
+            M3WidgetController.connect()
+        }
+        findViewById<Button>(R.id.btn_m3_disconnect)?.setOnClickListener {
+            stopContinuousVoice()
+            appendLog("手动断开 MOP")
+            M3WidgetController.disconnect()
+            // 用户明确不要链路时才撤销常驻, 否则进程会一直保留
+            M3MopKeepAliveService.stop(this)
+        }
+        btnHeartbeat.setOnClickListener {
+            if (M3WidgetController.isHeartbeatRunning()) {
+                M3WidgetController.stopHeartbeat()
+                appendLog("链路监测已停止")
+            } else {
+                M3WidgetController.startHeartbeat()
+                appendLog("链路监测已启动(被动, 12秒无数据判死)")
+            }
+            refreshHeartbeatButton()
+        }
+        findViewById<Button>(R.id.btn_m3_clear_log)?.setOnClickListener {
+            tvLog.text = ""
+        }
+        findViewById<Button>(R.id.btn_m3_track)?.setOnClickListener {
+            startActivity(Intent(this, M3TrackActivity::class.java))
+        }
+        findViewById<Button>(R.id.btn_m3_float)?.setOnClickListener {
+            startService(Intent(this, M3WidgetFloatingService::class.java))
+            appendLog("已启动浮窗模式, 本页关闭")
+            finish()
+        }
+        findViewById<Button>(R.id.btn_m3_back)?.setOnClickListener { finish() }
+    }
+
+    /** 状态横幅按四态整体换色: 未连接 / 连接中 / 预热中 / 已连接 */
+    private fun renderStatus(state: ConnState, detail: String) {
+        val (bannerColor, text) = when (state) {
+            ConnState.CONNECTED -> bannerConnected to "MOP 已连接"
+            // 预热期间数据面尚未打通, 必须与"已连接"区分显示, 否则用户点按钮无反应会误判为故障
+            ConnState.WARMING_UP -> bannerConnecting to "链路预热中, 请稍候"
+            ConnState.CONNECTING -> bannerConnecting to "MOP 连接中..."
+            ConnState.DISCONNECTED -> bannerDisconnected to "MOP 未连接"
+        }
+        layoutStatus.backgroundTintList = tint(bannerColor)
+        tvStatus.text = text
+        if (detail.isNotEmpty()) currentDetail = detail
+        tvStatusDetail.text = currentDetail
+
+        if (state == ConnState.CONNECTED && !lastBannerConnected) {
+            appendLog("MOP 已连接: $detail")
+            Toast.makeText(this, "MOP 已连接", Toast.LENGTH_SHORT).show()
+        } else if (state == ConnState.WARMING_UP && !lastBannerConnected) {
+            appendLog("链路预热中: $detail")
+        } else if (state == ConnState.DISCONNECTED && lastBannerConnected) {
+            appendLog("MOP 已断开: $detail")
+        }
+        lastBannerConnected = (state == ConnState.CONNECTED)
+        refreshHeartbeatButton()
+    }
+
+    private fun refreshHeartbeatButton() {
+        val on = M3WidgetController.isHeartbeatRunning()
+        btnHeartbeat.text = if (on) "停止监测" else "启动监测"
+        btnHeartbeat.backgroundTintList =
+            tint(if (on) Color.parseColor("#137333") else Color.parseColor("#5F6368"))
+    }
+
+    private fun appendLog(msg: String) {
+        Log.i(TAG, msg)
+        val line = timeFmt.format(Date()) + "  " + msg + "\n"
+        tvLog.append(line)
+        scrollLog.post { scrollLog.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    // ==================== 语音 ====================
+
+    private fun addContinuousVoiceButton(): Button {
+        val row = btnVoiceHold.parent as ViewGroup
+        val index = row.indexOfChild(btnVoiceHold)
+        val slot = btnVoiceHold.layoutParams
+        val buttonHeight = slot.height
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val button = Button(this).apply {
+            text = "持续语音"
+            isAllCaps = false
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, btnVoiceHold.textSize)
+            setTextColor(btnVoiceHold.textColors)
+            typeface = btnVoiceHold.typeface
+            minimumWidth = 0
+            minWidth = 0
+            minimumHeight = 0
+            minHeight = 0
+            stateListAnimator = null
+            btnVoiceHold.background?.constantState?.newDrawable(resources)?.mutate()?.let {
+                background = it
+            }
+            setPaddingRelative(btnVoiceHold.paddingStart, 0, btnVoiceHold.paddingEnd, 0)
+        }
+        row.removeViewAt(index)
+        slot.height = ViewGroup.LayoutParams.WRAP_CONTENT
+        row.addView(column, index, slot)
+        val width = ViewGroup.LayoutParams.MATCH_PARENT
+        val voiceParams = LinearLayout.LayoutParams(width, buttonHeight).apply {
+            bottomMargin = (4 * resources.displayMetrics.density + 0.5f).toInt()
+        }
+        column.addView(button, voiceParams)
+        column.addView(btnVoiceHold, LinearLayout.LayoutParams(width, buttonHeight))
+        return button
+    }
+
+    private fun setupVoice() {
+        // 读取上次选择的引擎, 保证重启后一致。
+        // 默认 [DEFAULT_ENGINE_KIND] = SenseVoice(用户确认其准确率最合适);
+        // 兼容旧版本的布尔键 use_sherpa: 老用户升级后不至于被重置。
+        val pref = getSharedPreferences("voice_pref", MODE_PRIVATE)
+        val aircraftNumber = pref.getInt(VOICE_AIRCRAFT_NUMBER, 0)
+        voiceAircraft = Aircraft.entries.firstOrNull { it.number == aircraftNumber }
+        val saved = pref.getString("engine_kind", null)
+        engineKind = if (saved != null) {
+            // valueOf 对未知/脏值会抛异常, 用 runCatching 兜底回退默认值
+            runCatching { VoiceEngineKind.valueOf(saved) }.getOrDefault(DEFAULT_ENGINE_KIND)
+        } else if (pref.getBoolean("use_sherpa", false)) {
+            VoiceEngineKind.SHERPA
+        } else {
+            DEFAULT_ENGINE_KIND
+        }
+        Log.i(TAG, "voice engine restored: $engineKind (legacy use_sherpa=${pref.getBoolean("use_sherpa", false)})")
+        createEngine()
+        refreshVoiceInputButtons()
+        btnVoiceContinuous.setOnClickListener { toggleContinuousVoice() }
+        btnVoiceEngine.setOnClickListener { toggleEngine() }
+        btnVoiceEngine.setOnLongClickListener {
+            chooseVoiceAircraft()
+            true
+        }
+        btnVoiceLoad.setOnClickListener { loadModel() }
+
+        // 语音高危指令开关: 默认关闭, 需用户主动开启并二次确认
+        btnVoiceHighRisk.setOnClickListener {
+            if (!voiceHighRiskEnabled) {
+                AlertDialog.Builder(this)
+                    .setTitle("开启语音高危指令?")
+                    .setMessage("开启后, 语音说出\"飞往目标\"会真实下发执行。\n\n" +
+                        "语音识别存在误识别可能, 误触发后果严重。请确认识别稳定后再开启。\n\n" +
+                        "注意: \"起飞\"\"降落\"\"返航\"\"RTK返航\"不受本开关管辖, " +
+                        "无论开关状态如何, 语音喊出即直接执行。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("我已了解, 开启") { _, _ ->
+                        voiceHighRiskEnabled = true
+                        refreshHighRiskButton()
+                        appendLog("语音: 高危指令开关已【开启】")
+                        Toast.makeText(this, "语音高危指令已开启", Toast.LENGTH_LONG).show()
+                    }
+                    .show()
+            } else {
+                voiceHighRiskEnabled = false
+                refreshHighRiskButton()
+                appendLog("语音: 高危指令开关已【关闭】")
+            }
+        }
+        refreshHighRiskButton()
+
+        // 按住说话: DOWN 开始录音, UP/CANCEL 停止。
+        btnVoiceHold.setOnTouchListener { _, ev ->
+            if (continuousVoice != null) return@setOnTouchListener true
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startListening()
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    stopListening(cancelled = ev.actionMasked == MotionEvent.ACTION_CANCEL && voiceAircraft != null)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        // 进入页面即异步加载模型, 省去手动点击
+        if (hasRecordPermission()) loadModel() else requestRecordPermission()
+    }
+
+    private fun chooseVoiceAircraft() {
+        if (continuousVoice != null) {
+            Toast.makeText(this, "请先停止持续语音", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (speechEngine?.isRecognizing() == true || offlineDecoding) {
+            Toast.makeText(this, "请等本次语音识别结束", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val choices = listOf(null) + Aircraft.entries
+        val labels = choices.map { it?.label ?: "单机" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("本机编号")
+            .setSingleChoiceItems(labels, choices.indexOf(voiceAircraft)) { dialog, index ->
+                voiceAircraft = choices[index]
+                voiceSession++
+                pendingConfirm = null
+                getSharedPreferences("voice_pref", MODE_PRIVATE).edit()
+                    .putInt(VOICE_AIRCRAFT_NUMBER, voiceAircraft?.number ?: 0)
+                    .apply()
+                refreshEngineButton()
+                appendLog("语音: 本机设为${labels[index]}")
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun hasRecordPermission(): Boolean =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestRecordPermission() {
+        appendLog("语音: 需要录音权限")
+        tvVoiceResult.text = "语音: 需要录音权限"
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2001)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 2001) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                appendLog("语音: 录音权限已授予, 开始加载模型")
+                loadModel()
+            } else {
+                appendLog("语音: 录音权限被拒绝, 语音不可用")
+                tvVoiceResult.text = "语音: 无录音权限"
+                refreshVoiceInputButtons()
+            }
+        }
+    }
+
+    private fun refreshHighRiskButton() {
+        btnVoiceHighRisk.text = if (voiceHighRiskEnabled) "高危:开" else "高危:关"
+        // 开启用醒目红色, 提醒当前处于危险模式
+        btnVoiceHighRisk.backgroundTintList =
+            tint(if (voiceHighRiskEnabled) Color.parseColor("#C5221F") else Color.parseColor("#5F6368"))
+    }
+
+    private fun loadModel() {
+        val eng = speechEngine ?: return
+        if (eng.isModelReady() || modelLoading) return
+        modelLoading = true
+        btnVoiceLoad.isEnabled = false
+        refreshVoiceInputButtons()
+        // 文案如实说明加载耗时, 否则用户以为卡死:
+        // Vosk 小模型秒级/大模型 10~20 秒, sherpa 流式 int8 约 1~3 秒,
+        // SenseVoice 离线约 239MB, 在遥控器上需数秒(明显慢于流式模型)
+        tvVoiceResult.text = if (engineKind == VoiceEngineKind.SENSEVOICE) {
+            "语音: SenseVoice 离线模型(239MB)加载中, 需数秒..."
+        } else {
+            "语音: ${eng.engineName} 模型加载中..."
+        }
+        appendLog("语音: 开始加载模型 [${eng.engineName}]")
+        // 模型加载涉及文件IO与native初始化, 必须放子线程, 否则阻塞主线程导致ANR
+        Thread {
+            val t0 = System.currentTimeMillis()
+            val ok = eng.loadModel(VoiceCommandMatcher.grammarWords)
+            val cost = System.currentTimeMillis() - t0
+            runOnUiThread {
+                if (speechEngine !== eng || isDestroyed) {
+                    eng.release()
+                    return@runOnUiThread
+                }
+                modelLoading = false
+                btnVoiceLoad.isEnabled = true
+                refreshVoiceInputButtons()
+                if (ok) {
+                    tvVoiceResult.text = "语音: 就绪 (${eng.engineName}·${eng.modelDesc})"
+                    appendLog("语音: ${eng.engineName} 加载成功 [${eng.modelDesc}] 耗时${cost}ms 路径=${eng.modelPath}")
+                } else {
+                    tvVoiceResult.text = "语音: ${eng.engineName} 模型加载失败"
+                    appendLog("语音: ${eng.engineName} 模型加载失败(耗时${cost}ms), 请检查模型目录是否就位")
+                }
+            }
+        }.apply { isDaemon = true; name = "model-load"; start() }
+    }
+
+    /** 按 [engineKind] 创建对应引擎实例(切换时先释放旧的) */
+    private fun createEngine() {
+        speechEngine?.release()
+        speechEngine = when (engineKind) {
+            VoiceEngineKind.VOSK -> SpeechEngine(this)
+            VoiceEngineKind.SHERPA -> SherpaEngine(this)
+            VoiceEngineKind.SENSEVOICE -> SenseVoiceEngine(this)
+        }
+        refreshEngineButton()
+    }
+
+    /**
+     * 引擎切换: 三态循环 Vosk → sherpa → SenseVoice → Vosk。
+     * 录音中或解码中禁止切换, 否则重建引擎会打断当前采集, 或让离线解码的原生对象被提前释放。
+     */
+    private fun toggleEngine() {
+        if (continuousVoice != null) {
+            Toast.makeText(this, "请先停止持续语音", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (modelLoading) {
+            Toast.makeText(this, "请等模型加载完成", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val eng = speechEngine
+        if (eng?.isRecognizing() == true) {
+            Toast.makeText(this, "正在识别, 请松开后再切换引擎", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (offlineDecoding) {
+            Toast.makeText(this, "离线模型正在解码, 请稍候再切换", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val next = engineKind.next()
+        voiceSession++
+        engineKind = next
+        getSharedPreferences("voice_pref", MODE_PRIVATE).edit()
+            .putString("engine_kind", next.name)
+            .apply()
+        appendLog("语音: 切换引擎 → ${next.logName}")
+        // SenseVoice 模型约 239MB, 加载耗时明显长于另两者, 先给用户预期
+        if (next == VoiceEngineKind.SENSEVOICE) {
+            Toast.makeText(this, "SenseVoice 离线模型约 239MB, 加载需数秒, 请耐心等待", Toast.LENGTH_LONG).show()
+        }
+        createEngine()
+        // 切换后旧模型已随 release 卸载, 需重新加载
+        refreshVoiceInputButtons()
+        tvVoiceResult.text = "语音: 引擎已切换, 加载中..."
+        if (hasRecordPermission()) loadModel()
+    }
+
+    private fun refreshEngineButton() {
+        val aircraftLabel = voiceAircraft?.label ?: "单机"
+        btnVoiceEngine.text = "${engineKind.btnLabel} · $aircraftLabel"
+        btnVoiceEngine.contentDescription = "${engineKind.btnLabel}，本机$aircraftLabel。长按设置本机编号"
+        // Vosk 绿 / sherpa 蓝 / SenseVoice 橙, 一眼区分当前引擎
+        btnVoiceEngine.backgroundTintList = tint(Color.parseColor(engineKind.btnColor))
+    }
+
+    private fun refreshVoiceInputButtons() {
+        val input = continuousVoice
+        val listening = input?.isListening == true
+        val ready = input == null && !modelLoading &&
+            speechEngine?.isModelReady() == true && hasRecordPermission()
+        btnVoiceHold.isEnabled = ready
+        btnVoiceContinuous.isEnabled = listening || ready
+        btnVoiceContinuous.isSelected = listening
+        btnVoiceContinuous.text = if (listening) "停止语音" else "持续语音"
+        btnVoiceContinuous.backgroundTintList = tint(if (listening) colorDanger else colorFlight)
+    }
+
+    private fun toggleContinuousVoice() {
+        if (continuousVoice != null) {
+            stopContinuousVoice()
+            return
+        }
+        val engine = speechEngine ?: return
+        if (!engine.isModelReady() || modelLoading) return
+        if (!hasRecordPermission()) { requestRecordPermission(); return }
+        if (engine.isRecognizing()) {
+            Toast.makeText(this, "请等本次语音识别结束", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val words = if (voiceAircraft == null) VoiceCommandMatcher.grammarWords
+            else VoiceCommandMatcher.multiAircraftWords + VoiceFlightMatcher.hints
+        val session = ++voiceSession
+        pendingConfirm = null
+        offlineDecoding = false
+        val listener = object : ContinuousVoiceInput.Listener {
+            override fun onLevel(level: Float) = runOnUiThread {
+                if (session == voiceSession && continuousVoice?.isListening == true) {
+                    barVoiceLevel.progress = (level * 100).toInt().coerceIn(0, 100)
+                }
+            }
+
+            override fun onResult(text: String) = runOnUiThread {
+                if (session == voiceSession && continuousVoice?.isListening == true &&
+                    !isFinishing && !isDestroyed) {
+                    handleVoiceText(text, continuous = true)
+                }
+            }
+
+            override fun onError(message: String) = runOnUiThread {
+                if (session != voiceSession || isFinishing || isDestroyed) return@runOnUiThread
+                voiceSession++
+                pendingConfirm = null
+                tvVoiceResult.text = "语音: $message"
+                appendLog("语音: $message")
+                refreshVoiceInputButtons()
+            }
+
+            override fun onClosed() = runOnUiThread {
+                continuousVoice = null
+                if (speechEngine === engine) {
+                    barVoiceLevel.progress = 0
+                    refreshVoiceInputButtons()
+                } else {
+                    // 页面销毁时等后台解码退出，再释放模型。
+                    engine.release()
+                }
+            }
+        }
+        val input = ContinuousVoiceInput({ engine.decodeUtterance(it, words) }, listener)
+        continuousVoice = input
+        refreshVoiceInputButtons()
+        tvVoiceResult.text = "语音: 持续收音中"
+        appendLog("语音: 持续收音已开启")
+        input.start()
+    }
+
+    private fun stopContinuousVoice() {
+        if (continuousVoice?.stop() != true) return
+        voiceSession++
+        pendingConfirm = null
+        barVoiceLevel.progress = 0
+        refreshVoiceInputButtons()
+        tvVoiceResult.text = "语音: 持续收音已停止"
+        appendLog("语音: 持续收音已停止")
+    }
+
+    private fun startListening() {
+        val eng = speechEngine ?: return
+        if (!eng.isModelReady()) {
+            appendLog("语音: 模型未就绪")
+            Toast.makeText(this, "模型未就绪, 请先加载", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!hasRecordPermission()) { requestRecordPermission(); return }
+        if (eng.isRecognizing()) {
+            appendLog("语音: 正在识别，请等待本次结果")
+            return
+        }
+
+        val session = ++voiceSession
+        val aircraft = voiceAircraft
+
+        btnVoiceHold.text = "松开发送"
+        btnVoiceHold.backgroundTintList = tint(Color.parseColor("#C5221F"))
+        barVoiceLevel.progress = 0
+        tvVoiceResult.text = "语音: 聆听中..."
+        // 每次开始录音前复位, 避免上次离线解码的"识别中…"状态残留到本次
+        offlineDecoding = false
+        appendLog("语音: 开始录音")
+
+        val callback = object : AsrEngine.Callback {
+            override fun onPartial(text: String) {
+                // 仅流式引擎会回调(离线 SenseVoice 非自回归, 无中间结果)
+                if (text.isNotEmpty()) runOnUiThread {
+                    if (session == voiceSession) tvVoiceResult.text = "语音: …$text"
+                }
+            }
+            override fun onResult(text: String) {
+                runOnUiThread {
+                    if (session != voiceSession || isFinishing || isDestroyed) return@runOnUiThread
+                    offlineDecoding = false
+                    handleVoiceText(text)
+                }
+            }
+            override fun onError(msg: String) {
+                runOnUiThread {
+                    if (session != voiceSession) return@runOnUiThread
+                    offlineDecoding = false
+                    tvVoiceResult.text = "语音: 错误"
+                    appendLog("语音: 错误 $msg")
+                }
+            }
+            override fun onLevel(level: Float) {
+                barVoiceLevel.progress = (level * 100).toInt().coerceIn(0, 100)
+            }
+            override fun onDiagnostics(info: AsrEngine.DiagInfo) {
+                // 诊断信息上屏: 识别失败时据此区分是"没录到人声"、"削波"还是"词表不匹配"
+                runOnUiThread {
+                    appendLog(
+                        "语音诊断: 时长${info.durationMs}ms 人声${info.voicedMs}ms " +
+                        "原始峰值${info.rawPeak} 增益${"%.1f".format(info.finalGain)}x " +
+                        "增益后峰值${info.gainPeak} 削波${info.clippedSamples}/${info.sampleCount}"
+                    )
+                    if (info.voicedMs < 150) {
+                        appendLog("  提示: 人声过短(${info.voicedMs}ms), 可能没采到声音")
+                    }
+                    if (info.clippedSamples > info.sampleCount / 20) {
+                        appendLog("  提示: 削波比例偏高, 说明音量过大或增益过高")
+                    }
+                    if (info.alternatives.isNotEmpty()) {
+                        appendLog("  候选: ${info.alternatives}")
+                    }
+                }
+            }
+        }
+        when {
+            aircraft == null -> eng.start(VoiceCommandMatcher.grammarWords, callback)
+            eng is SpeechEngine -> eng.startFullUtterance(callback)
+            else -> eng.start(VoiceCommandMatcher.multiAircraftWords + VoiceFlightMatcher.hints, callback)
+        }
+    }
+
+    private fun stopListening(cancelled: Boolean = false) {
+        if (cancelled) {
+            voiceSession++
+            pendingConfirm = null
+            offlineDecoding = false
+        }
+        val eng = speechEngine
+        // 顺序关键: 先 stop() 再查 isRecognizing()。
+        // 离线引擎的 isRecognizing() 覆盖"录音中或解码中", 松手后若仍为 true,
+        // 说明确实进入了整段解码, 才需要提示; 若 start() 当初被拒(快速连按/模型未加载),
+        // 此刻为 false, **绝不能**置标志 —— 否则解码永不发生, 标志无人清除,
+        // 界面会永久卡在"识别中…"且无法再切换引擎。
+        eng?.stop()
+        if (cancelled) {
+            tvVoiceResult.text = "语音: 已取消"
+        } else if (engineKind == VoiceEngineKind.SENSEVOICE && eng?.isRecognizing() == true) {
+            offlineDecoding = true
+            tvVoiceResult.text = "语音: 识别中…(离线模型解码, 约1~2秒)"
+            appendLog("语音: 松手, 等待 SenseVoice 整段解码")
+        }
+        btnVoiceHold.text = "按住说话"
+        btnVoiceHold.backgroundTintList = tint(Color.parseColor("#137333"))
+    }
+
+    /** 识别文本 → 匹配指令 → 高危二次确认 → 下发 */
+    private fun handleVoiceText(text: String, continuous: Boolean = false) {
+        if (text.isBlank()) {
+            tvVoiceResult.text = "语音: 未识别到内容"
+            return
+        }
+        appendLog("语音识别: \"$text\"")
+        val aircraft = voiceAircraft
+        val script = VoiceFlightMatcher.match(text)
+        if (script != null) {
+            pendingConfirm = null
+            when {
+                aircraft == null -> {
+                    tvVoiceResult.text = "语音: 请先长按引擎按钮设置本机编号"
+                    appendLog("语音脚本: 当前未设置本机编号")
+                }
+                script.target != null && script.target != aircraft -> {
+                    tvVoiceResult.text = "语音: 本句呼叫${script.target.label}"
+                    appendLog("语音脚本: 本句呼叫${script.target.label}，本机${aircraft.label}保持当前状态")
+                }
+                else -> {
+                    if (script.corrected) appendLog("语音脚本: 近音匹配「$text」→「${script.target?.label ?: script.action.label}」")
+                    voiceFlight.submit(script.action)
+                }
+            }
+            return
+        }
+        val match = if (continuous || aircraft != null) {
+            VoiceCommandMatcher.matchForAircraft(text, aircraft, pendingConfirm)
+        } else {
+            VoiceCommandMatcher.match(text, pendingConfirm?.action)
+        }
+        when (val m = match) {
+            is Match.Execute -> {
+                pendingConfirm = null
+                // 拼音模糊命中时明确标注, 便于现场确认方案A(同音字纠正)是否生效
+                if (m.fuzzy) {
+                    appendLog("语音: 拼音纠正命中 —— 听到\"$text\" → 指令「${m.action.label}」(词表别名:${m.matchedAlias})")
+                }
+                // 语音触发受保护指令的安全护栏: 开关关闭时只提示不下发。
+                // 注意 TAKEOFF/LANDING 已不在 highRisk 内(喊出即执行), 不会走到这里。
+                if (VoiceCommandMatcher.isHighRisk(m.action) && !voiceHighRiskEnabled) {
+                    tvVoiceResult.text = "语音: 「${m.action.label}」已拦截(高危未开启)"
+                    appendLog("语音: 拦截高危指令 [${m.action.label}] —— 语音高危开关未开启, 未下发")
+                    Toast.makeText(this, "高危指令「${m.action.label}」已被拦截。如需语音触发, 请点\"高危\"按钮开启", Toast.LENGTH_LONG).show()
+                    return
+                }
+                tvVoiceResult.text = "语音: 执行「${m.action.label}」"
+                val from = if (aircraft == null) "语音" else "语音·${m.target?.label ?: "全体"}"
+                dispatchAction(m.action, from)
+            }
+            is Match.NeedConfirm -> {
+                if (m.fuzzy) {
+                    appendLog("语音: 拼音纠正命中 —— 听到\"$text\" → 指令「${m.action.label}」(词表别名:${m.matchedAlias})")
+                }
+                // 高危指令即使需确认, 也先过开关
+                if (!voiceHighRiskEnabled) {
+                    tvVoiceResult.text = "语音: 「${m.action.label}」已拦截(高危未开启)"
+                    appendLog("语音: 拦截高危指令 [${m.action.label}] —— 语音高危开关未开启")
+                    Toast.makeText(this, "高危指令「${m.action.label}」已被拦截(高危开关未开启)", Toast.LENGTH_LONG).show()
+                    return
+                }
+                pendingConfirm = m
+                val prefix = m.target?.label.orEmpty()
+                tvVoiceResult.text = "语音: 确认执行「${m.action.label}」? 说\"${prefix}确认\"或\"${prefix}取消\""
+                appendLog("语音: 高危指令待确认 [${m.action.label}]")
+                Toast.makeText(this, "高危指令「${m.action.label}」, 请说\"${prefix}确认\"执行", Toast.LENGTH_LONG).show()
+            }
+            is Match.ConfirmWord -> {
+                val act = pendingConfirm?.action
+                pendingConfirm = null
+                if (m.confirmed && act != null) {
+                    if (!voiceHighRiskEnabled) {
+                        tvVoiceResult.text = "语音: 「${act.label}」已拦截(高危未开启)"
+                        appendLog("语音: 确认阶段拦截高危指令 [${act.label}]")
+                        return
+                    }
+                    tvVoiceResult.text = "语音: 已确认, 执行「${act.label}」"
+                    dispatchAction(act, "语音确认")
+                } else {
+                    tvVoiceResult.text = "语音: 已取消"
+                    appendLog("语音: 用户取消待确认指令")
+                }
+            }
+            is Match.OtherAircraft -> {
+                pendingConfirm = null
+                tvVoiceResult.text = "语音: 指令发给${m.target.label}"
+                appendLog("语音: 本机${aircraft?.label}，略过${m.target.label}的指令")
+            }
+            is Match.None -> {
+                tvVoiceResult.text = "语音: 未匹配「$text」"
+                appendLog("语音: \"$text\" 未匹配任何指令")
+            }
+            Match.Empty -> {
+                tvVoiceResult.text = "语音: 未识别到内容"
+            }
+        }
+    }
+
+    override fun onPause() {
+        stopContinuousVoice()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (voiceAircraft != null && continuousVoice == null) stopListening(cancelled = true)
+        super.onStop()
+    }
+
+    /** 语音与按钮共用的下发入口 */
+    private fun dispatchAction(action: WidgetAction, from: String) {
+        if (action.isFlightCommand) voiceFlight.close()
+        val via = if (M3WidgetController.isPayloadConnected()) "MOP" else "Widget兜底"
+        appendLog("[$from·${action.label}] 发送中 ($via)")
+        M3WidgetController.sendWidgetAction(action) { ok, msg ->
+            runOnUiThread {
+                appendLog(if (ok) "[$via] OK $msg" else "[$via] FAIL $msg")
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        voiceFlight.close()
+        stopContinuousVoice()
+        val engine = speechEngine
+        speechEngine = null
+        if (continuousVoice == null) engine?.release()
+        M3WidgetController.registerStatusListener(statusListener, false)
+        runCatching {
+            MediaDataCenter.getInstance().cameraStreamManager
+                .removeAvailableCameraUpdatedListener(cameraUpdatedListener)
+        }
+        // 注意: 不断开 MOP, 浮窗模式与后台链路可能仍在使用; 由用户显式点"断开"
+        super.onDestroy()
+    }
+}

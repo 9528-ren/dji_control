@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+  <LinearLayout android:id="@+id/diyu_map_provider" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:orientation="horizontal">
+   <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="地图选择" android:textSize="15sp" android:textColor="#FFFFFF" />
+   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="高德地图  ▾" android:textSize="15sp" android:textColor="#40BFFF" />
+  </LinearLayout>
+  <Switch android:id="@+id/diyu_show_track" android:layout_width="match_parent" android:layout_height="52dp" android:text="显示航迹" android:textSize="15sp" android:textColor="#FFFFFF" />
+  <TextView android:id="@+id/diyu_units" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:text="单位设置" android:textSize="15sp" android:textColor="#FFFFFF" android:drawableEnd="@drawable/diyu_chevron_right" />
+  <TextView android:id="@+id/diyu_lights" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:text="灯光设置" android:textSize="15sp" android:textColor="#FFFFFF" android:drawableEnd="@drawable/diyu_chevron_right" />
+  <TextView android:id="@+id/diyu_about" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:text="关于" android:textSize="15sp" android:textColor="#FFFFFF" android:drawableEnd="@drawable/diyu_chevron_right" />
+ </LinearLayout>
+</ScrollView>

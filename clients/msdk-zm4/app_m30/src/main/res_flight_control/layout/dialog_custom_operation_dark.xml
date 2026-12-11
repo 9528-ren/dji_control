@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_dark_3">
+
+    <LinearLayout
+        android:id="@+id/dialog_ly_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="@dimen/dp_16"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="@dimen/uxsdk_18_dp"
+            android:layout_height="@dimen/uxsdk_18_dp"
+            android:background="@mipmap/ic_warn" />
+
+        <TextView
+            android:id="@+id/dialog_title"
+            style="@style/white_small_bold"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/dp_10"
+            android:text="返回任务列表" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/dialog_error_msg"
+        style="@style/red_ff3e3e_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/dialog_ly_title"
+        android:layout_centerInParent="true"
+        android:layout_marginHorizontal="@dimen/dp_16"
+        android:layout_marginTop="@dimen/dp_16" />
+
+    <TextView
+        android:id="@+id/dialog_msg"
+        style="@style/color_d4d4d4_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/dialog_error_msg"
+        android:layout_centerInParent="true"
+        android:layout_margin="@dimen/dp_16"
+        android:text="任务未结束，返回后不保留本次任务数据" />
+
+    <View
+        android:id="@+id/divider_horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_below="@+id/dialog_msg"
+        android:background="@color/color_45ffffff"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/uxsdk_50_dp"
+        android:layout_below="@+id/divider_horizontal"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btn_cancel"
+            style="@style/color_cdd1d9_small"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="取消"
+            android:textAlignment="center" />
+
+        <View
+            android:id="@+id/divider_vertical"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/color_45ffffff" />
+
+        <LinearLayout
+            android:id="@+id/ly_btn_neutral"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/btn_neutral"
+                style="@style/white_small_bold"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="取消"
+                android:textAlignment="center" />
+
+            <View
+                android:id="@+id/divider_Neutral"
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/color_45ffffff" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btn_confirm"
+            style="@style/white_small_bold"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="确定"
+            android:textAlignment="center" />
+    </LinearLayout>
+
+</RelativeLayout>

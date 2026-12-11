@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="settings_list_rc_signal_lost" translatable="false">
+        <item>悬停</item>
+        <item>下降</item>
+        <item>返航</item>
+    </string-array>
+
+    <string-array name="settings_list_stop_motor" translatable="false">
+        <item>摇杆内/外掰（总是）</item>
+        <item>不允许空中停机</item>
+    </string-array>
+
+
+    <string-array name="settings_list_gnss" translatable="false">
+        <item>GPS+GLONASS</item>
+        <item>北斗卫星定位系统</item>
+    </string-array>
+
+    <string-array name="settings_list_map" translatable="false">
+        <item>自动</item>
+        <item>高德地图</item>
+        <item>Mapbox</item>
+    </string-array>
+
+    <string-array name="settings_list_rtk_service_type" translatable="false">
+        <item>无</item>
+        <item>D-RTK 2 移动站</item>
+        <item>网络RTK(千寻)</item>
+        <item>自定义网络RTK</item>
+        <item>网络RTK(CMCC)</item>
+    </string-array>
+
+    <string-array name="settings_list_rtk_coordinates" translatable="false">
+        <item>WGS84</item>
+        <item>C2000</item>
+    </string-array>
+
+    <string-array name="settings_list_gimbal_mode" translatable="false">
+        <item>FPV模式</item>
+        <item>跟随模式</item>
+    </string-array>
+
+    <string-array name="settings_list_image_transmission_mode" translatable="false">
+        <item>普通模式</item>
+        <item>高清模式</item>
+    </string-array>
+
+    <string-array name="settings_list_app_output_mode" translatable="false">
+        <item>HDMI</item>
+        <item>AV</item>
+    </string-array>
+
+    <string-array name="settings_list_custom_button" translatable="false">
+        <item>打开/关闭机头指示灯</item>   <!--  Turn on/off Head LEDs          ForeArm  -->
+        <item>中央重点测光</item>         <!--  Camera Metering                CenterMetering-->
+        <item>AE锁定/解锁</item>         <!--  AE Lock/Unlock                  AeLock-->
+        <item>相机高级设置</item>         <!--  Camera Setting                 CameraSetting -->
+        <item>云台回中/朝下</item>        <!--  Camera Forward/Down            GimbalCenter-->
+        <item>FPV模式/跟随模式</item>     <!--  FPV Mode/Follow Mode            GimbalMode -->
+        <item>地图/FPV切换</item>        <!--  Switch GS/FPV                   SwitchGimbalFpv-->
+        <item>电池页面</item>            <!--  Battery Info                    Battery-->
+        <item>回放</item>                <!--  Playback                       PlayBack-->
+        <item>中心点对焦</item>           <!--  Center Auto Focus              CenterFocus-->
+    </string-array>
+
+    <string-array name="settings_list_rc_id" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>6</item>
+        <item>7</item>
+        <item>8</item>
+        <item>9</item>
+    </string-array>
+
+    <string-array name="settings_list_unit" translatable="false">
+        <item>英制(mph)</item>
+        <item>公制(km/h)</item>
+        <item>英制(m/s)</item>
+    </string-array>
+
+    <string-array name="settings_list_area_unit" translatable="false">
+        <item>平方米(㎡)</item>
+        <item>亩(mu)</item>
+        <item>公顷(ha)</item>
+    </string-array>
+
+    <string-array name="settings_list_temp_unit" translatable="false">
+        <item>华氏度</item>
+        <item>摄氏度</item>
+        <item>开尔文</item>
+    </string-array>
+
+    <string-array name="settings_list_gps_format" translatable="false">
+        <item>DD.DDDDDD</item>
+        <!--        <item>DD。MM.MMM'</item>-->
+        <!--        <item>DD。MM'SS.SSS"</item>-->
+    </string-array>
+
+    <string-array name="settings_list_rc_channel" translatable="false">
+        <item>A控</item>
+        <item>B控</item>
+    </string-array>
+
+    <string-array name="settings_list_rc_user" translatable="false">
+        <item>User1</item>
+        <item>User2</item>
+    </string-array>
+
+    <string-array name="settings_list_cb_camera" translatable="false">
+        <item>放大</item><!-- 100  CUSTOM100 -->
+        <item>缩小</item><!-- 101  CUSTOM101 -->
+        <item>增加EV值</item><!-- 83  EVADD -->
+        <item>减小EV值</item><!-- 84  EVMINUS -->
+        <item>夜景模式</item><!-- 93  IR_CUT -->
+        <item>相机中央测光</item><!-- 7  CENTERMETERING -->
+        <item>中央点对焦</item><!-- 17  CENTERFOCUS -->
+        <item>相机AE lock</item><!-- 8  AELOCK -->
+        <item>AF/MF</item><!-- 26  AFMF -->
+        <item>切换红外显示模式</item><!-- 103  CUSTOM103 -->
+        <item>广角/变焦画面切换</item><!-- 95  SWITCHWIDEZOOM -->
+        <item>红外/可见光画面切换</item><!-- 96  SWITCHIRANDVL -->
+        <item>切换调色盘</item><!-- 204  PALETTE_SWITCH -->
+        <item>触发FFC</item><!-- 97  FFC -->
+        <item>开启/关闭高温警报</item><!-- 142  TEMPERATUREALERT -->
+        <item>相机高级设置</item><!-- 0  CAMERASETTING -->
+        <item>回放</item><!-- 16  PLAYBACK -->
+        <item>未定义</item><!-- 65535  UNKNOWN -->
+    </string-array>
+
+    <string-array name="settings_list_cb_gimbal" translatable="false">
+        <item>云台回中</item><!-- 1  GIMBALCENTER -->
+        <item>云台向下</item><!-- 207  GIMBALDOWN -->
+        <item>云台回中/向下</item><!-- 81  GIMBALDOWNCENTER -->
+        <item>云台俯仰回中</item><!-- 71  GIMBALPITCH -->
+        <item>云台俯仰向下</item><!-- 205  GIMBALPITCHDOWM -->
+        <item>云台俯仰回中/向下</item><!-- 206  GIMBALPITCHCENTERDOWN -->
+        <item>云台跟随/自由模式切换</item><!-- 24  GIMBALMODE -->
+        <item>云台偏航回中</item><!-- 52  GIMBAL_YAW_RECENTER -->
+        <item>未定义</item><!-- 65535  UNKNOWN -->
+    </string-array>
+
+    <string-array name="settings_list_cb_fc" translatable="false">
+        <item>夜航灯开启/关闭</item><!-- 98  BEACONON -->
+        <item>隐蔽模式开启/关闭</item><!-- 9  FOREARM -->
+        <item>更新HOME点（当前飞行器位置）</item><!-- 31  UPDATEHOMEDRONE -->
+        <item>更新HOME点（当前遥控器位置）</item><!-- 32  UPDATEHOMERC -->
+        <item>未定义</item><!-- 65535  UNKNOWN -->
+    </string-array>
+
+    <string-array name="settings_list_cb_app" translatable="false">
+        <item>主辅画面切换</item><!-- 13  LIVEVIEWEXPAND -->
+        <item>辅画面视频源切换</item><!-- 62  SWITCHGIMBALFPV -->
+        <item>地图/图传画面切换</item><!-- 3  MAPSWITCH -->
+        <item>启用/禁用视觉定位</item><!-- 60  CLOSEDOWNVPS -->
+        <item>全屏模式</item><!-- 63  FULLSCREEN -->
+        <item>新增目标点</item><!-- 208  PINPOINTADD -->
+        <item>删除选中目标点</item><!-- 209  PINPOINTDELETE -->
+        <item>选中下一个目标点</item><!-- 210  PINPOINT_NEXT -->
+        <item>选中上一个目标点</item>   <!-- 211  PINPOINT_PREVIOUS -->
+        <item>看向目标</item><!-- 213  LOOK_AT -->
+        <item>未定义</item><!-- 65535  UNKNOWN -->
+    </string-array>
+
+    <string-array name="super_photo_zoom_ratios" translatable="false">
+        <item>10.0</item>
+        <item>15.0</item>
+    </string-array>
+
+    <string-array name="photo_zoom_ratios" translatable="false">
+        <item>10.0</item>
+        <item>15.0</item>
+        <item>20.0</item>
+        <item>25.0</item>
+        <item>30.0</item>
+    </string-array>
+
+    <string-array name="scenes_list" translatable="false">
+        <item>输电</item>
+        <item>配网</item>
+        <item>基建</item>
+    </string-array>
+    <string-array name="photo_task_status_list" translatable="false">
+        <item>全部</item>
+        <item>未下载</item>
+        <item>已下载</item>
+        <item>已上传</item>
+    </string-array>
+
+    <string-array name="pd_point_label_list" translatable="false">
+        <item>塔头</item>
+        <item>变压器</item>
+        <item>通道</item>
+        <item>塔号牌</item>
+    </string-array>
+
+    <string-array name="sd_point_label_list" translatable="false">
+        <item>塔全貌</item>
+        <item>塔头</item>
+        <item>塔身</item>
+        <item>塔基</item>
+        <item>塔号牌</item>
+        <item>导线侧</item>
+        <item>横担侧</item>
+        <item>绝缘子</item>
+        <item>地线</item>
+        <item>上相</item>
+        <item>中相</item>
+        <item>下相</item>
+        <item>左回</item>
+        <item>右回</item>
+        <item>大号侧</item>
+        <item>小号侧</item>
+        <item>通道环境</item>
+        <item>光缆挂点</item>
+        <item>防鸟设施</item>
+
+    </string-array>
+
+    <string-array name="devicepart_name_list" translatable="false">
+        <item>变压器</item>
+        <item>跌落式熔断器</item>
+        <item>避雷器</item>
+        <item>隔离开关</item>
+        <item>柱上开关</item>
+        <item>柱上绝缘子</item>
+        <item>通道</item>
+        <item>塔头</item>
+    </string-array>
+
+</resources>

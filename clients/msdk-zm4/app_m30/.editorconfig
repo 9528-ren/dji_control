@@ -1,0 +1,9 @@
+[*.{kt,kts,java,xml,gradle}]
+# 启用自动导入优化
+ij_java_optimize_imports_on_the_fly = true
+ij_java_add_unambigious_imports_on_the_fly = true
+
+# 导入包时的排序规则
+ij_java_imports_layout = *,|,javax.**,java.**,|,$*
+ij_java_class_count_to_use_import_on_demand = 999
+ij_java_names_count_to_use_import_on_demand = 999

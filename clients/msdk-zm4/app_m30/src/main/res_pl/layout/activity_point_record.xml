@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_f6">
+
+    <RelativeLayout
+        android:id="@+id/point_record_title_layout"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/dp_60"
+        android:background="@color/white">
+
+        <LinearLayout
+            android:id="@+id/iv_return"
+            android:layout_width="@dimen/dp_60"
+            android:layout_height="match_parent"
+            android:gravity="center">
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/icon_back"
+                android:scaleType="fitCenter" />
+
+        </LinearLayout>
+
+
+        <LinearLayout
+            android:id="@+id/ll_point_cloud_report_switch"
+            android:gravity="center"
+            android:layout_weight="1"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_centerInParent="true">
+
+            <LinearLayout
+                android:background="@drawable/rounded_unselected_bg"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:id="@+id/ll_point_cloud_report_change"
+                android:layout_width="@dimen/uxsdk_280_dp"
+                android:layout_height="42dp">
+
+                <LinearLayout
+                    android:id="@+id/point_cloud_tab"
+                    style="@style/PointRecordTopTabStyle"
+                    android:layout_width="135.5dp"
+                    android:layout_height="38dp"
+                    android:layout_margin="3dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:duplicateParentState="true"
+                        android:src="@drawable/selector_point_record_point_cloud_icon" />
+
+                    <TextView
+                        style="@style/PointRecordTopTabTextStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:duplicateParentState="true"
+                        android:text="点云"
+                        android:textSize="14sp" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/PointRecordTopTabStyle"
+                    android:layout_margin="3dp"
+                    android:id="@+id/report_tab"
+                    android:layout_width="135.5dp"
+                    android:layout_height="38dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:duplicateParentState="true"
+                        android:src="@drawable/selector_point_record_report_icon" />
+
+                    <TextView
+                        style="@style/PointRecordTopTabTextStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:duplicateParentState="true"
+                        android:text="报告"
+                        android:textSize="14sp" />
+
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <RelativeLayout
+            android:id="@+id/point_record_manage_on_container"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="@dimen/dp_20"
+            android:layout_toStartOf="@id/pl_data_manage_action"
+            android:visibility="gone">
+            
+            <TextView
+                android:id="@+id/tv_generate"
+                android:layout_width="60dp"
+                android:layout_height="match_parent"
+                android:layout_centerVertical="true"
+                android:gravity="center"
+                android:text="生成"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_select"
+                android:layout_width="@dimen/dp_60"
+                android:layout_height="match_parent"
+                android:layout_toEndOf="@id/tv_generate"
+                android:layout_marginStart="@dimen/dp_20"
+                android:layout_centerVertical="true"
+                android:gravity="center"
+                android:text="全选"
+                android:textSize="17sp"
+                android:visibility="gone" />
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:id="@+id/point_record_manage_off_container"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="@dimen/dp_20"
+            android:layout_toStartOf="@id/pl_data_manage_action">
+
+            <TextView
+                android:id="@+id/tv_setting"
+                android:layout_width="60dp"
+                android:layout_height="match_parent"
+                android:layout_centerVertical="true"
+                android:gravity="center"
+                android:text="设置"
+                android:textSize="17sp" />
+        </RelativeLayout>
+
+        <TextView
+            android:id="@+id/pl_data_manage_action"
+            android:layout_width="@dimen/dp_60"
+            android:layout_height="match_parent"
+            android:layout_alignParentEnd="true"
+            android:layout_marginEnd="@dimen/dp_10"
+            android:gravity="center"
+            android:text="管理"
+            android:textSize="17sp" />
+    </RelativeLayout>
+
+    <TextView
+        android:id="@+id/point_record_divider"
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:background="@color/color_D3D3D3"
+        android:layout_below="@id/point_record_title_layout" />
+
+    <LinearLayout
+        android:id="@+id/ll_remote_data_manager"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/point_record_divider"
+        android:layout_marginStart="@dimen/dp_10"
+        android:layout_marginTop="@dimen/dp_10"
+        android:gravity="center">
+
+        <LinearLayout
+            android:id="@+id/ll_manager_change"
+            android:layout_width="@dimen/uxsdk_200_dp"
+            android:layout_height="42dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/local_tab"
+                style="@style/PointRecordLocalTabStyle"
+                android:layout_width="80dp"
+                android:layout_height="38dp"
+                android:layout_margin="3dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:duplicateParentState="true"
+                    android:src="@drawable/selector_point_record_local_tab_icon" />
+
+                <TextView
+                    style="@style/PointRecordLocalTabTextStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:duplicateParentState="true"
+                    android:text="本地"
+                    android:textSize="14sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/airborne_tab"
+                style="@style/PointRecordAirborneTabStyle"
+                android:layout_width="80dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:duplicateParentState="true"
+                    android:src="@drawable/selector_point_record_airborne_tab_icon" />
+
+                <TextView
+                    style="@style/PointRecordAirborneTabTextStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:duplicateParentState="true"
+                    android:text="机载"
+                    android:textSize="14sp" />
+
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_record_count"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="@dimen/dp_10"
+        android:layout_marginTop="@dimen/dp_20"
+        android:layout_alignParentEnd="true"
+        android:layout_below="@id/point_record_divider"
+        android:text="共0条，已下载0条"
+        android:textColor="@color/grey_7A7F8B"
+        android:textSize="14sp" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_below="@id/ll_remote_data_manager"
+        android:layout_marginHorizontal="@dimen/dp_10"
+        android:layout_marginTop="@dimen/dp_5"
+        android:layout_alignParentBottom="true">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/lv_detail_rc"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <com.scwang.smart.refresh.layout.SmartRefreshLayout
+            android:id="@+id/refresh_layout_pl"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <com.scwang.smart.refresh.header.ClassicsHeader
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/lv_detail_pl"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <com.scwang.smart.refresh.footer.ClassicsFooter
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"/>
+        </com.scwang.smart.refresh.layout.SmartRefreshLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/pl_data_manage_bottom_action_container"
+        android:layout_width="320dp"
+        android:layout_height="320dp"
+        android:layout_centerHorizontal="true"
+        android:layout_alignParentBottom="true"
+        android:background="@drawable/top_corner_bg"
+        android:padding="12dp"
+        android:layout_marginBottom="-240dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/pl_data_manage_action_delete"
+            android:text="删除"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:drawableStart="@drawable/icon_delete"
+            android:drawablePadding="@dimen/dp_10"
+            android:layout_gravity="center_horizontal|top" />
+    </FrameLayout>
+</RelativeLayout>

@@ -1,0 +1,1453 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main_view"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/root_view"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/colorBlack"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- 顶部栏 -->
+        <RelativeLayout
+            android:id="@+id/ll_drone_top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:background="@color/color_BF1C1D1D"
+            app:layout_constraintHeight_percent="@dimen/uxsdk_top_bar_percent_height"
+            app:layout_constraintTop_toTopOf="parent"
+            app:uxsdk_itemsMarginRight="@dimen/uxsdk_spacing_normal"
+            app:uxsdk_itemsSpacing="14dp">
+
+
+            <RelativeLayout
+                android:id="@+id/ly_back"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_centerVertical="true"
+                android:gravity="center_vertical"
+                android:onClick="onClick">
+
+                <ImageView
+                    android:id="@+id/iv_back"
+                    android:layout_width="10dp"
+                    android:layout_height="@dimen/uxsdk_19_dp"
+                    android:layout_centerVertical="true"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:scaleType="centerCrop"
+                    android:src="@mipmap/icon_back" />
+
+                <ImageView
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="@dimen/uxsdk_18_dp"
+                    android:layout_marginTop="@dimen/dp_10"
+                    android:layout_marginBottom="@dimen/uxsdk_14_dp"
+                    android:layout_toEndOf="@+id/iv_back"
+                    android:background="@color/color_80707070" />
+            </RelativeLayout>
+
+            <!--  飞机状态信息显示 -->
+            <dji.v5.ux.warning.DeviceHealthAndStatusWidget
+                android:id="@+id/device_health_status_widget"
+                android:layout_width="150dp"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="@dimen/dp_10"
+                android:layout_toEndOf="@id/ly_back"
+                android:background="@color/transparent" />
+
+            <!--  飞行前检查状态: 无法起飞 -->
+            <dji.v5.ux.core.widget.systemstatus.SystemStatusWidget
+                android:id="@+id/preFlightStatusWidget"
+                android:layout_width="150dp"
+                android:layout_height="35dp"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="@dimen/dp_5"
+                android:layout_toEndOf="@+id/device_health_status_widget" />
+
+            <LinearLayout
+                android:id="@+id/ly_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerInParent="true"
+                android:gravity="center">
+
+                <ImageView
+                    android:id="@+id/iv_ai_logo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:scaleType="centerInside"
+                    android:src="@mipmap/ic_maicro_top"
+                    android:visibility="gone" />
+                <!--  模拟器 -->
+                <dji.v5.ux.core.widget.simulator.SimulatorIndicatorWidget
+                    android:id="@+id/widget_simulator_indicator"
+                    android:layout_width="@dimen/uxsdk_150_dp"
+                    android:layout_height="@dimen/uxsdk_46_dp" />
+
+                <TextView
+                    android:id="@+id/tv_flight_title"
+                    style="@style/white_small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="树障巡检"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- 飞行模式控件，点击可跳转至设置的飞行设置-->
+            <dji.v5.ux.core.widget.flightmode.FlightModeWidget
+                android:id="@+id/widget_flight"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="5dp"
+                android:layout_toStartOf="@id/widget_gps_singal" />
+
+            <!-- 显示当前RTK定位信息-->
+            <dji.v5.ux.core.widget.gpssignal.GpsSignalWidget
+                android:id="@+id/widget_gps_singal"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="5dp"
+                android:layout_toStartOf="@id/widget_remote"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp" />
+
+            <!--  遥控器 -->
+            <dji.v5.ux.core.widget.remotecontrollersignal.RemoteControllerSignalWidget
+                android:id="@+id/widget_remote"
+                android:layout_width="50dp"
+                android:layout_height="30dp"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="5dp"
+                android:layout_toStartOf="@id/widget_video" />
+
+            <!--  图传 -->
+            <dji.v5.ux.core.widget.videosignal.VideoSignalWidget
+                android:id="@+id/widget_video"
+                android:layout_width="50dp"
+                android:layout_height="35dp"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="5dp"
+                android:layout_toStartOf="@id/widget_battery" />
+
+            <!--  电池 -->
+            <dji.v5.ux.core.widget.battery.BatteryWidget
+                android:id="@+id/widget_battery"
+                android:layout_width="@dimen/dp_80"
+                android:layout_height="30dp"
+                android:layout_centerVertical="true"
+                android:layout_toStartOf="@id/btn_settings" />
+
+            <ImageView
+                android:id="@+id/btn_settings"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:src="@drawable/setting_more_nor_ic" />
+        </RelativeLayout>
+
+        <com.airia.drone.payload.view.PlObsOverviewView
+            android:id="@+id/main_payload_obs_overview"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            app:layout_constraintTop_toBottomOf="@id/ll_drone_top_bar" />
+
+        <!-- 飞行剩余时间 -->
+        <dji.v5.ux.core.widget.remainingflighttime.RemainingFlightTimeWidget
+            android:id="@+id/widget_remaining_flight_time"
+            android:layout_width="0dp"
+            android:layout_height="16dp"
+            android:layout_marginTop="42dp"
+            android:background="@android:color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/cl_main_content"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:background="@color/transparent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/widget_remaining_flight_time">
+            <!-- 点云 -->
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/cl_main_point_cloud"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="@color/black"
+                app:layout_constraintBottom_toTopOf="@+id/cl_map_view"
+                app:layout_constraintEnd_toStartOf="@+id/cl_fpv_holder"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintVertical_weight="3">
+
+                <com.airia.drone.openGL.PcGLSurfaceView
+                    android:id="@+id/main_point_cloud_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <ImageView
+                    android:id="@+id/main_point_cloud_scale"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:background="@mipmap/ic_right_bottom_enlarge"
+                    android:padding="5dp"
+                    app:layout_constraintBottom_toBottomOf="@id/main_point_cloud_preview"
+                    app:layout_constraintEnd_toEndOf="@id/main_point_cloud_preview" />
+
+                <!-- 版本时间信息 -->
+                <TextView
+                    android:id="@+id/tv_app_version"
+                    style="@style/white_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="5dp"
+                    android:textSize="10sp"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <TextView
+                    android:id="@+id/tv_current_time"
+                    style="@style/white_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="5dp"
+                    android:textSize="10sp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <GridLayout
+                    android:id="@+id/main_pl_order_container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:columnCount="2"
+                    android:orientation="vertical"
+                    android:rowCount="8"
+                    android:visibility="gone"
+                    android:layout_marginTop="16dp"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
+                    <ToggleButton
+                        android:id="@+id/main_test_view"
+                        android:textOff="隐藏测试view"
+                        android:textOn="显示测试view" />
+
+                    <Button
+                        android:id="@+id/main_payload_daoxian_modeling2"
+                        android:text="分包测试" />
+
+                    <Button
+                        android:id="@+id/btn_mark_start_point"
+                        android:text="标记起始点" />
+
+                    <TextView
+                        android:id="@+id/tv_distance_from_start"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="距离起始点: --m"
+                        android:textSize="11sp"
+                        android:textColor="#FFFFFF"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="8dp" />
+
+                    <Button
+                        android:id="@+id/main_payload_daoxian_modeling1"
+                        android:text="路障查询" />
+
+                    <Button
+                        android:id="@+id/main_payload_log_download"
+                        android:text="下载日志" />
+
+                    <Button
+                        android:id="@+id/main_payload_tower_info_detect"
+                        android:text="杆塔检测控制" />
+
+                    <Button
+                        android:id="@+id/main_payload_daoxian_info_detect"
+                        android:text="导线检测控制" />
+
+                    <Button
+                        android:id="@+id/main_payload_obs_info_detect"
+                        android:text="obs检测控制" />
+
+                    <Button
+                        android:id="@+id/main_payload_pc_broadcast"
+                        android:text="点云广播控制" />
+
+                    <Button
+                        android:id="@+id/main_payload_set_tower_info"
+                        android:text="slam开关控制" />
+
+                    <Button
+                        android:id="@+id/main_payload_bag_control"
+                        android:text="bag录制控制" />
+
+                    <Button
+                        android:id="@+id/main_payload_control"
+                        android:text="盒子飞行控制" />
+
+                    <Button
+                        android:id="@+id/main_payload_daoxian_detect"
+                        android:text="导线提取" />
+
+                    <Button
+                        android:id="@+id/main_payload_download_report"
+                        android:text="下载报告"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_generate_report"
+                        android:text="生成报告"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_download_pc"
+                        android:text="下载点云"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_wp_upload"
+                        android:text="航线上传"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_wp_start"
+                        android:text="航线开始"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_wp_stop"
+                        android:text="航线结束"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_wp_pause"
+                        android:text="航线暂停"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_wp_resume"
+                        android:text="航线恢复"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_report_preview"
+                        android:text="查看报告"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_pc_preview"
+                        android:text="查看点云"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_connect_mop"
+                        android:text="连接"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_disconnect_mop"
+                        android:text="断开"
+                        android:visibility="gone" />
+
+                    <Button
+                        android:id="@+id/main_payload_download_aar"
+                        android:text="下载压缩包"
+                        android:visibility="gone" />
+                </GridLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+            <!-- FPV及相机信息 -->
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/cl_fpv_holder"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                app:layout_constraintBottom_toTopOf="@+id/cl_ai_info_view"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="3"
+                app:layout_constraintStart_toEndOf="@+id/cl_main_point_cloud"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintVertical_weight="3">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/fpv_holder"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
+                    <!--  主图传显示widget -->
+                    <dji.v5.ux.core.widget.fpv.FPVWidget
+                        android:id="@+id/widget_primary_fpv"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:uxsdk_centerPointType="frameAndCross"
+                        app:uxsdk_sourceCameraNameVisibility="true"
+                        app:uxsdk_sourceCameraSideVisibility="false"
+                        app:uxsdk_videoChannelType="primaryStreamChannel" />
+
+                    <!--  主图传控制交互widget -->
+                    <dji.v5.ux.cameracore.widget.fpvinteraction.FPVInteractionWidget
+                        android:id="@+id/widget_fpv_interaction"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <!-- FPV -->
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/ly_widget_secondary_fpv"
+                        android:layout_width="@dimen/uxsdk_190_dp"
+                        android:layout_height="@dimen/uxsdk_114_dp"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintHorizontal_bias="0.08"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintVertical_bias="0.99">
+
+                        <dji.v5.ux.core.widget.fpv.FPVWidget
+                            android:id="@+id/widget_secondary_fpv"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            app:uxsdk_cameraNameTextSize="8dp"
+                            app:uxsdk_cameraSideTextSize="8dp"
+                            app:uxsdk_interactionEnabled="false"
+                            app:uxsdk_sourceCameraNameVisibility="false"
+                            app:uxsdk_videoChannelType="secondaryStreamChannel" />
+
+                        <ImageView
+                            android:id="@+id/fpv_enlarge"
+                            android:layout_width="30dp"
+                            android:layout_height="30dp"
+                            android:background="@mipmap/ic_left_bottom_enlarge"
+                            android:padding="@dimen/dp_5"
+                            app:layout_constraintBottom_toBottomOf="parent"
+                            app:layout_constraintStart_toStartOf="parent" />
+
+                        <ImageView
+                            android:id="@+id/iv_vision_front"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:padding="5dp"
+                            android:rotation="90"
+                            android:src="@drawable/secondary_fpv_state_selector"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <ImageView
+                            android:id="@+id/iv_vision_back"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:padding="5dp"
+                            android:rotation="270"
+                            android:src="@drawable/secondary_fpv_state_selector"
+                            app:layout_constraintBottom_toBottomOf="parent"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent" />
+
+                        <ImageView
+                            android:id="@+id/iv_vision_left"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:padding="5dp"
+                            android:src="@drawable/secondary_fpv_state_selector"
+                            app:layout_constraintBottom_toBottomOf="parent"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <ImageView
+                            android:id="@+id/iv_vision_right"
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:padding="5dp"
+                            android:rotation="180"
+                            android:src="@drawable/secondary_fpv_state_selector"
+                            app:layout_constraintBottom_toBottomOf="parent"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+
+                    <ImageView
+                        android:id="@+id/primary_fpv_enlarge"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:background="@mipmap/ic_left_bottom_enlarge"
+                        android:padding="@dimen/dp_5"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintStart_toStartOf="parent" />
+
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/ly_fpv_Operation"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@color/transparent">
+
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/ly_fpv_dji"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@color/transparent">
+                        <!-- 盒子算法连接状态显示  -->
+                        <com.airia.drone.payload.view.PlStatusWidget1
+                            android:id="@+id/main_pl_status_widget1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            app:layout_constraintEnd_toStartOf="@id/panel_visual_camera"
+                            app:layout_constraintTop_toTopOf="@id/panel_visual_camera" />
+
+                        <!-- 妙算3 控件入口 + MOP 连接状态指示灯(新增, 不影响既有控件约束) -->
+                        <com.airia.drone.m3.M3EntryStatusView
+                            android:id="@+id/btn_m3_widget_entry"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/uxsdk_38_dp"
+                            android:layout_marginEnd="6dp"
+                            app:layout_constraintBottom_toBottomOf="@id/main_pl_status_widget1"
+                            app:layout_constraintEnd_toStartOf="@id/main_pl_status_widget1"
+                            app:layout_constraintTop_toTopOf="@id/main_pl_status_widget1" />
+
+                        <!-- 红外相机设置  -->
+                        <dji.v5.ux.thermalCamera.CameraThermalPanelWidget
+                            android:id="@+id/panel_thermal_camera_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/uxsdk_38_dp"
+                            android:layout_marginTop="5dp"
+                            android:layout_marginEnd="5.5dp"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <!-- 相机参数显示 -->
+                        <dji.v5.ux.visualcamera.CameraVisiblePanelWidget
+                            android:id="@+id/panel_visual_camera"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/uxsdk_38_dp"
+                            android:layout_marginTop="5dp"
+                            android:layout_marginEnd="5.5dp"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <!-- 联动变焦按钮 -->
+                        <TextView
+                            android:id="@+id/tv_thermal_zoom_together"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/uxsdk_38_dp"
+                            android:layout_marginStart="@dimen/uxsdk_8_dp"
+                            android:layout_marginEnd="5.5dp"
+                            android:background="@drawable/uxsdk_background_black_rectangle"
+                            android:gravity="center"
+                            android:text=" 开启 联动 变焦 "
+                            android:textColor="@color/white"
+                            app:layout_constraintBottom_toBottomOf="@+id/panel_visual_camera"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toEndOf="@+id/panel_visual_camera"
+                            app:layout_constraintTop_toTopOf="@+id/panel_visual_camera" />
+                        <!-- end camera bar -->
+
+                        <!-- camera设置菜单 -->
+                        <dji.v5.ux.cameracore.widget.cameracontrols.CameraControlsWidget
+                            android:id="@+id/widget_camera_controls"
+                            android:layout_width="45dp"
+                            android:layout_height="200dp"
+                            android:layout_marginTop="5dp"
+                            android:layout_marginEnd="5.5dp"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toBottomOf="@+id/panel_visual_camera" />
+
+
+                        <!-- 变焦/广角/红外 切换控件 -->
+                        <dji.v5.ux.cameracore.widget.cameracontrols.lenscontrol.LensControlWidget
+                            android:id="@+id/widget_lens_control"
+                            android:layout_width="42dp"
+                            android:layout_height="118dp"
+                            android:layout_marginTop="5dp"
+                            app:layout_constraintEnd_toEndOf="@+id/widget_camera_controls"
+                            app:layout_constraintTop_toBottomOf="@+id/widget_camera_controls" />
+
+                        <!-- 飞行照片查看 -->
+                        <ImageView
+                            android:id="@+id/iv_photo_preview"
+                            android:layout_width="@dimen/uxsdk_45_dp"
+                            android:layout_height="@dimen/uxsdk_45_dp"
+                            android:layout_marginTop="1dp"
+                            android:layout_marginEnd="5.5dp"
+                            android:background="@drawable/uxsdk_background_black_rectangle"
+                            android:padding="@dimen/dp_10"
+                            android:src="@mipmap/ic_photo_folder"
+                            android:visibility="gone"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toBottomOf="@+id/widget_camera_controls" />
+
+                        <!-- 变焦焦距设置菜单 -->
+                        <dji.v5.ux.visualcamera.zoom.FocalZoomWidget
+                            android:id="@+id/widget_focal_zoom"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/uxsdk_4_dp"
+                            app:layout_constraintEnd_toStartOf="@id/widget_camera_controls"
+                            app:layout_constraintTop_toTopOf="@+id/widget_camera_controls" />
+
+                        <!-- 通道巡检告警信息 -->
+                        <com.airia.drone.ui.view.TongDaoAlarmView
+                            android:id="@+id/ly_tongdao_alarm"
+                            android:layout_width="@dimen/uxsdk_240_dp"
+                            android:layout_height="310dp"
+                            android:layout_marginEnd="@dimen/uxsdk_4_dp"
+                            android:padding="@dimen/dp_5"
+                            android:visibility="gone"
+                            app:layout_constraintEnd_toStartOf="@id/widget_focal_zoom"
+                            app:layout_constraintTop_toTopOf="@+id/widget_focal_zoom" />
+
+                        <ImageView
+                            android:id="@+id/tongdao_info_expand"
+                            android:layout_width="@dimen/uxsdk_55_dp"
+                            android:layout_height="@dimen/uxsdk_55_dp"
+                            android:layout_marginEnd="@dimen/uxsdk_4_dp"
+                            android:background="@drawable/round_btn"
+                            android:scaleType="centerInside"
+                            android:src="@mipmap/icon_info_expand"
+                            android:visibility="gone"
+                            app:layout_constraintEnd_toStartOf="@id/widget_focal_zoom"
+                            app:layout_constraintTop_toTopOf="@+id/widget_focal_zoom" />
+
+                        <!-- 相机设置展开菜单 -->
+                        <dji.v5.ux.cameracore.widget.cameracontrols.exposuresettings.ExposureSettingsPanel
+                            android:id="@+id/panel_camera_controls_exposure_settings"
+                            android:layout_width="180dp"
+                            android:layout_height="263dp"
+                            android:gravity="center"
+                            android:visibility="gone"
+                            app:layout_constraintBottom_toBottomOf="parent"
+                            app:layout_constraintDimensionRatio="@string/uxsdk_widget_camera_controls_ratio"
+                            app:layout_constraintEnd_toStartOf="@id/widget_camera_controls"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <!-- 红外变焦值 -->
+                        <TextView
+                            android:id="@+id/tv_thermal_zoom"
+                            android:layout_width="45dp"
+                            android:layout_height="45dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/round_btn"
+                            android:gravity="center"
+                            android:text="1X IR"
+                            android:textColor="@color/white"
+                            android:visibility="gone"
+                            app:layout_constraintEnd_toStartOf="@id/iv_photo_preview"
+                            app:layout_constraintTop_toBottomOf="@+id/widget_camera_controls" />
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+
+                    <!-- 返航 -->
+                    <!--<dji.v5.ux.flight.returnhome.ReturnHomeWidget
+                        android:id="@+id/widget_return_to_home"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_marginEnd="@dimen/uxsdk_220_dp"
+                        android:layout_marginBottom="5dp"
+                        android:padding="5dp"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintDimensionRatio="@string/uxsdk_widget_default_ratio"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintHeight_percent="0.1"
+                        app:layout_constraintVertical_bias="0"
+                        tools:ignore="TouchTargetSizeCheck,SpeakableTextPresentCheck" />-->
+
+                    <!-- FPV放大后的飞机的姿态指示器-->
+                    <dji.v5.ux.core.widget.hsi.PrimaryFlightDisplayWidget
+                        android:id="@+id/widget_fpv_flight_display_widget"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <!-- 系统状态列表 -->
+                    <dji.v5.ux.core.panel.systemstatus.SystemStatusListPanelWidget
+                        android:id="@+id/widget_panel_system_status_list"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:background="@color/uxsdk_black_70_percent"
+                        android:divider="@color/uxsdk_light_gray_900"
+                        android:dividerHeight="0.5dp"
+                        android:paddingStart="@dimen/uxsdk_spacing_normal"
+                        android:paddingLeft="@dimen/uxsdk_spacing_normal"
+                        android:paddingEnd="@dimen/uxsdk_spacing_normal"
+                        android:paddingRight="@dimen/uxsdk_spacing_normal"
+                        android:visibility="invisible"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintWidth_percent="0.55"
+                        app:uxsdk_titleBarBackgroundColor="@color/uxsdk_black" />
+
+                    <!--            &lt;!&ndash; RTK连接信息 &ndash;&gt;-->
+                    <!--            <dji.v5.ux.accessory.RTKWidget-->
+                    <!--                android:id="@+id/rtkStatusPanel"-->
+                    <!--                android:layout_width="480dp"-->
+                    <!--                android:layout_height="330dp"-->
+                    <!--                android:layout_centerHorizontal="true"-->
+                    <!--                android:layout_centerVertical="true"-->
+                    <!--                android:visibility="gone"-->
+                    <!--                android:background="@color/black"-->
+                    <!--                app:layout_constraintBottom_toBottomOf="parent"-->
+                    <!--                app:layout_constraintLeft_toLeftOf="parent"-->
+                    <!--                app:layout_constraintRight_toRightOf="parent"-->
+                    <!--                app:layout_constraintTop_toTopOf="parent" />-->
+
+                    <TextView
+                        android:id="@+id/btn_record_tree_barrier"
+                        style="@style/white_mini_bold"
+                        android:layout_width="55dp"
+                        android:layout_height="55dp"
+                        android:layout_marginStart="5.5dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="手采"
+                        android:visibility="invisible"
+                        app:layout_constraintLeft_toLeftOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <LinearLayout
+                        android:id="@+id/ly_navi_manual_stage"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        app:layout_constraintStart_toStartOf="@+id/btn_record_tree_barrier"
+                        app:layout_constraintTop_toBottomOf="@+id/btn_record_tree_barrier">
+
+                        <TextView
+                            android:id="@+id/tv_manual_collect_tower"
+                            style="@style/white_medium_bold"
+                            android:layout_width="195dp"
+                            android:layout_height="49dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@mipmap/bg_btn_orange"
+                            android:gravity="center"
+                            android:text="开始人工采塔"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tv_manual_add_point"
+                            style="@style/white_medium_bold"
+                            android:layout_width="195dp"
+                            android:layout_height="49dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@mipmap/bg_btn_orange"
+                            android:gravity="center"
+                            android:text="结束人工补拍"
+                            android:visibility="gone" />
+                    </LinearLayout>
+
+                    <!-- 自适应巡检暂停继续 -->
+                    <TextView
+                        android:id="@+id/tv_ai_nav_go_pause"
+                        style="@style/white_mini_bold"
+                        android:layout_width="55dp"
+                        android:layout_height="55dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="暂停"
+                        android:visibility="gone"
+                        app:layout_constraintStart_toStartOf="@+id/btn_record_tree_barrier"
+                        app:layout_constraintTop_toBottomOf="@+id/btn_record_tree_barrier" />
+
+                    <!-- 选择航线 -->
+                    <TextView
+                        android:id="@+id/tv_load_waypoints"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="航点"
+                        android:textColor="@color/white"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toTopOf="@+id/btn_record_tree_barrier"
+                        app:layout_constraintStart_toStartOf="@+id/btn_record_tree_barrier" />
+
+                    <Button
+                        android:id="@+id/btn_render_html"
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="渲染HTML"
+                        android:textColor="@color/white"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        app:layout_constraintTop_toBottomOf="@+id/btn_record_tree_barrier"
+                        app:layout_constraintStart_toStartOf="@+id/btn_record_tree_barrier" />
+
+                    <!-- 推流 -->
+                    <TextView
+                        android:id="@+id/tv_live_stream"
+                        style="@style/white_mini_bold"
+                        android:layout_width="55dp"
+                        android:layout_height="55dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="推流"
+                        app:layout_constraintStart_toStartOf="@+id/btn_record_tree_barrier"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_load_waypoints" />
+
+                    <!-- 仿真 -->
+                    <TextView
+                        android:id="@+id/tv_simulate"
+                        style="@style/white_mini_bold"
+                        android:layout_width="55dp"
+                        android:layout_height="55dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="仿真"
+                        android:visibility="gone"
+                        app:layout_constraintStart_toStartOf="@+id/tv_target_recognition"
+                        app:layout_constraintTop_toBottomOf="@+id/tv_target_recognition" />
+
+                    <!-- 追踪 -->
+                    <TextView
+                        android:id="@+id/tv_target_recognition"
+                        style="@style/white_mini_bold"
+                        android:layout_width="55dp"
+                        android:layout_height="55dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="追踪"
+                        app:layout_constraintBottom_toBottomOf="@id/tv_load_waypoints"
+                        app:layout_constraintStart_toEndOf="@id/tv_load_waypoints" />
+
+                    <!-- 采帧 -->
+
+                    <TextView
+                        android:id="@+id/tv_record_frame"
+                        style="@style/white_mini_bold"
+                        android:layout_width="55dp"
+                        android:layout_height="55dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="@drawable/round_btn"
+                        android:gravity="center"
+                        android:text="采帧"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toTopOf="@+id/tv_target_recognition"
+                        app:layout_constraintStart_toStartOf="@+id/tv_target_recognition" />
+
+                    <!--找飞机-->
+                    <ImageButton
+                        android:id="@+id/btn_find_drone"
+                        android:layout_width="50dp"
+                        android:layout_height="50dp"
+                        android:layout_marginEnd="10dp"
+                        android:background="@drawable/shape_drone_bg_1"
+                        android:src="@drawable/ic_find_drone"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintVertical_bias="0.50" />
+
+                    <androidx.fragment.app.FragmentContainerView
+                        android:id="@+id/location_fragmet"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        app:layout_constraintBottom_toBottomOf="@id/btn_find_drone"
+                        app:layout_constraintEnd_toStartOf="@id/btn_find_drone" />
+
+                    <androidx.fragment.app.FragmentContainerView
+                        android:id="@+id/flightrecord_right_menu"
+                        android:layout_width="300dp"
+                        android:layout_height="match_parent"
+                        android:layout_alignParentRight="true"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintHorizontal_bias="0.0"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <RelativeLayout
+                        android:id="@+id/ly_info"
+                        android:layout_width="@dimen/uxsdk_140_dp"
+                        android:layout_height="@dimen/uxsdk_128_dp"
+                        android:layout_marginStart="60dp"
+                        android:layout_marginTop="@dimen/uxsdk_8_dp"
+                        android:background="@drawable/round_btn_normal"
+                        android:padding="@dimen/dp_5"
+                        android:visibility="gone"
+                        app:layout_constraintStart_toStartOf="@+id/btn_record_tree_barrier"
+                        app:layout_constraintTop_toBottomOf="@+id/btn_record_tree_barrier">
+
+                        <TextView
+                            android:id="@+id/tv_info_expand"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:drawableStart="@mipmap/icon_info_expand"
+                            android:drawablePadding="@dimen/dp_5"
+                            android:textColor="@color/white"
+                            android:textSize="14sp" />
+                        <!-- 飞机状态值 -->
+                        <TextView
+                            android:id="@+id/tv_drone_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_below="@+id/tv_info_expand"
+                            android:textColor="@color/white"
+                            android:textSize="14sp" />
+                        <!-- 追踪识别结果 -->
+                        <TextView
+                            android:id="@+id/tv_ai_found_device_result"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_below="@id/tv_drone_status"
+                            android:textColor="@color/white"
+                            android:textSize="14sp" />
+                    </RelativeLayout>
+
+                    <ImageView
+                        android:id="@+id/iv_info_expand"
+                        android:layout_width="@dimen/uxsdk_55_dp"
+                        android:layout_height="@dimen/uxsdk_55_dp"
+                        android:layout_marginStart="60dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/round_btn"
+                        android:scaleType="centerInside"
+                        android:src="@mipmap/icon_info_expand"
+                        android:visibility="gone"
+                        app:layout_constraintStart_toStartOf="@+id/btn_record_tree_barrier"
+                        app:layout_constraintTop_toBottomOf="@+id/ly_navi_manual_stage" />
+
+                    <!-- 推流状态值 -->
+                    <TextView
+                        android:id="@+id/tv_rtmp_status"
+                        style="@style/white_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_marginTop="5dp"
+                        android:layout_marginBottom="5dp"
+                        android:background="@drawable/round_btn"
+                        android:padding="3dp"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintDimensionRatio="@string/uxsdk_widget_default_ratio"
+                        app:layout_constraintHeight_percent="0.1"
+                        app:layout_constraintStart_toEndOf="@+id/btn_record_tree_barrier" />
+
+                    <!-- 采集规范说明 -->
+                    <TextView
+                        android:id="@+id/tv_record_standard"
+                        style="@style/white_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="40dp"
+                        android:layout_marginEnd="50dp"
+                        android:background="@drawable/round_top_map_location_bg"
+                        android:padding="2dp"
+                        android:text="@string/abnormal"
+                        android:textSize="10sp"
+                        android:visibility="gone"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <TextView
+                        android:id="@+id/tv_chosen_tower_info"
+                        style="@style/white_mini"
+                        android:layout_width="@dimen/uxsdk_190_dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/dp_16"
+                        android:background="@drawable/round_btn"
+                        android:padding="5dp"
+                        android:visibility="gone"
+                        app:layout_constraintBottom_toBottomOf="parent"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <com.airia.drone.payload.view.PlObsView
+                    android:id="@+id/main_payload_obs_view"
+                    android:layout_width="346dp"
+                    android:layout_height="200dp"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent" />
+
+                <com.airia.drone.payload.view.PlShootPointWidget
+                    android:id="@+id/main_paylod_shoot_point"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <TextView
+                    android:id="@+id/main_payload_tower_info_des"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@android:color/holo_red_light"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <com.airia.drone.payload.view.PlTowerInfoWidget
+                    android:id="@+id/main_payload_tower_info"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <com.airia.drone.payload.view.PlDaoxianInfoWidget
+                    android:id="@+id/main_payload_daoxian_info"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <!-- 仿真控制 -->
+                <dji.v5.ux.training.simulatorcontrol.SimulatorControlWidget
+                    android:id="@+id/widget_simulator_control"
+                    android:layout_width="330dp"
+                    android:layout_height="0dp"
+                    android:visibility="gone"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <com.fczw.aipatrol.autopilot.peiwang.view.PeiwangDirectionControlView
+                    android:id="@+id/main_peiwang_direction_control"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <com.airia.drone.payload.view.AltLineChart
+                    android:id="@+id/main_alt_line_chart"
+                    android:layout_width="300dp"
+                    android:layout_height="300dp"
+                    android:visibility="gone"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+            <!--地图-->
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/cl_map_view"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toStartOf="@+id/cl_ai_info_view"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/cl_main_point_cloud"
+                app:layout_constraintVertical_weight="1">
+
+                <com.airia.drone.map.MaicroAMapWidget
+                    android:id="@+id/maicro_amap_widget"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <ImageView
+                    android:id="@+id/amap_enlarge"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:background="@mipmap/ic_right_top_enlarge"
+                    android:padding="@dimen/dp_5"
+                    app:layout_constraintEnd_toEndOf="@id/maicro_amap_widget"
+                    app:layout_constraintTop_toTopOf="@id/maicro_amap_widget" />
+
+                <TextView
+                    android:id="@+id/tv_drone_location"
+                    style="@style/white_mini"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/round_top_map_location_gradient_bg"
+                    android:gravity="top|center_horizontal"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="@dimen/dp_16"
+                    android:textSize="12sp"
+                    app:layout_constraintEnd_toEndOf="@+id/maicro_amap_widget"
+                    app:layout_constraintStart_toStartOf="@+id/maicro_amap_widget"
+                    app:layout_constraintTop_toTopOf="@+id/maicro_amap_widget" />
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+            <!--自适应等信息-->
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/cl_ai_info_view"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:background="@color/bg_b2242424"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="3"
+                app:layout_constraintStart_toEndOf="@+id/cl_map_view"
+                app:layout_constraintTop_toBottomOf="@+id/cl_fpv_holder"
+                app:layout_constraintVertical_weight="1">
+
+                <!-- 自适应巡检进度信息 -->
+                <com.airia.drone.ui.view.AINavInfoView
+                    android:id="@+id/ly_nav_info"
+                    android:layout_width="@dimen/uxsdk_210_dp"
+                    android:layout_height="match_parent"
+                    android:paddingStart="5dp"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toStartOf="parent" />
+
+                <!-- 自适应巡检塔顶确认信息 -->
+                <com.airia.drone.ui.view.AITowerInfoView
+                    android:id="@+id/ly_nav_tower_info"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:paddingStart="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toStartOf="parent" />
+
+                <!-- 自适应巡检 -->
+                <TextView
+                    android:id="@+id/tv_ai_nav_go"
+                    android:layout_width="64dp"
+                    android:layout_height="36dp"
+                    android:layout_marginHorizontal="@dimen/dp_16"
+                    android:background="@drawable/round_btn"
+                    android:gravity="center"
+                    android:text="自适应"
+                    android:textColor="@color/white"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toTopOf="@id/tv_record_point"
+                    app:layout_constraintVertical_chainStyle="packed"/>
+
+                <!-- 采点模式 -->
+                <TextView
+                    android:id="@+id/tv_record_point"
+                    android:layout_width="64dp"
+                    android:layout_height="36dp"
+                    android:layout_marginHorizontal="@dimen/dp_16"
+                    android:layout_marginTop="@dimen/uxsdk_8_dp"
+                    android:background="@drawable/round_btn"
+                    android:gravity="center"
+                    android:text="采航迹"
+                    android:textColor="@color/white"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/tv_ai_nav_go"
+                    app:layout_constraintBottom_toBottomOf="parent"/>
+                <!-- 采点云 -->
+                <TextView
+                    android:id="@+id/tv_record_point_cloud"
+                    android:layout_width="64dp"
+                    android:layout_height="36dp"
+                    android:layout_marginHorizontal="@dimen/dp_16"
+                    android:background="@drawable/round_btn"
+                    android:gravity="center"
+                    android:text="采点云"
+                    android:textColor="@color/white"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toEndOf="@id/tv_ai_nav_go"
+                    app:layout_constraintTop_toTopOf="@id/tv_ai_nav_go" />
+                <!-- 采bag -->
+                <TextView
+                    android:id="@+id/tv_record_bag"
+                    android:layout_width="64dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/round_btn"
+                    android:gravity="center"
+                    android:text="采bag"
+                    android:textColor="@color/white"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:layout_constraintStart_toStartOf="@id/tv_record_point_cloud"
+                    app:layout_constraintTop_toTopOf="@id/tv_record_point" />
+                <!-- 飞机的姿态指示器 视图正下方-->
+                <dji.v5.ux.core.widget.hsi.HorizontalSituationIndicatorWidget
+                    android:id="@+id/widget_horizontal_situation_indicator"
+                    android:layout_width="@dimen/uxsdk_350_dp"
+                    android:layout_height="wrap_content"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <!-- 飞行任务状态控制按钮 -->
+                <RelativeLayout
+                    android:id="@+id/ly_work_state"
+                    android:layout_width="195dp"
+                    android:layout_height="49dp"
+                    android:layout_marginEnd="5.5dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="@mipmap/bg_btn_green"
+                    android:gravity="center"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent">
+
+                    <ImageView
+                        android:id="@+id/iv_work_state"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:background="@mipmap/icon_ai_green"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_work_state"
+                        style="@style/white_medium_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerInParent="true"
+                        android:layout_marginStart="@dimen/uxsdk_8_dp"
+                        android:text="开始执行任务！" />
+                </RelativeLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/ly_settings"
+        android:layout_width="600dp"
+        android:layout_height="0dp"
+        android:background="@color/color_black_1"
+        android:visibility="invisible"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:id="@+id/ly_checklist"
+            android:layout_width="50dp"
+            android:layout_height="0dp"
+            android:orientation="vertical"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ImageView
+                android:id="@+id/btn_flight_mode"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scaleType="centerInside"
+                android:src="@drawable/setting_aircraft_nor_ic" />
+
+            <ImageView
+                android:id="@+id/btn_vision"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scaleType="centerInside"
+                android:src="@drawable/setting_vision_nor_ic" />
+
+            <ImageView
+                android:id="@+id/btn_remote"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scaleType="centerInside"
+                android:src="@drawable/setting_rc_nor_ic" />
+
+            <ImageView
+                android:id="@+id/btn_hd"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scaleType="centerInside"
+                android:src="@drawable/setting_hd_nor_ic" />
+
+            <ImageView
+                android:id="@+id/btn_battery"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scaleType="centerInside"
+                android:src="@drawable/setting_battery_nor_ic" />
+
+            <ImageView
+                android:id="@+id/btn_gimbal"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scaleType="centerInside"
+                android:src="@drawable/setting_gimbal_nor_ic" />
+
+            <!-- MOP 通信状态标志: 放在 RTK 配置左侧, 与其余图标同规格(50dp/weight=1)保持对齐。
+                 复用 M3EntryStatusView 的四态订阅(未连接/连接中/预热中/已连接), 无需 Activity 加代码。
+                 点击可直接进入妙算3控制页。 -->
+            <com.airia.drone.m3.M3EntryStatusView
+                android:id="@+id/m3_link_flag"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_margin="2dp" />
+
+            <LinearLayout
+                android:id="@+id/ly_btn_rtk"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center">
+
+                <ImageView
+                    android:id="@+id/btn_rtk"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/setting_rtk_nor_ic" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/btn_general_settings"
+                android:layout_width="50dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scaleType="centerInside"
+                android:src="@drawable/setting_more_nor_ic" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/divider"
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/ly_checklist"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_settings_panel"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:orientation="vertical"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/ly_checklist"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ly_settings_top_bar"
+                android:layout_width="0dp"
+                android:layout_height="60dp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <ImageView
+                    android:id="@+id/btnBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/dp_10"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_arrow_left_nor"
+                    android:visibility="invisible"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <TextView
+                    android:id="@+id/tvSettingName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="各种参数设置"
+                    android:textColor="@color/white"
+                    android:visibility="visible"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <ImageView
+                    android:id="@+id/btn_setting_close"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/dp_10"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_close"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <FrameLayout
+                android:id="@+id/settingsContainer"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_marginStart="15dp"
+                android:layout_marginTop="60dp"
+                android:layout_marginEnd="20dp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                tools:ignore="NestedWeights" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <com.fczw.aipatrol.util.NotificationMsgPanel
+        android:id="@+id/main_notification_msg_panel"
+        android:layout_width="240dp"
+        android:layout_height="300dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        android:layout_marginTop="80dp"/>
+</androidx.constraintlayout.widget.ConstraintLayout>

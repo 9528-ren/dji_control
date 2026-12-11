@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/fl_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/cl_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:background="@drawable/shape_rectangle_solid_white_corner_6"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <View
+            android:id="@+id/v_line1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/uxsdk_84_dp"
+            android:background="@color/color_gray_939"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/tv_title"
+            style="@style/text_18sp_color_black_252"
+            android:layout_marginTop="@dimen/uxsdk_14_dp"
+            android:text="@string/exit_waypoint_setting"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <View
+            android:id="@+id/v_line2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginBottom="@dimen/dp_60"
+            android:background="@color/color_gray_939"
+            app:layout_constraintBottom_toBottomOf="parent" />
+
+        <TextView
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginStart="@dimen/uxsdk_14_dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="@string/height_type_tips"
+            android:textStyle="bold"
+            app:layout_constraintStart_toStartOf="parent"
+            android:visibility="gone"
+            app:layout_constraintTop_toBottomOf="@id/tv_title" />
+
+        <TextView
+            android:id="@+id/tv_linename"
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginStart="@dimen/uxsdk_14_dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="线路名称"
+            android:textStyle="bold"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/tv_title" />
+
+        <TextView
+            android:id="@+id/tv_editMode"
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_margin="@dimen/uxsdk_33_dp"
+            android:text="精细化巡检"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toStartOf="@+id/tv_switch_Mode"
+            app:layout_constraintTop_toTopOf="@id/tv_altitude"
+            app:layout_constraintBottom_toBottomOf="@id/tv_altitude"/>
+
+
+        <TextView
+            android:id="@+id/tv_switch_Mode"
+            style="@style/text_18sp_color_blue_51a"
+            android:text="转换方式"
+            android:textStyle="bold"
+            android:layout_marginRight="@dimen/uxsdk_10_dp"
+            app:layout_constraintEnd_toStartOf="@+id/sp_modeOptions"
+            app:layout_constraintTop_toTopOf="@id/tv_altitude"
+            app:layout_constraintBottom_toBottomOf="@id/tv_altitude"/>
+
+
+        <Spinner
+            android:id="@+id/sp_modeOptions"
+            android:layout_width="@dimen/uxsdk_130_dp"
+            android:layout_height="@dimen/uxsdk_30_dp"
+            android:layout_marginLeft="@dimen/dp_10"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/shape_rectf_white_full"
+            android:spinnerMode="dropdown"
+            android:layout_marginRight="@dimen/dp_33"
+            android:paddingRight="@dimen/dp_33"
+            android:paddingLeft="@dimen/dp_10"
+            app:layout_constraintEnd_toStartOf="@+id/tv_altitude"
+            app:layout_constraintTop_toTopOf="@id/tv_switch_Mode"
+            app:layout_constraintBottom_toBottomOf="@id/tv_switch_Mode"/>
+
+
+
+        <TextView
+            android:id="@+id/tv_altitude"
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginEnd="@dimen/uxsdk_14_dp"
+            android:text="@string/unit_tips"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tv_linename"
+            app:layout_constraintBottom_toBottomOf="@id/tv_linename" />
+
+        <View
+            android:id="@+id/v_line3"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginBottom="@dimen/dp_60"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/color_gray_939"
+            app:layout_constraintTop_toBottomOf="@+id/tv_editTakeOffHeight"  />
+
+        <TextView
+            android:id="@+id/tv_editTowerName"
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginTop="@dimen/dp_10"
+            android:layout_marginEnd="@dimen/uxsdk_14_dp"
+            android:text="航线名称"
+            android:textStyle="bold"
+            app:layout_constraintStart_toStartOf="@id/tv_linename"
+            app:layout_constraintTop_toBottomOf="@id/v_line1" />
+
+        <EditText
+            android:id="@+id/et_editName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_edittext"
+            android:gravity="center_vertical"
+            android:hint="请输入航线名称"
+            android:inputType="text"
+            android:singleLine="false"
+            android:maxLines="4"
+            android:imeOptions="actionDone"
+            android:minWidth="@dimen/uxsdk_300_dp"
+            android:maxWidth="@dimen/uxsdk_600_dp"
+            android:layout_marginEnd="@dimen/uxsdk_140_dp"
+            android:paddingStart="@dimen/uxsdk_14_dp"
+            android:paddingEnd="@dimen/uxsdk_14_dp"
+            android:layout_marginStart="@dimen/uxsdk_33_dp"
+            app:layout_constraintStart_toEndOf="@id/tv_editTowerName"
+            app:layout_constraintTop_toTopOf="@+id/tv_editTowerName"
+            app:layout_constraintBottom_toBottomOf="@+id/tv_editTowerName"/>
+
+        <TextView
+            android:id="@+id/tv_editTakeOffHeight"
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginTop="@dimen/dp_10"
+            android:layout_marginEnd="@dimen/uxsdk_14_dp"
+            android:text="起飞高度"
+            android:textStyle="bold"
+            app:layout_constraintStart_toStartOf="@id/tv_editTowerName"
+            app:layout_constraintTop_toBottomOf="@id/tv_editTowerName" />
+
+        <EditText
+            android:id="@+id/et_editTakeOffHeight"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="@dimen/dp_60"
+            android:imeOptions="actionDone"
+            android:layout_marginStart="32dp"
+            android:background="@drawable/bg_edittext"
+            android:gravity="center"
+            android:inputType="number"
+            android:maxLength="20"
+            android:paddingStart="@dimen/uxsdk_14_dp"
+            android:paddingEnd="@dimen/uxsdk_14_dp"
+            app:layout_constraintBottom_toBottomOf="@+id/tv_editTakeOffHeight"
+            app:layout_constraintStart_toEndOf="@+id/tv_editTakeOffHeight"
+            app:layout_constraintTop_toTopOf="@+id/tv_editTakeOffHeight"
+            app:layout_constraintVertical_bias="1.0" />
+
+        <TextView
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginEnd="@dimen/uxsdk_14_dp"
+            android:text="米"
+            android:textStyle="bold"
+            android:layout_marginStart="@dimen/uxsdk_10_dp"
+            app:layout_constraintStart_toEndOf="@id/et_editTakeOffHeight"
+            app:layout_constraintTop_toTopOf="@id/et_editTakeOffHeight"
+            app:layout_constraintBottom_toBottomOf="@+id/et_editTakeOffHeight"/>
+
+        <TextView
+            android:id="@+id/tv_fly_speed"
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginEnd="@dimen/uxsdk_14_dp"
+            android:layout_marginStart="@dimen/uxsdk_200_dp"
+            android:text="飞行速度"
+            android:textStyle="bold"
+            app:layout_constraintStart_toEndOf="@id/et_editTakeOffHeight"
+            app:layout_constraintTop_toTopOf="@id/et_editTakeOffHeight"
+            app:layout_constraintBottom_toBottomOf="@id/et_editTakeOffHeight"/>
+
+        <EditText
+            android:id="@+id/et_edit_fly_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/uxsdk_33_dp"
+            android:layout_marginEnd="@dimen/uxsdk_14_dp"
+            android:imeOptions="actionDone"
+            android:background="@drawable/bg_edittext"
+            android:gravity="center"
+            android:minWidth="@dimen/dp_33"
+            android:inputType="numberDecimal"
+            android:maxLength="20"
+            android:paddingStart="@dimen/uxsdk_14_dp"
+            android:paddingEnd="@dimen/uxsdk_14_dp"
+            app:layout_constraintStart_toEndOf="@+id/tv_fly_speed"
+            app:layout_constraintTop_toTopOf="@+id/tv_fly_speed"
+            app:layout_constraintBottom_toBottomOf="@+id/tv_fly_speed"/>
+
+        <TextView
+            style="@style/text_18sp_color_blue_51a"
+            android:layout_marginEnd="@dimen/uxsdk_14_dp"
+            android:text="米/秒"
+            android:textStyle="bold"
+            android:layout_marginStart="@dimen/uxsdk_10_dp"
+            app:layout_constraintStart_toEndOf="@id/et_edit_fly_speed"
+            app:layout_constraintTop_toTopOf="@id/et_edit_fly_speed"
+            app:layout_constraintBottom_toBottomOf="@+id/et_edit_fly_speed"/>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_pole_data"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            app:layout_constraintBottom_toBottomOf="@id/v_line2"
+            app:layout_constraintTop_toBottomOf="@id/v_line3" />
+
+        <LinearLayout
+            android:id="@+id/linear_btn"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/v_line2"
+            app:layout_constraintBottom_toBottomOf="parent">
+
+            <TextView
+                android:id="@+id/tv_cancel"
+                style="@style/text_18sp_color_blue_51a"
+                android:layout_weight="1"
+                android:layout_height="match_parent"
+                android:text="@string/cancel"
+                android:textStyle="bold"
+                android:gravity="center"
+               />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/grey_e9eaee"/>
+
+            <TextView
+                android:id="@+id/tv_confirm"
+                style="@style/text_18sp_color_blue_51a"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:text="@string/confirm"
+                android:textStyle="bold"
+                android:gravity="center"
+                />
+        </LinearLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</FrameLayout>

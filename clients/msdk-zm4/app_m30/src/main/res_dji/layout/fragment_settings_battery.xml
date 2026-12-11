@@ -1,0 +1,629 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_battery_info"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_5"
+            android:padding="@dimen/dp_10"
+            android:background="@drawable/shape_corner_divider"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <LinearLayout
+                android:id="@+id/ly_total_battery"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toStartOf="@+id/ly_flight_time"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="总电量"
+                    android:textColor="@color/white" />
+
+                <TextView
+                    android:id="@+id/total_battery"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="92%"
+                    android:layout_marginStart="@dimen/dp_5"
+                    android:textColor="@color/green" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ly_flight_time"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toEndOf="@+id/ly_total_battery"
+                app:layout_constraintTop_toTopOf="parent">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="飞行时间"
+                    android:textColor="@color/white" />
+
+                <TextView
+                    android:id="@+id/flight_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="00:00"
+                    android:layout_marginStart="@dimen/dp_5"
+                    android:textStyle="bold"
+                    android:textColor="@color/white" />
+            </LinearLayout>
+
+            <View
+                android:id="@+id/divider0"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/ly_total_battery"
+                android:background="@color/gray_light_divider_line" />
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ly_battery1_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="@dimen/dp_5"
+                android:paddingBottom="@dimen/dp_10"
+                android:layout_marginTop="@dimen/dp_33"
+                android:background="@drawable/shape_corner_divider"
+                app:layout_constraintTop_toBottomOf="@+id/divider0">
+
+                <TextView
+                    android:id="@+id/battery1_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/dp_10"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    android:text="左电池"
+                    android:textColor="@color/white" />
+
+                <TextView
+                    android:id="@+id/battery1_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/dp_10"
+                    android:textColor="@color/green"
+                    android:text="正常"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <View
+                    android:id="@+id/divider4"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    app:layout_constraintTop_toBottomOf="@+id/battery1_status"
+                    android:background="@color/gray_light_divider_line" />
+
+                <TextView
+                    android:id="@+id/title_power1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="电量"
+                    android:paddingStart="@dimen/dp_10"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider4"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toStartOf="@+id/title_temp1"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/title_temp1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="温度"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider4"
+                    app:layout_constraintStart_toEndOf="@+id/title_power1"
+                    app:layout_constraintEnd_toStartOf="@+id/title_voltage1"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/title_voltage1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="电压"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider4"
+                    app:layout_constraintStart_toEndOf="@+id/title_temp1"
+                    app:layout_constraintEnd_toStartOf="@+id/title_cycles1"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/title_cycles1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="循环次数"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider4"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toEndOf="@+id/title_voltage1"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/power1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:paddingStart="@dimen/dp_10"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power1"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toStartOf="@+id/temp1"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/temp1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power1"
+                    app:layout_constraintStart_toEndOf="@+id/power1"
+                    app:layout_constraintEnd_toStartOf="@+id/voltage1"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/voltage1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power1"
+                    app:layout_constraintStart_toEndOf="@+id/temp1"
+                    app:layout_constraintEnd_toStartOf="@+id/cycles1"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/cycles1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power1"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toEndOf="@+id/voltage1"
+                    app:layout_constraintHorizontal_weight="1" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ly_battery2_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="@dimen/dp_5"
+                android:paddingBottom="@dimen/dp_10"
+                android:layout_marginTop="@dimen/dp_33"
+                android:background="@drawable/shape_corner_divider"
+                app:layout_constraintTop_toBottomOf="@+id/ly_battery1_detail">
+
+                <TextView
+                    android:id="@+id/battery2_name"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/dp_10"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    android:text="右电池"
+                    android:textColor="@color/white" />
+
+                <TextView
+                    android:id="@+id/battery2_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="@dimen/dp_10"
+                    android:textColor="@color/green"
+                    android:text="正常"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <View
+                    android:id="@+id/divider6"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    app:layout_constraintTop_toBottomOf="@+id/battery2_status"
+                    android:background="@color/gray_light_divider_line" />
+
+                <TextView
+                    android:id="@+id/title_power2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="电量"
+                    android:paddingStart="@dimen/dp_10"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider6"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toStartOf="@+id/title_temp2"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/title_temp2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="温度"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider6"
+                    app:layout_constraintStart_toEndOf="@+id/title_power2"
+                    app:layout_constraintEnd_toStartOf="@+id/title_voltage2"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/title_voltage2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="电压"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider6"
+                    app:layout_constraintStart_toEndOf="@+id/title_temp2"
+                    app:layout_constraintEnd_toStartOf="@+id/title_cycles2"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/title_cycles2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="循环次数"
+                    android:textColor="@color/white_60"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/divider6"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toEndOf="@+id/title_voltage2"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/power2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:paddingStart="@dimen/dp_10"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power2"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toStartOf="@+id/temp2"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/temp2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power2"
+                    app:layout_constraintStart_toEndOf="@+id/power2"
+                    app:layout_constraintEnd_toStartOf="@+id/voltage2"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/voltage2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power2"
+                    app:layout_constraintStart_toEndOf="@+id/temp2"
+                    app:layout_constraintEnd_toStartOf="@+id/cycles2"
+                    app:layout_constraintHorizontal_weight="1" />
+
+                <TextView
+                    android:id="@+id/cycles2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:textAlignment="textStart"
+                    android:text="N/A"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/title_power2"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toEndOf="@+id/voltage2"
+                    app:layout_constraintHorizontal_weight="1" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <TextView
+                android:id="@+id/show_battery_detail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/blue"
+                android:text="查看电池详细信息"
+                android:visibility="gone"
+                android:layout_marginTop="@dimen/dp_33"
+                android:layout_marginBottom="@dimen/dp_20"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/ly_battery2_detail"
+                app:layout_constraintBottom_toBottomOf="parent" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <TextView
+            android:id="@+id/smart_return_home"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="智能低电量返航"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/ly_battery_info" />
+
+        <Switch
+            android:id="@+id/switch_smart_return_home"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:trackTint="@color/transparent"
+            android:thumbTint="@color/transparent"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/ly_battery_info" />
+
+        <TextView
+            android:id="@+id/smart_return_home_msg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white_60"
+            android:text="系统计算出电量仅够返回返航点时，飞行器将返航"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/switch_smart_return_home"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <View
+            android:id="@+id/divider1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/smart_return_home_msg"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/critical_battery_warning"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="严重低电量报警"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider1" />
+
+        <SeekBar
+            android:id="@+id/seekbar_serious_battery_warning"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:layout_marginEnd="@dimen/dp_20"
+            android:progressDrawable="@drawable/seek_bar_progress_red"
+            android:thumb="@drawable/seek_thumb_enabled"
+            app:layout_constraintEnd_toStartOf="@+id/tv_serious_battery_warning"
+            app:layout_constraintTop_toTopOf="@+id/critical_battery_warning" />
+
+        <TextView
+            android:id="@+id/tv_serious_battery_warning"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="100%"
+            android:visibility="invisible"
+            android:textColor="@color/white"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/critical_battery_warning" />
+
+        <View
+            android:id="@+id/divider2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/critical_battery_warning"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/low_battery_warning"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="低电量报警"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider2" />
+
+        <SeekBar
+            android:id="@+id/seekbar_low_battery_warning"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:layout_marginEnd="@dimen/dp_20"
+            android:progressDrawable="@drawable/seek_bar_progress_yellow"
+            android:thumb="@drawable/seek_thumb_enabled"
+            app:layout_constraintEnd_toStartOf="@+id/tv_low_battery_warning"
+            app:layout_constraintTop_toTopOf="@+id/low_battery_warning" />
+
+        <TextView
+            android:id="@+id/tv_low_battery_warning"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="100%"
+            android:visibility="invisible"
+            android:textColor="@color/white"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/low_battery_warning" />
+
+        <View
+            android:id="@+id/divider3"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/low_battery_warning"
+            android:background="@color/gray_light_divider_line" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_battery_self_discharge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_16"
+            app:layout_constraintTop_toBottomOf="@id/divider3">
+
+            <TextView
+                android:id="@+id/self_discharge_title"
+                android:layout_width="wrap_content"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                android:text="电池开始自放电时间"
+                android:textColor="@color/white"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/self_discharge_msg"
+                android:layout_width="wrap_content"
+                android:layout_marginTop="@dimen/dp_16"
+                app:layout_constraintTop_toBottomOf="@+id/self_discharge_title"
+                app:layout_constraintStart_toStartOf="parent"
+                android:text="为保证电池安全，长时间放置电池，电池会自动放电到安全放置电量"
+                android:textColor="@color/white_60"
+                android:layout_height="wrap_content" />
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ly_battery_self_discharge_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_16"
+                android:paddingBottom="@dimen/dp_10"
+                android:background="@drawable/shape_corner_divider"
+                app:layout_constraintTop_toBottomOf="@+id/self_discharge_msg">
+
+                <TextView
+                    android:id="@+id/battery1_self_discharge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    android:text="左电池"
+                    android:layout_marginStart="@dimen/dp_16"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <SeekBar
+                    android:id="@+id/seekbar_battery1_self_discharge"
+                    android:layout_width="150dp"
+                    android:layout_height="wrap_content"
+                    android:max="10"
+                    android:progress="1"
+                    android:layout_marginEnd="@dimen/dp_20"
+                    android:progressDrawable="@drawable/seek_bar_progress_white"
+                    android:thumb="@drawable/seek_thumb_enabled"
+                    app:layout_constraintEnd_toStartOf="@+id/tv_battery1_self_discharge"
+                    app:layout_constraintTop_toTopOf="@+id/battery1_self_discharge" />
+
+                <TextView
+                    android:id="@+id/tv_battery1_self_discharge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1天"
+                    android:layout_marginEnd="@dimen/dp_16"
+                    android:textColor="@color/white"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="@+id/battery1_self_discharge" />
+
+                <View
+                    android:id="@+id/divider5"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/dp_10"
+                    app:layout_constraintTop_toBottomOf="@+id/battery1_self_discharge"
+                    android:background="@color/gray_light_divider_line" />
+
+                <TextView
+                    android:id="@+id/battery2_self_discharge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/white"
+                    android:layout_marginTop="@dimen/dp_10"
+                    android:text="右电池"
+                    android:layout_marginStart="@dimen/dp_16"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/divider5" />
+
+                <SeekBar
+                    android:id="@+id/seekbar_battery2_self_discharge"
+                    android:layout_width="150dp"
+                    android:layout_height="wrap_content"
+                    android:max="10"
+                    android:progress="1"
+                    android:layout_marginEnd="@dimen/dp_20"
+                    android:progressDrawable="@drawable/seek_bar_progress_white"
+                    android:thumb="@drawable/seek_thumb_enabled"
+                    app:layout_constraintEnd_toStartOf="@+id/tv_battery2_self_discharge"
+                    app:layout_constraintTop_toTopOf="@+id/battery2_self_discharge" />
+
+                <TextView
+                    android:id="@+id/tv_battery2_self_discharge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="1天"
+                    android:layout_marginEnd="@dimen/dp_16"
+                    android:textColor="@color/white"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="@+id/battery2_self_discharge" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <!--            <TextView-->
+            <!--                android:id="@+id/self_discharge_note"-->
+            <!--                android:layout_width="match_parent"-->
+            <!--                android:layout_height="wrap_content"-->
+            <!--                android:layout_marginTop="@dimen/dp_16"-->
+            <!--                android:textColor="@color/white_60"-->
+            <!--                android:text="电池充满后，12小时内自动放电至95%，默认自放电时间为1天，放电趋势如图所示。图示蓝色区域为可自定义放电天数。"-->
+            <!--                app:layout_constraintTop_toBottomOf="@+id/ly_battery_self_discharge_detail" />-->
+
+            <!--            <com.github.mikephil.charting.charts.LineChart-->
+            <!--                android:id="@+id/self_discharge_lineChart"-->
+            <!--                android:layout_width="match_parent"-->
+            <!--                android:layout_height="wrap_content"-->
+            <!--                android:layout_marginTop="@dimen/dp_16"-->
+            <!--                app:layout_constraintTop_toBottomOf="@+id/self_discharge_note" />-->
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+
+</androidx.core.widget.NestedScrollView>

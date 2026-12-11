@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="80dp"
+        android:gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/iv_line_name_to_detail"
+            android:layout_width="@dimen/uxsdk_28_dp"
+            android:layout_height="@dimen/uxsdk_35_dp"
+            android:padding="@dimen/dp_10"
+            android:src="@mipmap/ic_point_file_to_detail" />
+
+        <ImageView
+            android:id="@+id/iv_point_file_expand"
+            android:layout_width="@dimen/uxsdk_35_dp"
+            android:layout_height="@dimen/uxsdk_28_dp"
+            android:padding="@dimen/dp_10"
+            android:src="@mipmap/ic_point_file_detail_expand"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_line_name_adapter_line_title"
+            style="@style/black_222222_small"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/dp_16"
+            android:layout_weight="1"
+            android:text="10kV测试线" />
+
+        <TextView
+            android:id="@+id/tv_line_description_adapter_line_title"
+            style="@style/black_222222_small"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/uxsdk_30_dp"
+            android:layout_weight="1"
+            android:ems="8"
+            android:text="共有XXX基塔" />
+
+        <CheckBox
+            android:id="@+id/checkbox_tower_uncheck_only_adapter_line_title"
+            style="@style/black_222222_small"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="30dp"
+            android:layout_weight="1"
+            android:button="@null"
+            android:checked="false"
+            android:clickable="true"
+            android:drawableStart="@drawable/selector_checkbox"
+            android:focusable="false"
+            android:text="只显示未确认杆塔" />
+
+        <Button
+            android:id="@+id/btn_export_photos_adapter_line_title"
+            style="@style/white_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/shape_corner_all_blue"
+            android:clickable="true"
+            android:focusable="false"
+            android:paddingHorizontal="@dimen/uxsdk_15_dp"
+            android:paddingVertical="@dimen/uxsdk_7_dp"
+            android:text="导出图片" />
+
+        <Button
+            android:id="@+id/btn_upload_photo_adapter_line_title"
+            style="@style/cb_text_color_able_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="18dp"
+            android:background="@drawable/checked_text_dark_normal"
+            android:clickable="true"
+            android:enabled="false"
+            android:focusable="false"
+            android:paddingHorizontal="@dimen/uxsdk_15_dp"
+            android:paddingVertical="@dimen/uxsdk_7_dp"
+            android:text="上传线路" />
+
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_tower_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/uxsdk_0_5_dp"
+        android:background="@color/color_D3D3D3" />
+
+</LinearLayout>

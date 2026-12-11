@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rl_item_point_file_manage"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="@dimen/dp_16">
+
+        <ImageView
+            android:layout_width="@dimen/uxsdk_22_dp"
+            android:layout_height="@dimen/uxsdk_17_dp"
+            android:background="@mipmap/ic_point_file_line" />
+
+        <TextView
+            android:id="@+id/tv_point_file_name"
+            style="@style/black_222222_small_bold"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/dp_10"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:text="文件导入" />
+
+        <ImageView
+            android:id="@+id/iv_point_file_to_detail"
+            android:layout_width="@dimen/uxsdk_28_dp"
+            android:layout_height="@dimen/uxsdk_35_dp"
+            android:padding="@dimen/dp_10"
+            android:src="@mipmap/ic_point_file_to_detail" />
+
+        <CheckBox
+            android:id="@+id/cb_file_choose"
+            android:layout_width="@dimen/uxsdk_35_dp"
+            android:layout_height="@dimen/uxsdk_35_dp"
+            android:layout_marginStart="@dimen/dp_5" />
+    </LinearLayout>
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/uxsdk_0_5_dp"
+        android:layout_marginHorizontal="@dimen/dp_16"
+        android:background="@color/color_D3D3D3" />
+</LinearLayout>

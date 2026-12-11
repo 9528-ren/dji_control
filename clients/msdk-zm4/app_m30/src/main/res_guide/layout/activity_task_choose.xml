@@ -1,0 +1,1071 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".ui.activity.TaskChooseActivity">
+
+    <com.airia.drone.map.MaicroAMapWidget
+        android:id="@+id/task_choose_map_widget"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="@dimen/uxsdk_150_dp"
+        android:visibility="gone" />
+
+
+    <RelativeLayout
+        android:id="@+id/ly_guide"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <RelativeLayout
+            android:id="@+id/ly_module_title"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/uxsdk_50_dp"
+            android:background="@color/color_ff020209"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/iv_module_back"
+                android:layout_width="@dimen/uxsdk_29_dp"
+                android:layout_height="@dimen/uxsdk_38_dp"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:padding="@dimen/dp_10"
+                android:scaleType="centerInside"
+                android:src="@mipmap/ic_point_file_back"
+                app:tint="@color/white" />
+
+            <TextView
+                android:id="@+id/tv_module_name"
+                style="@style/white_small_bold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerInParent="true"
+                android:gravity="center"
+                android:text="航线库" />
+
+        </RelativeLayout>
+
+        <LinearLayout
+            android:id="@+id/ll_panel_fold"
+            android:layout_width="@dimen/uxsdk_150_dp"
+            android:layout_height="match_parent"
+            android:background="@color/bg_272f3d"
+            android:clickable="true"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/iv_panel_logo"
+                android:layout_width="wrap_content"
+                android:layout_height="25dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginHorizontal="@dimen/dp_5"
+                android:layout_marginTop="@dimen/dp_16"
+                android:background="@mipmap/icon_guide_logo" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_16"
+                android:background="@color/dic_color_white_30p" />
+
+            <ScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="@dimen/dp_10">
+
+                    <TextView
+                        android:id="@+id/tv_panel_home_page"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_home_page"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:onClick="onClick"
+                        android:padding="8dp"
+                        android:text="首页" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_mission_manage"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_task_manage"
+                        android:drawableEnd="@drawable/selector_arrow_right"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="任务管理" />
+
+                    <LinearLayout
+                        android:id="@+id/ly_panel_tasks"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginVertical="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tv_ai_task"
+                            style="@style/selector_menu_text_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/uxsdk_8_dp"
+                            android:clickable="true"
+                            android:drawableStart="@drawable/selector_ai_task"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:focusable="true"
+                            android:onClick="onClick"
+                            android:text="自适应巡检" />
+
+                        <TextView
+                            android:id="@+id/tv_refined_task"
+                            style="@style/selector_menu_text_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/uxsdk_8_dp"
+                            android:layout_marginTop="@dimen/uxsdk_15_dp"
+                            android:clickable="true"
+                            android:drawableStart="@drawable/selector_refined_task"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:focusable="true"
+                            android:onClick="onClick"
+                            android:text="精细化巡检" />
+
+                        <TextView
+                            android:id="@+id/tv_collect_task"
+                            style="@style/selector_menu_text_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/uxsdk_8_dp"
+                            android:layout_marginTop="@dimen/uxsdk_15_dp"
+                            android:clickable="true"
+                            android:drawableStart="@drawable/selector_collect_task"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:focusable="true"
+                            android:onClick="onClick"
+                            android:text="智能采点" />
+
+                        <TextView
+                            android:id="@+id/tv_tongdao_task"
+                            style="@style/selector_menu_text_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/uxsdk_8_dp"
+                            android:layout_marginTop="@dimen/uxsdk_15_dp"
+                            android:clickable="true"
+                            android:drawableStart="@drawable/selector_tongdao_task"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:focusable="true"
+                            android:onClick="onClick"
+                            android:text="通道巡检" />
+
+                        <TextView
+                            android:id="@+id/tv_special_task"
+                            style="@style/selector_menu_text_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/uxsdk_8_dp"
+                            android:layout_marginTop="@dimen/uxsdk_15_dp"
+                            android:clickable="true"
+                            android:drawableStart="@drawable/selector_special_task"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:focusable="true"
+                            android:onClick="onClick"
+                            android:text="特殊巡检" />
+
+                        <TextView
+                            android:id="@+id/tv_infra_task"
+                            style="@style/selector_menu_text_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/uxsdk_8_dp"
+                            android:layout_marginTop="@dimen/uxsdk_15_dp"
+                            android:clickable="true"
+                            android:drawableStart="@drawable/selector_infra_task"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:focusable="true"
+                            android:onClick="onClick"
+                            android:text="红外巡检" />
+
+                        <TextView
+                            android:id="@+id/tv_tree_task"
+                            style="@style/selector_menu_text_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/uxsdk_8_dp"
+                            android:layout_marginTop="@dimen/uxsdk_15_dp"
+                            android:clickable="true"
+                            android:drawableStart="@drawable/selector_tree_task"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:focusable="true"
+                            android:onClick="onClick"
+                            android:text="树障巡检" />
+                    </LinearLayout>
+
+
+                    <TextView
+                        android:id="@+id/tv_panel_flight_path"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_flight_path"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="航线管理" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_point_record"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_point_record"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="点云报告" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_photo_preview"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_photo_preview"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="飞行照片" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_flight_history"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_photo_preview"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="重置任务数据"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_offline_data"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_offline_data"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="离线数据" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_offline_map"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_local_map"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="离线地图" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_data_record"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_data_record"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="解禁限飞" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_dji_account"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_dji_user_account"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="大疆账号" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_fczw_account"
+                        style="@style/selector_point_label_text_mini"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_10"
+                        android:background="@drawable/selector_panel_fold_bg"
+                        android:clickable="true"
+                        android:drawableStart="@drawable/selector_logout"
+                        android:drawablePadding="@dimen/uxsdk_8_dp"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:padding="8dp"
+                        android:text="退出登录" />
+                </LinearLayout>
+            </ScrollView>
+
+            <LinearLayout
+                android:id="@+id/ll_panel_user"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="@dimen/dp_10"
+                android:layout_marginStart="@dimen/dp_16"
+                android:descendantFocusability="beforeDescendants">
+
+                <ImageView
+                    android:id="@+id/iv_panel_user_head"
+                    android:layout_width="25dp"
+                    android:layout_height="25dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@mipmap/icon_user" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_panel_user_name"
+                        style="@style/white_small_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="marquee"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true"
+                        android:marqueeRepeatLimit="marquee_forever"
+                        android:singleLine="true"
+                        android:text="小亮" />
+
+                    <TextView
+                        android:id="@+id/tv_panel_user_company"
+                        style="@style/color_c7c7c7_small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="marquee"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true"
+                        android:marqueeRepeatLimit="marquee_forever"
+                        android:singleLine="true"
+                        android:text="中科南京人工智能研究院" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/dp_10"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tv_panel_scene"
+                    style="@style/white_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentStart="true"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:background="@drawable/bg_radius_3dp_99accent"
+                    android:clickable="true"
+                    android:drawableStart="@mipmap/nav_btn_icon_change"
+                    android:drawablePadding="@dimen/dp_10"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="@dimen/uxsdk_6_dp"
+                    android:paddingVertical="@dimen/uxsdk_3_dp"
+                    android:text="配网巡检"
+                    android:textSize="@dimen/sp_14"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/iv_panel_expand"
+                    android:layout_width="25dp"
+                    android:layout_height="25dp"
+                    android:layout_alignParentEnd="true"
+                    android:layout_marginEnd="@dimen/dp_10"
+                    android:background="@drawable/bg_radius_3dp_33white"
+                    android:onClick="onClick"
+                    android:scaleType="centerInside"
+                    android:src="@mipmap/nav_btn_icon_fold" />
+            </RelativeLayout>
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/iv_create_task"
+            android:layout_width="@dimen/uxsdk_320_dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="13dp"
+            android:layout_marginTop="23dp"
+            android:layout_toEndOf="@+id/ll_panel_fold"
+            android:onClick="onClick"
+            android:scaleType="fitXY"
+            android:src="@mipmap/icon_create_task"
+            android:visibility="gone" />
+
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            android:id="@+id/swipeRefresh_mission_detail"
+            android:layout_width="330dp"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/iv_create_task"
+            android:layout_marginStart="13dp"
+            android:layout_marginTop="13dp"
+            android:layout_toEndOf="@+id/ll_panel_fold"
+            android:visibility="gone">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recycleView_mission_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/transparent" />
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+        <FrameLayout
+            android:id="@+id/fragment_container"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_below="@+id/ly_module_title"
+            android:layout_alignParentEnd="true"
+            android:gravity="center_vertical"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/ly_home_page"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_toEndOf="@+id/ll_panel_fold"
+            android:background="#ADB1BC"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/ly_refined_flight"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginBottom="@dimen/dp_4"
+                    android:layout_weight="1"
+                    android:background="@mipmap/bg_refined_flight"
+                    android:clickable="true"
+                    android:gravity="bottom"
+                    android:onClick="onClick"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/white_medium_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:layout_marginBottom="4dp"
+                        android:text="开启精细化巡检" />
+
+                    <TextView
+                        style="@style/white_f2f3f5_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:layout_marginBottom="@dimen/dp_20"
+                        android:text="根据航迹文件完成对杆塔和通道的巡检" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ly_ai_flight"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginBottom="@dimen/dp_4"
+                    android:layout_weight="1"
+                    android:background="@mipmap/bg_ai_flight"
+                    android:clickable="true"
+                    android:gravity="bottom"
+                    android:onClick="onClick"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/white_medium_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:layout_marginBottom="4dp"
+                        android:text="开启AI自主巡检" />
+
+                    <TextView
+                        style="@style/white_f2f3f5_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:layout_marginBottom="@dimen/dp_20"
+                        android:text="利用AI技术自主采点生成航线并进行巡检" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/ly_collect_flight"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:background="@mipmap/bg_collect_flight"
+                    android:clickable="true"
+                    android:gravity="bottom"
+                    android:onClick="onClick"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/white_medium_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:layout_marginBottom="4dp"
+                        android:text="开启采点" />
+
+                    <TextView
+                        style="@style/white_f2f3f5_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="32dp"
+                        android:layout_marginBottom="@dimen/dp_20"
+                        android:text="对杆塔进行采点并生成航线" />
+                </LinearLayout>
+
+
+            </LinearLayout>
+
+            <RelativeLayout
+                android:id="@+id/ly_drone_info"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@mipmap/bg_drone_info"
+                android:gravity="center_vertical">
+
+                <ImageView
+                    android:id="@+id/iv_tower_icon"
+                    android:layout_width="@dimen/uxsdk_280_dp"
+                    android:layout_height="@dimen/uxsdk_150_dp"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginStart="60dp"
+                    android:layout_marginTop="@dimen/uxsdk_30_dp"
+                    android:background="@mipmap/bg_drone_connect"
+                    android:padding="@dimen/uxsdk_30_dp"
+                    android:scaleType="centerInside"
+                    android:src="@mipmap/icon_bm4" />
+
+                <RelativeLayout
+                    android:id="@+id/rl_drone_connection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/iv_tower_icon"
+                    android:layout_centerVertical="true"
+                    android:layout_marginTop="@dimen/uxsdk_15_dp"
+                    android:gravity="center">
+
+                    <LinearLayout
+                        android:id="@+id/ll_drone_name"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_centerHorizontal="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tv_drone_name"
+                            style="@style/white_medium_bold"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:singleLine="true"
+                            android:text="Mavic air2" />
+
+                        <TextView
+                            android:id="@+id/iv_dot_connected"
+                            style="@style/white_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_16"
+                            android:background="@drawable/bg_radius_50dp_4df84445"
+                            android:drawableStart="@drawable/shape_f84445"
+                            android:drawablePadding="@dimen/uxsdk_8_dp"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="@dimen/uxsdk_3_dp"
+                            android:text="离线"
+                            android:textSize="@dimen/sp_14" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/ll_rc_tool"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@+id/ll_drone_name"
+                        android:layout_centerHorizontal="true"
+                        android:gravity="center"
+                        android:orientation="horizontal"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginStart="@dimen/uxsdk_78_dp"
+                        android:layout_marginEnd="@dimen/uxsdk_78_dp">
+
+                        <TextView
+                            android:id="@+id/tv_rc_check_frequency"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/round_btn"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingStart="8dp"
+                            android:paddingTop="3dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="3dp"
+                            android:text="遥控器对频"
+                            android:textColor="@color/white"
+                            android:textSize="12sp" />
+
+                        <!-- 中间空隙，控制中线间距 -->
+                        <View
+                            android:layout_width="70dp"
+                            android:layout_height="1dp"/>
+
+                        <TextView
+                            android:id="@+id/tv_manual_update"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/round_btn"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingStart="8dp"
+                            android:paddingTop="3dp"
+                            android:paddingEnd="8dp"
+                            android:paddingBottom="3dp"
+                            android:text="手动升级固件"
+                            android:textColor="@color/white"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+
+                    <TextView
+                        android:id="@+id/tv_drone_id_or_connect_tip"
+                        style="@style/white_tiny"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@+id/ll_rc_tool"
+                        android:layout_marginTop="@dimen/uxsdk_8_dp"
+                        android:gravity="center" />
+
+                    <RelativeLayout
+                        android:id="@+id/rl_drone_tip"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@+id/tv_drone_id_or_connect_tip"
+                        android:layout_marginTop="@dimen/uxsdk_8_dp"
+                        android:gravity="center"
+                        android:padding="0dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tv_drone_sn"
+                            style="@style/white_tiny"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:text="序列号：11223321313"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tv_radar_version"
+                            style="@style/white_tiny"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_below="@+id/tv_drone_sn"
+                            android:gravity="center"
+                            android:text="序列号：11223321313" />
+
+                        <TextView
+                            android:id="@+id/tv_algorithm"
+                            style="@style/white_tiny"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_below="@+id/tv_radar_version"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:text="序列号：11223321313" />
+
+                        <TextView
+                            android:id="@+id/tv_app_version"
+                            style="@style/white_tiny"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_below="@+id/tv_algorithm"
+                            android:layout_marginTop="@dimen/uxsdk_8_dp"
+                            android:gravity="center"
+                            android:text="APP版本：1.1"/>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_below="@+id/tv_app_version"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <RelativeLayout
+                                android:layout_width="0dp"
+                                android:layout_height="54dp"
+                                android:layout_marginStart="@dimen/uxsdk_58_dp"
+                                android:layout_marginEnd="30dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/card_white_shadow_bg"
+                                android:elevation="4dp"
+                                android:padding="10dp">
+
+                                <com.airia.drone.ui.view.CircleProgressView
+                                    android:id="@+id/progress_battery"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
+                                    android:layout_alignParentStart="true"
+                                    android:layout_centerVertical="true"
+                                    app:bgColor="#EEEEEE"
+                                    app:progressColor="#F59230"
+                                    app:strokeWidth="5dp" />
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_centerVertical="true"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_toEndOf="@id/progress_battery"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="剩余电量"
+                                        android:textColor="#7A7F8B"
+                                        android:textSize="9sp" />
+
+                                    <TextView
+                                        android:id="@+id/tv_drone_battery"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="29%"
+                                        android:textColor="#F59230"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+                            </RelativeLayout>
+
+                            <RelativeLayout
+                                android:layout_width="0dp"
+                                android:layout_height="54dp"
+                                android:layout_marginEnd="@dimen/uxsdk_58_dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/card_white_shadow_bg"
+                                android:elevation="4dp"
+                                android:padding="10dp">
+
+                                <com.airia.drone.ui.view.CircleProgressView
+                                    android:id="@+id/progress_storage"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
+                                    android:layout_alignParentStart="true"
+                                    android:layout_centerVertical="true"
+                                    app:bgColor="#EEEEEE"
+                                    app:progressColor="#E74C3C"
+                                    app:strokeWidth="5dp" />
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_centerVertical="true"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_toEndOf="@id/progress_storage"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="剩余内存"
+                                        android:textColor="#7A7F8B"
+                                        android:textSize="9sp" />
+
+                                    <TextView
+                                        android:id="@+id/tv_drone_storage"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="4dp"
+                                        android:text="10%"
+                                        android:textColor="#E74C3C"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+                            </RelativeLayout>
+                        </LinearLayout>
+                    </RelativeLayout>
+
+
+                </RelativeLayout>
+
+                <LinearLayout
+                    android:id="@+id/ly_direct_flight"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentBottom="true"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginHorizontal="@dimen/uxsdk_63_dp"
+                    android:layout_marginBottom="@dimen/dp_40"
+                    android:background="@drawable/round_button_gradient_bg"
+                    android:clickable="true"
+                    android:gravity="center"
+                    android:onClick="onClick"
+                    android:orientation="horizontal"
+                    android:paddingVertical="@dimen/uxsdk_9_dp">
+
+                    <ImageView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:background="@mipmap/icon_direct_flight" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/black_222222_medium_bold"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:text="直接飞行" />
+
+                        <TextView
+                            style="@style/grey_7A7F8B_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="进入飞控页面" />
+                    </LinearLayout>
+
+
+                </LinearLayout>
+
+            </RelativeLayout>
+
+
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/iv_locate_tower"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_above="@+id/iv_locate_phone"
+            android:layout_alignParentEnd="true"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_white_solid_gray_stroke"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_tower"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/iv_locate_phone"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_above="@+id/ll_task_point_info"
+            android:layout_alignParentEnd="true"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_white_solid_gray_stroke"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_locate"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/ll_task_point_info"
+            android:layout_width="wrap_content"
+            android:layout_height="66dp"
+            android:layout_alignParentEnd="true"
+            android:layout_alignParentBottom="true"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="@dimen/dp_20"
+            android:background="@color/white"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/dp_20"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="航线长度" />
+
+                <TextView
+                    android:id="@+id/tv_task_road_length"
+                    style="@style/black_222222_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ems="6"
+                    android:gravity="center"
+                    android:text="2506m" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginVertical="20dp"
+                android:background="@color/color_42cdd1d9" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+
+                    android:text="预计时间" />
+
+                <TextView
+                    android:id="@+id/tv_task_cost_time"
+                    style="@style/black_222222_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ems="6"
+                    android:gravity="center"
+                    android:text="20分30秒" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginVertical="20dp"
+                android:background="@color/color_42cdd1d9" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="航点" />
+
+                <TextView
+                    android:id="@+id/tv_task_point_count"
+                    style="@style/black_222222_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ems="3"
+                    android:gravity="center"
+                    android:text="20个" />
+            </LinearLayout>
+
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginVertical="20dp"
+                android:background="@color/color_42cdd1d9" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="照片" />
+
+                <TextView
+                    android:id="@+id/tv_task_photo_count"
+                    style="@style/black_222222_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ems="3"
+                    android:gravity="center"
+                    android:text="20张" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </RelativeLayout>
+</FrameLayout>

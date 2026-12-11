@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_page"
+    android:orientation="vertical"
+    android:paddingLeft="23dp"
+    tools:ignore="MissingDefaultResource">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="68dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingEnd="19dp">
+
+        <TextView
+            android:id="@+id/tv_task_photo_manage_back"
+            style="@style/black_222222_xlarge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:drawableLeft="@mipmap/icon_black_left"
+            android:drawablePadding="15dp"
+            android:text="" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+        <EditText
+            android:id="@+id/et_search"
+            style="@style/black_222222_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="15dp"
+            android:background="@drawable/shape_picker_gray"
+            android:drawableLeft="@mipmap/icon_search"
+            android:drawablePadding="8dp"
+            android:hint="请输入杆塔名"
+            android:imeOptions="actionDone"
+            android:padding="5dp"
+            android:textColorHint="@color/picker_hint_txt_color" />
+
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rcv_task_photo_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_below="@+id/btn_task_photo_manage_select"
+        android:layout_weight="1" />
+</LinearLayout>

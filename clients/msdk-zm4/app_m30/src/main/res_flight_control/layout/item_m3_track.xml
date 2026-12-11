@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 航迹列表项: 名称 + 点数/时间 + 详情/删除/执行 三个小按钮 -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="10dp"
+    android:paddingEnd="6dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
+    android:background="@drawable/bg_m3_panel">
+
+    <!-- 左侧: 名称 + 副信息 -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_item_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#E8EAED"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/tv_item_info"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:textColor="#9AA0A6"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- 右侧: 三个操作按钮 -->
+    <Button
+        android:id="@+id/btn_item_detail"
+        style="@style/M3ActionButton"
+        android:backgroundTint="#5F6368"
+        android:text="详情" />
+
+    <Button
+        android:id="@+id/btn_item_delete"
+        style="@style/M3ActionButton"
+        android:layout_marginStart="6dp"
+        android:backgroundTint="#C5221F"
+        android:text="删除" />
+
+    <Button
+        android:id="@+id/btn_item_exec"
+        style="@style/M3ActionButton"
+        android:layout_marginStart="6dp"
+        android:backgroundTint="#137333"
+        android:text="执行" />
+</LinearLayout>

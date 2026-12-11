@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ll_screen"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_page"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/tv_manual_data_manage_back"
+        style="@style/black_222222_medium_bold"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_33"
+        android:layout_marginTop="@dimen/dp_20"
+        android:gravity="center_vertical"
+        android:paddingBottom="@dimen/dp_10"
+        android:text="手采数据管理"
+        android:visibility="gone" />
+
+    <ExpandableListView
+        android:id="@+id/rv_line_tower_manage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_16"
+        android:groupIndicator="@null"
+        android:scrollbars="none" />
+</LinearLayout>

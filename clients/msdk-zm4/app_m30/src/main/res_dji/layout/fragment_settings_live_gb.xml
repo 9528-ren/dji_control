@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/sip_ip_address"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="SIP服务器地址"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_sip_ip_address"
+            app:layout_constraintBottom_toBottomOf="@+id/et_sip_ip_address" />
+
+        <EditText
+            android:id="@+id/et_sip_ip_address"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <View
+            android:id="@+id/divider1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_sip_ip_address"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/sip_port"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="SIP服务器端口"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_sip_port"
+            app:layout_constraintBottom_toBottomOf="@+id/et_sip_port" />
+
+        <EditText
+            android:id="@+id/et_sip_port"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider1" />
+
+        <View
+            android:id="@+id/divider2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_sip_port"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/sip_id"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="SIP服务器ID"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_sip_id"
+            app:layout_constraintBottom_toBottomOf="@+id/et_sip_id" />
+
+        <EditText
+            android:id="@+id/et_sip_id"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider2" />
+
+        <View
+            android:id="@+id/divider3"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_sip_id"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/sip_user_auth_id"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="SIP用户认证ID"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_sip_user_auth_id"
+            app:layout_constraintBottom_toBottomOf="@+id/et_sip_user_auth_id" />
+
+        <EditText
+            android:id="@+id/et_sip_user_auth_id"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider3" />
+
+        <View
+            android:id="@+id/divider4"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_sip_user_auth_id"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/sip_user_auth"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="SIP用户认证密码"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_sip_user_auth"
+            app:layout_constraintBottom_toBottomOf="@+id/et_sip_user_auth" />
+
+        <EditText
+            android:id="@+id/et_sip_user_auth"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider4" />
+
+        <View
+            android:id="@+id/divider5"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_sip_user_auth"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/sip_local_port"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="SIP本地端口"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_sip_local_port"
+            app:layout_constraintBottom_toBottomOf="@+id/et_sip_local_port" />
+
+        <EditText
+            android:id="@+id/et_sip_local_port"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider5" />
+
+        <View
+            android:id="@+id/divider6"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_sip_local_port"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/channel1_vc_id"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="视频通道一编码ID"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_channel1_vc_id"
+            app:layout_constraintBottom_toBottomOf="@+id/et_channel1_vc_id" />
+
+        <EditText
+            android:id="@+id/et_channel1_vc_id"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider6" />
+
+        <View
+            android:id="@+id/divider7"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_channel1_vc_id"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/channel2_vc_id"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="视频通道二编码ID"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/et_channel2_vc_id"
+            app:layout_constraintBottom_toBottomOf="@+id/et_channel2_vc_id" />
+
+        <EditText
+            android:id="@+id/et_channel2_vc_id"
+            android:layout_width="260dp"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:imeOptions="actionDone"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/bg_edittext"
+            android:textColor="@color/blue"
+            android:gravity="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider7" />
+
+        <View
+            android:id="@+id/divider8"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/et_channel2_vc_id"
+            android:background="@color/gray_light_divider_line" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/white"
+    tools:context=".ui.activity.SettingActivity">
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/dp_20"
+        android:background="@color/white" />
+
+    <TextView
+        android:id="@+id/tv_setting_back"
+        style="@style/black_222222_medium_bold"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_33"
+        android:layout_marginTop="@dimen/dp_20"
+        android:background="@color/white"
+        android:drawableStart="@mipmap/icon_black_left"
+        android:drawablePadding="@dimen/dp_10"
+        android:gravity="center_vertical"
+        android:paddingBottom="@dimen/dp_10"
+        android:text="设置" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_above="@+id/btn_save_setting"
+        android:layout_below="@+id/tv_setting_back">
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/tv_upload_url"
+                style="@style/black_222222_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="飞控平台服务器地址端口" />
+
+            <EditText
+                android:id="@+id/et_server_port"
+                style="@style/black_222222_small"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_below="@id/tv_upload_url"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_edittext_stoke_gray_1"
+                android:imeOptions="actionDone"
+                android:paddingHorizontal="@dimen/dp_10"
+                android:singleLine="true" />
+
+            <TextView
+                android:id="@+id/tv_image_upload"
+                style="@style/black_222222_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_below="@+id/et_server_port"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="图片中心服务器地址端口"
+                android:visibility="gone" />
+
+            <EditText
+                android:id="@+id/et_image_server_port"
+                style="@style/black_222222_small"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_below="@id/tv_image_upload"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_edittext_stoke_gray_1"
+                android:imeOptions="actionDone"
+                android:paddingHorizontal="@dimen/dp_10"
+                android:singleLine="true"
+                android:visibility="gone" />
+
+
+            <TextView
+                android:id="@+id/tv_live_stream_url"
+                style="@style/black_222222_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_below="@+id/et_image_server_port"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="rtmp推流地址（只需填写rtmp://后面的地址）"
+                android:textColor="@color/black"
+                android:visibility="gone" />
+
+            <EditText
+                android:id="@+id/et_live_stream_url"
+                style="@style/black_222222_small"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_below="@id/tv_live_stream_url"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_edittext_stoke_gray_1"
+                android:imeOptions="actionDone"
+                android:paddingHorizontal="@dimen/dp_10"
+                android:singleLine="true"
+                android:visibility="gone" />
+
+            <CheckBox
+                android:id="@+id/cb_default_login"
+                style="@style/black_222222_small"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/et_live_stream_url"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="默认自动登录当前账号"
+                android:visibility="gone" />
+
+            <CheckBox
+                android:id="@+id/cb_upload_origin_photo"
+                style="@style/black_222222_small"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/cb_default_login"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="需要同时上传任务数据原图"
+                android:visibility="gone" />
+
+            <CheckBox
+                android:id="@+id/cb_login_verify_code"
+                style="@style/black_222222_small"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/cb_upload_origin_photo"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="验证码"
+                android:visibility="gone" />
+            <CheckBox
+                android:id="@+id/cb_http_encrypt"
+                style="@style/black_222222_small"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/cb_login_verify_code"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:checked="true"
+                android:visibility="invisible"
+                android:text="加密" />
+
+            <RadioGroup
+                android:id="@+id/setting_rg_protocal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/et_live_stream_url"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/black_222222_small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="通信协议:" />
+
+                <RadioButton
+                    android:id="@+id/setting_rb_mop"
+                    style="@style/black_222222_small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:text="mop" />
+
+                <RadioButton
+                    android:id="@+id/setting_rb_payload"
+                    style="@style/black_222222_small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_20"
+                    android:text="payload" />
+            </RadioGroup>
+
+            <CheckBox
+                android:id="@+id/cb_ignore_pl_sp"
+                style="@style/black_222222_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/setting_rg_protocal"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="录包" />
+
+            <CheckBox
+                android:id="@+id/cb_yanshi"
+                style="@style/black_222222_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_below="@id/setting_rg_protocal"
+                android:layout_toEndOf="@id/cb_ignore_pl_sp"
+                android:layout_marginHorizontal="@dimen/dp_33"
+                android:layout_marginTop="@dimen/dp_20"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="演示" />
+        </RelativeLayout>
+    </ScrollView>
+
+    <Button
+        android:id="@+id/btn_save_setting"
+        style="@style/white_medium_bold"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_marginHorizontal="@dimen/dp_33"
+        android:layout_marginBottom="@dimen/dp_40"
+        android:background="@mipmap/bg_btn_blue"
+        android:text="保存" />
+
+
+</RelativeLayout>

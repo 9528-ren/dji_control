@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="BaseWidget">
+        <attr name="darkMode" format="boolean" />
+        <attr name="check" format="boolean" />
+        <attr name="paddingStart" format="dimension" />
+        <attr name="paddingEnd" format="dimension" />
+        <attr name="paddingTop" format="dimension" />
+        <attr name="paddingBottom" format="dimension" />
+        <attr name="minWidth" format="dimension" />
+        <attr name="autoClickEnabled" format="boolean" />
+    </declare-styleable>
+
+    <declare-styleable name="DividerView">
+        <attr name="dividerOrientation" format="enum">
+            <enum name="horizontal" value="0" />
+            <enum name="vertical" value="1" />
+        </attr>
+        <attr name="dividerPadding" format="dimension" />
+        <attr name="dividerLeftPadding" format="dimension" />
+        <attr name="dividerRightPadding" format="dimension" />
+        <attr name="darkMode" />
+    </declare-styleable>
+
+    <declare-styleable name="CheckableLayout">
+        <!--方向-->
+        <attr name="checkableOrientation" format="enum">
+            <enum name="horizontal" value="0" />
+            <enum name="vertical" value="1" />
+        </attr>
+        <!--是否多选-->
+        <attr name="checkableMultiChoice" format="boolean" />
+        <!--item间距-->
+        <attr name="checkableDividerSize" format="dimension" />
+        <!--item 在容器中是否等分-->
+        <attr name="checkableEqualization" format="boolean" />
+        <attr name="darkMode" />
+    </declare-styleable>
+
+    <declare-styleable name="CheckableItemWidget">
+        <attr name="checkableItemHideTitle" format="boolean" />
+        <attr name="checkableItemTitle" format="string" />
+        <attr name="checkableItemMultiChoice" format="boolean" />
+        <attr name="darkMode" />
+    </declare-styleable>
+
+    <declare-styleable name="SettingCheckWidget">
+        <!--标题-->
+        <attr name="settingCheckTitle" format="string" />
+        <!--图标-->
+        <attr name="settingCheckIcon" format="reference" />
+        <!--描述-->
+        <attr name="settingCheckDes" format="string" />
+        <!--开关状态：开启/关闭-->
+        <attr name="settingChecked" format="boolean" />
+        <!--样式：toggle，多选，单选-->
+        <attr name="settingCheckStyle" format="enum">
+            <enum name="toggle" value="0" />
+            <enum name="checkbox" value="1" />
+            <enum name="radio" value="2" />
+        </attr>
+        <attr name="darkMode" />
+    </declare-styleable>
+
+    <declare-styleable name="CheckableTextView">
+        <attr name="darkMode" />
+        <attr name="android:textSize" />
+        <attr name="check" />
+        <attr name="paddingStart" />
+        <attr name="paddingEnd" />
+        <attr name="paddingTop" />
+        <attr name="paddingBottom" />
+        <attr name="minWidth" />
+        <attr name="autoClickEnabled" />
+    </declare-styleable>
+
+    <declare-styleable name="StepAdjustTextWidget">
+        <attr name="darkMode" />
+    </declare-styleable>
+
+    <declare-styleable name="StepAdjustProgressWidget">
+        <!--最小值-->
+        <attr name="stepAdjustProgressMin" format="float" />
+        <!--最大值-->
+        <attr name="stepAdjustProgressMax" format="float" />
+        <!--步长：正数-->
+        <attr name="stepAdjustProgressStep" format="float" />
+        <!--初始值-->
+        <attr name="stepAdjustProgressData" format="float" />
+        <!--精度：保留几位小数-->
+        <attr name="stepAdjustProgressAccuracy" format="integer" />
+        <!--标题-->
+        <attr name="stepAdjustProgressTitle" format="string" />
+        <attr name="darkMode" />
+    </declare-styleable>
+</resources>
