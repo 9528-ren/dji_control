@@ -1,4 +1,59 @@
-# DJI M400 UAV 控制台与妙算部署备份
+# DJI M400 控制台（分支 `msdk`）
+
+> **分支作用**：**台式机上的 Android MSDK 工程**源码备份（原机路径 `/home/sura/project/zm4_build`，Ubuntu，`sura@172.16.47.26`），同时保留 PSDK 原生与服务端代码。适合在 Android Studio 里继续开发遥控器 App。
+
+## 一、代码在哪
+
+| 路径 | 内容 |
+| --- | --- |
+| `clients/msdk-zm4/` | **本分支主角**：MSDK 工程源码，见下表 |
+| `clients/msdk-zm4/app_m30/` | 主 App 源码（Kotlin/Java + C++）：`M3WidgetControlActivity`、`M3AiPlanner`、`VoiceFlightClient`、`M3MopKeepAliveService`、`M3CloudStatusRelay` 等 |
+| `clients/msdk-zm4/android-sdk-v5-uxsdk/` | DJI MSDK V5 UX SDK 工程源码 |
+| `clients/msdk-zm4/OpenCVLibrary/` | OpenCV 模块封装 |
+| `clients/msdk-zm4/gradle/`、`gradlew` | Gradle Wrapper（8.x） |
+| `native/source/` | PSDK 3.17.0 原生程序（同 `psdk-400`） |
+| `workspace/m400/app/` | 妙算端服务：Qwen 规划、语音、技能、网页控制台（同 `psdk-m4e`） |
+
+## 二、怎么用
+
+### 1. 用 Android Studio 打开
+```
+File → Open → 选择 clients/msdk-zm4（该目录含 settings.gradle / build.gradle）
+```
+- JDK 17；Gradle 用仓库自带 `gradlew`
+- 在 `clients/msdk-zm4/local.properties` 写 `sdk.dir=<你的 Android SDK 路径>`
+- DJI MSDK App Key 通过 `keystore.properties` / `build.gradle` 注入（原始密钥未入库）
+- 签名：`msdkkeystore.jks` 与 `keystore.properties` **已排除**，需自备
+
+### 2. 命令行编译
+```sh
+cd clients/msdk-zm4
+./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
+```
+
+### 3. 必须先补齐的二进制（为控制体积已排除）
+| 缺少项 | 原始位置 | 用途 |
+| --- | --- | --- |
+| `app_m30/libs/*.aar` | sherpa-onnx-1.12.29.aar、PhotoResize_3.1.0.aar（约 55 MB） | 语音识别、图片缩放 |
+| `app_m30/src/main/jniLibs/arm64-v8a/*.so` | SNPE / QNN / MAIF / paddle / rtmp 等（约 250 MB） | AI 推理与推流 |
+| `app_m30/src/main/assets/asr/*.onnx` | SenseVoice 模型（239 MB） | 离线语音识别 |
+| `app_m30/src/main/assets/ai/*.maic` | DN_20251120.dlc.maic（105 MB） | 目标检测模型 |
+| `app_m30/src/main/assets/natapp` | 内网穿透二进制（8.6 MB） | 云端中继 |
+| `asr.zip` | 根目录（161 MB） | ASR 运行库整包 |
+
+从原机拉回（示例）：
+```sh
+scp -r sura@172.16.47.26:/home/sura/project/zm4_build/app_m30/src/main/jniLibs ./app_m30/src/main/
+scp -r sura@172.16.47.26:/home/sura/project/zm4_build/app_m30/src/main/assets/asr ./app_m30/src/main/assets/
+```
+
+## 三、其它模块
+- PSDK 原生编译：`cmake -S native/source -B build/native -DPSDK_ROOT=/path/to/Payload-SDK-3.17.0 ...`（详见 `psdk-400` 分支 README）
+- 妙算服务端启动：`bash workspace/m400/app/deployment/launch.sh`，浏览器开 `http://<妙算IP>:18104`（详见 `psdk-m4e` 分支 README）
+
+---
+
+# 附：原始备份说明
 
 本版本记录妙算上实际运行的程序，以及配套的遥控器、Mac 仿真桥接源码。机载产品源码从 **192.168.77.2 实际部署目录和机载构建目录直接采集**，205 个文件逐一核对 SHA-256。遥控器和 Mac 工具单独注明来源。
 
