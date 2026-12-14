@@ -1,0 +1,644 @@
+# -*- coding: utf-8 -*-
+"""妙算3 App桥接中转 v2 (标准库零依赖) + 服务器端独立安全监视。
+网页(控制端)与App(设备端)各连一条 WebSocket, 按机号配对, 双向透传文本行。
+协议与载荷 NetBridge 完全一致: 文本帧、\n 结尾、握手 ?token= 校验。
+路由: /?role=web&drone=N&token=...   控制端(网页)
+      /?role=app&drone=N&token=...   设备端(App桥)
+
+安全监视(网页关闭仍然生效, 500ms 周期):
+  1) 任意两机三维距离 < DIST_ABORT(3m) 且至少一机任务执行中 → 双机 TRK,ABORT
+     距离 < DIST_WARN(5m) → SYS,SAFE,WARN 广播
+  2) 执行中 RTK 失去固定解持续 RTK_LOSS_S(2s) → 该机 ABORT
+     (REQUIRE_RTK_FIXED=False 时关闭, 模拟器无固定解; 真机部署改 True)
+  3) 执行中 POS 超时 POS_TIMEOUT_S(5s) 或 App 链断 → 该机 ABORT
+  触发后广播 SYS,SAFE,ABORT,<drone>,<原因> 供网页显示。
+配置可用环境变量覆盖: M3_REQUIRE_RTK=1 / M3_DIST_ABORT=3 / M3_DIST_WARN=5
+"""
+import socket, threading, base64, hashlib, struct, time, sys, os, math
+import hmac
+import json
+import re
+import secrets
+from pathlib import Path
+from urllib.parse import urlparse, parse_qs
+
+PORT = 8770
+TOKEN = "4a5ac7399a1b316586f4ac288101b20b"
+GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+REQUIRE_RTK = os.environ.get("M3_REQUIRE_RTK", "0") == "1"
+DIST_ABORT = float(os.environ.get("M3_DIST_ABORT", "3"))
+DIST_WARN = float(os.environ.get("M3_DIST_WARN", "5"))
+RTK_LOSS_S = 2.0
+POS_TIMEOUT_S = 5.0
+ABORT_COOLDOWN_S = 10.0
+
+AIRCRAFT1_GIMBAL_KEY_FILE = Path(r"C:\Users\Administrator\m3-aircraft1-gimbal.key")
+AIRCRAFT1_GIMBAL_PACKET = re.compile(
+    r"CG1,([0-9]{13}),([a-f0-9]{32}),(PITCH_UP|PITCH_DOWN|RECENTER),([a-f0-9]{64})"
+)
+AIRCRAFT1_STATUS = re.compile(
+    r"(?:VIS,STAT|MAP,STAT|TRK,[0-9]{1,9},"
+    r"(?:VOICE_LATEST,STATUS|HELLO|RTK|STAT|LIST,[0-9]{1,8},(?:[1-9]|1[0-9]|20)))"
+)
+AIRCRAFT1_DEVICE_KEY_FILE = Path(r"C:\Users\Administrator\m3-aircraft1-device.key")
+AIRCRAFT1_FLIGHT_PACKET = re.compile(
+    r"CF1,([0-9]{13}),([a-f0-9]{32}),([A-Za-z0-9_-]{1,683}),([a-f0-9]{64})"
+)
+AIRCRAFT1_FLIGHT_TRACK = re.compile(
+    r"TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BEGIN|CLEAR|CAPTURE|"
+    r"(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|VOICE_LATEST),[ -~]+)"
+)
+AIRCRAFT1_FLIGHT_CONTROLS = frozenset((
+    "TAKEOFF", "LANDING", "FLY_TO_TARGET", "MOVE_FORWARD", "MOVE_BACKWARD",
+    "MOVE_LEFT", "MOVE_RIGHT", "GO_HOME", "GO_HOME_RTK",
+))
+AIRCRAFT1_FLIGHT_AGE_MS = 8_000
+AIRCRAFT1_FLIGHT_FUTURE_MS = 3_000
+FLEET_STATUS_REQUEST = "TRK,999991001,"
+PAYLOAD_KEY_FILE = Path(r"C:\Users\Administrator\m3-payload-presence-keys.json")
+PAYLOAD_TTL_S = 15
+payload_seen = {}
+aircraft1_flight_nonces = {}
+AIRCRAFT1_GIMBAL_AGE_MS = 12_000
+AIRCRAFT1_GIMBAL_FUTURE_MS = 3_000
+aircraft1_nonces = {}
+
+def load_private_key(path):
+    try:
+        value = path.read_text(encoding="ascii").strip()
+        return bytes.fromhex(value) if re.fullmatch(r"[a-f0-9]{64}", value) else None
+    except (OSError, ValueError):
+        return None
+
+aircraft1_gimbal_key = load_private_key(AIRCRAFT1_GIMBAL_KEY_FILE)
+aircraft1_device_key = load_private_key(AIRCRAFT1_DEVICE_KEY_FILE)
+
+def matching_payload_key(drone, value):
+    if drone not in ("1", "2", "3", "4") or not re.fullmatch(r"[a-f0-9]{64}", value):
+        return False
+    try:
+        parsed = json.loads(PAYLOAD_KEY_FILE.read_text(encoding="utf-8-sig"))
+        expected = parsed.get(drone) if isinstance(parsed, dict) else None
+        return (
+            isinstance(expected, str)
+            and re.fullmatch(r"[a-f0-9]{64}", expected) is not None
+            and hmac.compare_digest(expected, value)
+        )
+    except (OSError, ValueError):
+        return False
+lock = threading.Lock()
+channels = {}   # drone -> {"app": conn, "webs": set}
+# drone -> 状态快照(监视线程读, forward 写, 均持 lock)
+state = {}
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+def st(drone):
+    return state.setdefault(drone, {
+        "lat": None, "lon": None, "alt": None, "posAt": 0.0,
+        "flt": None, "rtkFixed": None, "rtkLossSince": 0.0,
+        "running": False, "lastAbort": 0.0, "warned": False,
+    })
+
+class Conn:
+    def __init__(self, sock, role, drone, ip="", device_authenticated=False):
+        self.sock = sock
+        self.role = role
+        self.drone = drone
+        self.ip = ip
+        self.device_authenticated = device_authenticated
+        self.alive = True
+        self.last_rx = time.time()   # 最近收到对端数据时刻(判活跃, 防双网卡互踢)
+        self.slock = threading.Lock()
+
+    def send_text(self, text):
+        if not self.alive:
+            return
+        data = text.encode("utf-8")
+        n = len(data)
+        if n < 126:
+            hdr = struct.pack("!BB", 0x81, n)
+        elif n <= 65535:
+            hdr = struct.pack("!BBH", 0x81, 126, n)
+        else:
+            hdr = struct.pack("!BBQ", 0x81, 127, n)
+        try:
+            with self.slock:
+                self.sock.sendall(hdr + data)
+        except OSError:
+            self.alive = False
+
+    def close(self):
+        self.alive = False
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+def handshake(sock):
+    head = b""
+    sock.settimeout(10)
+    while b"\r\n\r\n" not in head:
+        c = sock.recv(1)
+        if not c:
+            return None
+        head += c
+        if len(head) > 16384:
+            return None
+    text = head.decode("latin-1")
+    lines = text.split("\r\n")
+    req = lines[0].split(" ")
+    if len(req) < 2:
+        return None
+    headers = {}
+    for ln in lines[1:]:
+        if ":" in ln:
+            k, v = ln.split(":", 1)
+            headers[k.strip().lower()] = v.strip()
+    key = headers.get("sec-websocket-key")
+    if not key:
+        return None
+    q = parse_qs(urlparse(req[1]).query)
+    token = (q.get("token") or [""])[0]
+    role = (q.get("role") or [""])[0]
+    drone = (q.get("drone") or [""])[0]
+    protected_device = role == "app" and drone == "1"
+    device_authenticated = False
+    if protected_device and aircraft1_device_key is not None and sock.getpeername()[0] == "127.0.0.1":
+        presented = headers.get("x-m3-device-key", "")
+        device_authenticated = (
+            re.fullmatch(r"[a-f0-9]{64}", presented) is not None
+            and hmac.compare_digest(aircraft1_device_key.hex(), presented)
+        )
+    if role == "payload":
+        allowed = sock.getpeername()[0] == "127.0.0.1" and matching_payload_key(
+            drone, headers.get("x-m3-payload-key", "")
+        )
+    else:
+        allowed = token == TOKEN and role in ("web", "app") and drone.isdigit() and (
+            not protected_device or device_authenticated
+        )
+    if not allowed:
+        sock.sendall(b"HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+        return None
+    accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
+    sock.sendall(("HTTP/1.1 101 Switching Protocols\r\n"
+                  "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                  "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").encode())
+    sock.settimeout(None)
+    return role, drone, device_authenticated
+
+def recv_exact(sock, n):
+    buf = b""
+    while len(buf) < n:
+        c = sock.recv(n - len(buf))
+        if not c:
+            raise ConnectionError("closed")
+        buf += c
+    return buf
+
+def read_frame(sock):
+    h = recv_exact(sock, 2)
+    b0, b1 = h[0], h[1]
+    fin = b0 & 0x80
+    op = b0 & 0x0F
+    masked = b1 & 0x80
+    ln = b1 & 0x7F
+    if ln == 126:
+        ln = struct.unpack("!H", recv_exact(sock, 2))[0]
+    elif ln == 127:
+        ln = struct.unpack("!Q", recv_exact(sock, 8))[0]
+    if ln > 1 << 20:
+        raise ConnectionError("frame too big")
+    mask = recv_exact(sock, 4) if masked else b""
+    payload = recv_exact(sock, ln) if ln else b""
+    if masked:
+        payload = bytes(payload[i] ^ mask[i % 4] for i in range(ln))
+    return fin, op, payload
+
+def send_pong(sock, payload):
+    try:
+        sock.sendall(struct.pack("!BB", 0x8A, len(payload)) + payload)
+    except OSError:
+        pass
+
+def register(conn):
+    """app 单会话仲裁(防双网卡互踢):
+    - 无旧连接/旧已死: 直接接管
+    - 同 IP 重连: 视为同一设备换连接, 立即替换
+    - 异 IP 且旧连接 45s 内有数据(活跃): 保留旧连接, 拒绝新连接(返回 False)。
+      遥控器 WiFi/蜂窝双出口交替重连时, 不再把健康桥接踢掉。
+    - 异 IP 且旧连接静默超 45s: 视为旧链路已死, 接管。"""
+    with lock:
+        ch = channels.setdefault(conn.drone, {"app": None, "webs": set()})
+        if conn.role == "app":
+            old = ch["app"]
+            if old and old is not conn and old.alive:
+                same_ip = (old.ip == conn.ip)
+                fresh = (time.time() - old.last_rx) < 45
+                if not same_ip and fresh:
+                    log("KEEP_OLD app drone=%s old_ip=%s new_ip=%s (active, reject new)"
+                        % (conn.drone, old.ip, conn.ip))
+                    return False
+                old.close()
+            ch["app"] = conn
+            return True
+        else:
+            ch["webs"].add(conn)
+            return True
+
+def unregister(conn):
+    with lock:
+        ch = channels.get(conn.drone)
+        if not ch:
+            return
+        if conn.role == "app":
+            if ch["app"] is conn:
+                ch["app"] = None
+                return True
+        else:
+            ch["webs"].discard(conn)
+        return False
+
+def observe_up(drone, line):
+    """app->web 方向: 更新状态快照。"""
+    f = line.split(",")
+    s = st(drone)
+    now = time.time()
+    try:
+        if f[0] == "POS" and len(f) >= 6:
+            s["lat"] = float(f[1]); s["lon"] = float(f[2]); s["alt"] = float(f[3])
+            s["posAt"] = now
+        elif f[0] == "FLT" and len(f) >= 2:
+            s["flt"] = int(f[1])
+        elif f[0] == "RTK" and len(f) >= 3:
+            fixed = f[2] == "1"
+            s["rtkFixed"] = fixed
+            if fixed:
+                s["rtkLossSince"] = 0.0
+            elif s["rtkLossSince"] == 0.0:
+                s["rtkLossSince"] = now
+        elif f[0] == "TRK" and len(f) >= 4 and f[1] == "EVT":
+            ev = f[2]
+            if ev == "RUN":
+                s["running"] = True
+            elif ev in ("DONE", "ERR", "ABORT", "RTKLOSS"):
+                s["running"] = False
+    except (ValueError, IndexError):
+        pass
+
+def observe_down(drone, line):
+    """web->app 方向: 跟踪任务启停。"""
+    f = line.split(",")
+    s = st(drone)
+    if f[0] == "TRK" and len(f) >= 3:
+        if f[2] in ("EXEC", "EXEC_V2"):
+            s["running"] = True
+        elif f[2] == "ABORT":
+            s["running"] = False
+
+def relay_flight_packet(timestamp, nonce, command):
+    encoded = base64.urlsafe_b64encode(command.encode("ascii")).decode("ascii").rstrip("=")
+    return f"RF1,{timestamp},{nonce},{encoded}\n"
+
+def aircraft1_flight_packet(channel, line):
+    packet = AIRCRAFT1_FLIGHT_PACKET.fullmatch(line)
+    app = channel["app"]
+    if not packet or not aircraft1_gimbal_key or not app or not app.alive or not app.device_authenticated:
+        return None
+    timestamp, nonce, encoded, signature = packet.groups()
+    now_ms = int(time.time() * 1000)
+    issued = int(timestamp)
+    if not now_ms - AIRCRAFT1_FLIGHT_AGE_MS <= issued <= now_ms + AIRCRAFT1_FLIGHT_FUTURE_MS:
+        return None
+    signed = f"m3:flight:v1,1,{timestamp},{nonce},{encoded}".encode("ascii")
+    expected = hmac.new(aircraft1_gimbal_key, signed, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        return None
+    try:
+        command = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)).decode("ascii")
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if len(command) > 512 or not all(" " <= char <= "~" for char in command):
+        return None
+    if command not in AIRCRAFT1_FLIGHT_CONTROLS and not AIRCRAFT1_FLIGHT_TRACK.fullmatch(command):
+        return None
+
+    now = time.monotonic()
+    for previous, expires in list(aircraft1_flight_nonces.items()):
+        if expires <= now:
+            del aircraft1_flight_nonces[previous]
+    if nonce in aircraft1_flight_nonces or len(aircraft1_flight_nonces) >= 128:
+        return None
+    aircraft1_flight_nonces[nonce] = now + (AIRCRAFT1_FLIGHT_AGE_MS + AIRCRAFT1_FLIGHT_FUTURE_MS) / 1000
+    return command, relay_flight_packet(timestamp, nonce, command)
+
+def fleet_telemetry(line):
+    fields = line.split(",")
+    if len(fields) < 25 or fields[2] != "OK":
+        return []
+    try:
+        if fields[10] != "1":
+            return []
+        flight = int(fields[13])
+        out = [f"FLT,{flight}"] if flight in (0, 1, 2) else []
+        age = int(fields[22])
+        lat, lon, height, yaw = map(float, (fields[16], fields[17], fields[15], fields[19]))
+        if (
+            fields[14] == "1" and 0 <= age <= 2500
+            and all(map(math.isfinite, (lat, lon, height, yaw)))
+            and -90 <= lat <= 90 and -180 <= lon <= 180
+            and (abs(lat) > 1e-6 or abs(lon) > 1e-6)
+        ):
+            out.append(f"POS,{lat:.9f},{lon:.9f},{height:.3f},{yaw:.2f},{int(fields[7])},{int(time.time()*1000)-age}")
+        return out
+    except (ValueError, IndexError):
+        return []
+
+def fleet_telemetry_loop():
+    while True:
+        time.sleep(1.5)
+        with lock:
+            apps = [ch["app"] for drone, ch in channels.items() if drone in ("1", "2", "3", "4")]
+            now = time.monotonic()
+            expired = [drone for drone, at in payload_seen.items() if now - at >= PAYLOAD_TTL_S]
+            for drone in expired:
+                del payload_seen[drone]
+        for app in apps:
+            if app and app.alive:
+                app.send_text(FLEET_STATUS_REQUEST + "STAT\n")
+
+def receive_payload_presence(conn):
+    # Presence reporters have their own credential and never enter the App/command channels.
+    conn.sock.settimeout(5)
+    fin, op, data = read_frame(conn.sock)
+    if not fin or op != 1 or data != b"HB\n":
+        return
+    with lock:
+        payload_seen[conn.drone] = time.monotonic()
+    forward_sys(conn.drone, "SYS,PAYLOAD_HEARTBEAT," + conn.drone)
+    conn.send_text("SYS,PAYLOAD_ACK\n")
+
+def aircraft1_web_packet(conn, channel, line):
+    if AIRCRAFT1_STATUS.fullmatch(line):
+        return line + "\n"
+    packet = AIRCRAFT1_GIMBAL_PACKET.fullmatch(line)
+    app = channel["app"]
+    if not packet or not aircraft1_gimbal_key or not app or not app.alive:
+        return None
+    timestamp, nonce, command, signature = packet.groups()
+    now_ms = int(time.time() * 1000)
+    if not (now_ms - AIRCRAFT1_GIMBAL_AGE_MS <= int(timestamp) <= now_ms + AIRCRAFT1_GIMBAL_FUTURE_MS):
+        return None
+    signed = ("m3:gimbal:v1,1," + timestamp + "," + nonce + "," + command).encode("ascii")
+    expected = hmac.new(aircraft1_gimbal_key, signed, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        return None
+
+    now = time.monotonic()
+    for previous, expires in list(aircraft1_nonces.items()):
+        if expires <= now:
+            del aircraft1_nonces[previous]
+    if nonce in aircraft1_nonces or len(aircraft1_nonces) >= 24:
+        return None
+
+    legacy_app = app.ip != "127.0.0.1"
+    pending = channel.get("gimbal_ack")
+    if legacy_app and pending and pending[1] is app and pending[3] > now:
+        return None
+    aircraft1_nonces[nonce] = now + (AIRCRAFT1_GIMBAL_AGE_MS + AIRCRAFT1_GIMBAL_FUTURE_MS) / 1000
+    if legacy_app:
+        channel["gimbal_ack"] = (conn, app, nonce, now + 8)
+        return command + "\n"
+    return line + "\n"
+
+def forward(conn, text):
+    with lock:
+        ch = channels.get(conn.drone)
+        if not ch:
+            return
+        if conn.role == "web":
+            if conn.drone == "1" and text.startswith("CF1,"):
+                authorized = aircraft1_flight_packet(ch, text.strip())
+                if authorized is None:
+                    return
+                command, text = authorized
+                observe_down(conn.drone, command)
+            else:
+                if conn.drone == "1":
+                    text = aircraft1_web_packet(conn, ch, text.strip())
+                    if text is None:
+                        return
+                for line in text.split("\n"):
+                    if line.strip():
+                        observe_down(conn.drone, line.strip())
+            targets = [ch["app"]] if ch["app"] else []
+        else:
+            if ch["app"] is not conn:
+                return
+            targets = list(ch["webs"])
+            if text.startswith(FLEET_STATUS_REQUEST):
+                if not text.startswith(FLEET_STATUS_REQUEST + "OK,"):
+                    return
+                telemetry = fleet_telemetry(text.strip())
+                text = "\n".join(["HB", *telemetry]) + "\n"
+            pending = ch.get("gimbal_ack") if conn.drone == "1" else None
+            line = text.strip()
+            if pending and pending[1] is conn and (line == "OK" or line.startswith("ERROR:")):
+                del ch["gimbal_ack"]
+                origin, _, nonce, deadline = pending
+                if time.monotonic() <= deadline:
+                    result = "OK" if line == "OK" else "UNCONFIRMED"
+                    targets = [origin]
+                    text = f"CG1_ACK,{nonce},{result}\n"
+            for line in text.split("\n"):
+                if line.strip():
+                    observe_up(conn.drone, line.strip())
+    for t in targets:
+        if t and t.alive:
+            t.send_text(text)
+
+def handle(sock, addr):
+    conn = None
+    registered = False
+    try:
+        hs = handshake(sock)
+        if not hs:
+            sock.close()
+            return
+        role, drone, device_authenticated = hs
+        conn = Conn(sock, role, drone, addr[0], device_authenticated)
+        if role == "payload":
+            receive_payload_presence(conn)
+            return
+        if not register(conn):
+            # 异IP活跃旧连接保留, 新连接被拒: 不记 CONNECT/DISCONNECT, 静默关闭
+            conn.close()
+            conn = None
+            return
+        registered = True
+        log("CONNECT", role, "drone=" + drone, addr[0])
+        if role == "app":
+            # 广播给所有网页(带机号): 各机位卡片据此显示真实设备在线
+            broadcast_all("SYS,APP_ONLINE," + drone)
+            if conn.device_authenticated:
+                broadcast_all("SYS,CONTROL_READY," + drone)
+        else:
+            # 新网页连上: 推送当前各机号 App 在线快照, 无需等下一次上下线
+            with lock:
+                online = [d for d, ch in channels.items()
+                          if ch["app"] and ch["app"].alive]
+            for d in sorted(online):
+                conn.send_text("SYS,APP_ONLINE," + d + "\n")
+            with lock:
+                ready = channels.get("1", {}).get("app")
+                reported_at = payload_seen.get(drone)
+            if reported_at is not None and time.monotonic() - reported_at < PAYLOAD_TTL_S:
+                conn.send_text("SYS,PAYLOAD_HEARTBEAT," + drone + "\n")
+            if ready and ready.alive and ready.device_authenticated:
+                conn.send_text("SYS,CONTROL_READY,1\n")
+        buf = b""
+        while conn.alive:
+            fin, op, payload = read_frame(sock)
+            conn.last_rx = time.time()
+            if op == 0x8:
+                break
+            if op == 0x9:
+                send_pong(sock, payload)
+                continue
+            if op == 0xA:
+                continue
+            if op in (0x1, 0x0):
+                buf += payload
+                if fin:
+                    text = buf.decode("utf-8", "replace")
+                    buf = b""
+                    for line in text.split("\n"):
+                        if line.strip():
+                            forward(conn, line + "\n")
+    except (ConnectionError, OSError, socket.timeout):
+        pass
+    finally:
+        if conn and registered:
+            removed_current_app = unregister(conn)
+            log("DISCONNECT", conn.role, "drone=" + conn.drone)
+            if removed_current_app:
+                broadcast_all("SYS,APP_OFFLINE," + conn.drone)
+            conn.close()
+        else:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+def forward_sys(drone, msg):
+    with lock:
+        ch = channels.get(drone)
+        webs = list(ch["webs"]) if ch else []
+    for w in webs:
+        if w.alive:
+            w.send_text(msg + "\n")
+
+def broadcast_all(msg):
+    with lock:
+        webs = [w for ch in channels.values() for w in ch["webs"]]
+    for w in webs:
+        if w.alive:
+            w.send_text(msg + "\n")
+
+def send_abort(drone, reason):
+    """向该机 App 链注入 ABORT(与网页下发同路径), 并广播告警。"""
+    with lock:
+        s = st(drone)
+        now = time.time()
+        if now - s["lastAbort"] < ABORT_COOLDOWN_S:
+            return
+        s["lastAbort"] = now
+        s["running"] = False
+        ch = channels.get(drone)
+        app = ch["app"] if ch else None
+    if app and app.alive:
+        if drone == "1":
+            if app.device_authenticated:
+                app.send_text(relay_flight_packet(int(time.time()*1000), secrets.token_hex(16), "TRK,999,ABORT"))
+        else:
+            app.send_text("TRK,999,ABORT\n")
+    log("SAFETY_ABORT drone=%s reason=%s" % (drone, reason))
+    broadcast_all("SYS,SAFE,ABORT,%s,%s" % (drone, reason))
+
+def dist3(a, b):
+    dN = (a["lat"] - b["lat"]) * 111320.0
+    dE = (a["lon"] - b["lon"]) * 111320.0 * math.cos(math.radians(a["lat"]))
+    dU = (a["alt"] or 0) - (b["alt"] or 0)
+    return math.sqrt(dN * dN + dE * dE + dU * dU)
+
+def safety_loop():
+    log("SAFETY monitor started: dist_abort=%.1fm warn=%.1fm require_rtk=%s"
+        % (DIST_ABORT, DIST_WARN, REQUIRE_RTK))
+    while True:
+        time.sleep(0.5)
+        now = time.time()
+        with lock:
+            snap = {d: dict(s) for d, s in state.items()}
+            appAlive = {d: bool(ch["app"] and ch["app"].alive)
+                        for d, ch in channels.items()}
+        # 单机检查: 执行中失联 / 掉固定解
+        for d, s in snap.items():
+            if not s["running"]:
+                continue
+            if not appAlive.get(d):
+                send_abort(d, "link_down")
+                continue
+            if s["posAt"] and now - s["posAt"] > POS_TIMEOUT_S:
+                send_abort(d, "pos_timeout")
+                continue
+            if REQUIRE_RTK and s["rtkLossSince"] and \
+                    now - s["rtkLossSince"] > RTK_LOSS_S:
+                send_abort(d, "rtk_loss")
+        # 两机检查: 至少一机执行中才干预(地面停放不报)
+        ds = [d for d, s in snap.items()
+              if s["lat"] is not None and now - s["posAt"] < POS_TIMEOUT_S]
+        for i in range(len(ds)):
+            for j in range(i + 1, len(ds)):
+                a, b = ds[i], ds[j]
+                sa, sb = snap[a], snap[b]
+                if not (sa["running"] or sb["running"]):
+                    continue
+                if sa["flt"] != 2 and sb["flt"] != 2:
+                    continue
+                d = dist3(sa, sb)
+                if d < DIST_ABORT:
+                    send_abort(a, "dist_%.1fm_to_%s" % (d, b))
+                    send_abort(b, "dist_%.1fm_to_%s" % (d, a))
+                elif d < DIST_WARN:
+                    key = (a, b)
+                    if not sa["warned"]:
+                        sa["warned"] = True
+                        log("SAFETY_WARN %s-%s dist=%.1fm" % (a, b, d))
+                        broadcast_all("SYS,SAFE,WARN,%s,%s,%.1f" % (a, b, d))
+                else:
+                    sa["warned"] = False
+
+def main():
+    if aircraft1_device_key is None or aircraft1_gimbal_key is None:
+        raise RuntimeError("Missing private aircraft 1 control credentials")
+    threading.Thread(target=safety_loop, daemon=True).start()
+    threading.Thread(target=fleet_telemetry_loop, daemon=True).start()
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("0.0.0.0", PORT))
+    srv.listen(16)
+    log("RELAY v2 listening 0.0.0.0:%d" % PORT)
+    while True:
+        sock, addr = srv.accept()
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        threading.Thread(target=handle, args=(sock, addr), daemon=True).start()
+
+if __name__ == "__main__":
+    main()

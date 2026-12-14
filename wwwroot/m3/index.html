@@ -1,0 +1,3622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<script>
+function aircraft1GimbalKey(){
+  try{return localStorage.getItem('m3.aircraft1.gimbal.operator')||'';}catch(error){return '';}
+}
+(()=>{
+  const match=/^#m3-gimbal-enable=([a-f0-9]{64})$/.exec(location.hash);
+  if(!match)return;
+  history.replaceState(null,'',location.pathname+location.search);
+  try{localStorage.setItem('m3.aircraft1.gimbal.operator',match[1]);}catch(error){}
+})();
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>妙算3 云端作业平台 · 多机</title>
+<style>
+/* SECTION: base */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0e15; --panel:#121927; --panel2:#0e1420; --line:#22304a;
+  --txt:#dde6f2; --dim:#7e8da3; --acc:#38c8ff; --ok:#2fe7a9; --warn:#ffb648; --err:#ff5d6c;
+  --r:12px;
+}
+html,body{background:var(--bg);color:var(--txt);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+body{min-height:100vh;display:flex;flex-direction:column;background-image:radial-gradient(1200px 500px at 80% -10%,rgba(56,200,255,.06),transparent)}
+button{font:inherit;color:var(--txt);background:#1a2436;border:1px solid var(--line);border-radius:9px;padding:9px 12px;min-height:44px;cursor:pointer;touch-action:manipulation;transition:background .15s,border-color .15s}
+button:hover{background:#233350;border-color:#31456b}
+button:disabled{opacity:.35;cursor:not-allowed}
+button.on{background:#0c3a2d;border-color:var(--ok);color:var(--ok)}
+button.danger{border-color:#5b2430;color:#ff8a95}
+button.danger:hover{background:#2a1620}
+button.danger.armed{background:#4a1620;border-color:var(--err);color:#fff}
+button.mini{min-height:32px;padding:3px 10px;font-size:12px;border-radius:7px}
+input[type=text],input[type=number]{font-size:16px;background:#0c1220;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-width:0;width:100%}
+input[type=text]:focus{outline:none;border-color:var(--acc)}
+select{font-size:14px;background:#0c1220;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:36px}
+label.chk{display:flex;align-items:center;gap:8px;min-height:40px;color:var(--dim);cursor:pointer;user-select:none;font-size:13px}
+label.chk input{width:19px;height:19px;accent-color:var(--acc)}
+/* SECTION: topbar */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;background:rgba(18,25,39,.9);border-bottom:1px solid var(--line);backdrop-filter:blur(6px);position:sticky;top:0;z-index:20}
+header .brand{font-size:16px;font-weight:700;letter-spacing:.5px}
+header .brand em{color:var(--acc);font-style:normal}
+.badge{padding:3px 10px;border-radius:20px;font-size:12px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.badge.live{color:var(--ok);border-color:var(--ok)}
+.badge.sim{color:var(--warn);border-color:var(--warn)}
+.badge.dead{color:var(--err);border-color:var(--err)}
+.stat{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--dim)}
+.stat b{color:var(--txt);font-weight:600}
+/* SECTION: top fleet chips */
+.strip{display:flex;flex-wrap:wrap;gap:8px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.tfchip{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1.5px solid var(--line);border-radius:10px;background:#0c1220;cursor:pointer;min-height:44px;flex:1;min-width:215px;transition:border-color .15s}
+.tfchip.sel{border-color:var(--acc);box-shadow:0 0 0 1px rgba(56,200,255,.25)}
+.tfchip .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.tfchip .tcol{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.tfchip .tn{font-weight:700;font-size:13px}
+.tfchip .ts{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tfchip .ts b{font-weight:600}
+/* SECTION: fleet bar */
+.fleet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;padding:10px 16px;background:var(--panel2);border-bottom:1px solid var(--line);align-items:stretch}
+.slot{display:flex;flex-direction:column;gap:6px;background:var(--panel);border:2px solid var(--line);border-radius:var(--r);padding:8px 10px;min-width:0;cursor:pointer;transition:border-color .15s}
+.slot.sel{border-color:var(--acc);box-shadow:0 0 0 1px rgba(56,200,255,.25)}
+.slot .r1{display:flex;align-items:center;gap:8px;min-width:0}
+.slot .dot{width:11px;height:11px;border-radius:50%;flex:none}
+.slot .nm{font-weight:700;font-size:14px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot .r2{display:flex;gap:6px;align-items:center;min-width:0}
+.slot .r2 input{font-size:13px;padding:5px 8px;flex:1;min-width:0;width:auto}
+.slot .r2 button{flex:none}
+.slot .r3{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;font-size:11px;color:var(--dim)}
+.slot .r3 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .r3 b{color:var(--txt)}
+.fleet .ops{display:flex;flex-direction:column;gap:6px;justify-content:center}
+@media(max-width:1150px){.fleet{grid-template-columns:repeat(2,minmax(0,1fr))}.fleet .ops{grid-column:1/-1;flex-direction:row}}
+@media(max-width:560px){.fleet{grid-template-columns:1fr}}
+/* SECTION: layout — 左控制 / 右地图 */
+/* 通栏布局: 与 header/机位排同为 16px 左右内边距, 左边缘严格对齐(v13 修复宽屏居中导致的缩进错位) */
+main{flex:1;display:grid;grid-template-columns:430px minmax(0,1fr);gap:12px;padding:12px 16px;width:100%;align-items:start}
+.ctrl{display:flex;flex-direction:column;gap:12px;min-width:0}
+.view{display:flex;flex-direction:column;gap:12px;min-width:0;position:sticky;top:64px}
+@media(max-width:1150px){
+  main{grid-template-columns:1fr}
+  .view{position:static;order:-1}
+}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.card>h2{font-size:12px;font-weight:700;color:var(--dim);letter-spacing:1.5px;padding:9px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:rgba(255,255,255,.015)}
+.card>h2 .sp{flex:1}
+.card .bd{padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card.pri{border-color:#2b4a6b}
+.card.pri>h2{color:var(--acc)}
+/* SECTION: target chips */
+.targets{display:flex;gap:6px;flex-wrap:wrap}
+.tchip{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;border:1.5px solid var(--line);background:#0c1220;cursor:pointer;font-size:13px;min-height:36px;user-select:none;transition:all .15s}
+.tchip .dot{width:9px;height:9px;border-radius:50%}
+.tchip.on{border-color:currentColor;background:rgba(56,200,255,.08);font-weight:700}
+.tchip.off{opacity:.45}
+.tchip small{color:var(--dim);font-size:10px}
+/* SECTION: map */
+.vwrap{position:relative;width:100%;aspect-ratio:16/10;background:#05080d;min-width:0}
+.vwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#mapCanvas{cursor:grab;touch-action:none}
+#mapCanvas:active{cursor:grabbing}
+.hint{font-size:12px;color:var(--dim)}
+.vtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vtools .grow{flex:1}
+.posgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px 14px}
+/* SECTION: control grids */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dpad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dpad .mid{display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:12px}
+.big{font-size:15px;font-weight:600}
+.pts{font-size:26px;font-weight:700;color:var(--ok);font-variant-numeric:tabular-nums}
+.kv{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+.kv b{color:var(--txt);font-variant-numeric:tabular-nums}
+/* SECTION: track list */
+.tlist{max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-width:0}
+.titem{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0}
+.titem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.titem .ct{color:var(--dim);font-size:12px;white-space:nowrap}
+/* SECTION: log */
+#log{height:200px;overflow-y:auto;background:var(--panel2);font:12px/1.6 Consolas,monospace;padding:8px 10px;border-radius:8px;min-width:0}
+#log div{white-space:pre-wrap;word-break:break-all}
+#log .rx{color:#8fd7ff}
+#log .tx{color:#a8f0c8}
+#log .er{color:#ff8a95}
+#log .sy{color:#7e8da3}
+/* SECTION: modal */
+.modal{position:fixed;inset:0;background:rgba(4,7,12,.8);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal.show{display:flex}
+.modal .box{background:var(--panel);border:1px solid var(--err);border-radius:14px;max-width:460px;width:100%;padding:20px;display:flex;flex-direction:column;gap:14px}
+.modal h3{color:var(--err);font-size:17px}
+.modal p{color:var(--txt);word-break:break-all}
+.modal .row{display:flex;gap:10px}
+.modal .row button{flex:1}
+/* SECTION: progress */
+.pbar{height:10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+/* SECTION: misc */
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{min-width:0}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.note{font-size:12px;color:var(--dim);background:var(--panel2);border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
+.selname{color:var(--acc);font-weight:700}
+.subhead{font-size:11px;color:var(--dim);letter-spacing:1px;margin-top:2px}
+/* SECTION: alignment */
+/* 全局对齐: 统一卡片内边距/行高/基线, 状态行左右两端对齐, 机位卡等宽 */
+.card .bd{padding:12px 14px;gap:10px}
+.card>h2{padding:10px 14px;min-height:46px}
+.kv{align-items:baseline;line-height:1.7}
+.kv span{flex:none}
+.kv b{margin-left:auto;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid2>button,.grid3>button,.dpad>button{width:100%}
+.row>input[type=text]{flex:1 1 140px}
+.targets{gap:8px}
+.tchip{min-height:38px}
+#mapRows .kv,#visRows .kv,#trkRows .kv,#voiceRows .kv,#rtkWatch .kv{padding:2px 0;border-bottom:1px dashed rgba(34,48,74,.5)}
+#mapRows .kv:last-child,#visRows .kv:last-child,#trkRows .kv:last-child,#voiceRows .kv:last-child,#rtkWatch .kv:last-child{border-bottom:none}
+.tlist .titem{min-height:38px}
+#distMatrix table th{font-weight:600}
+select{max-width:180px}
+.vtools .hint{flex:1 1 200px}
+</style>
+</head>
+<body>
+<!-- SECTION: http 提示条（http 下浏览器禁止开麦） -->
+<div id="secureBar" style="display:none;align-items:center;gap:12px;padding:8px 14px;background:#3a1d22;color:#ffc9d0;border-bottom:1px solid #6d2b33;font-size:13px">
+  <span><b>当前是 HTTP，浏览器禁止开麦，语音指令不可用。</b>控制功能正常。</span>
+  <span style="flex:1"></span>
+  <a id="secureSwitch" href="#" style="color:#fff;background:#c8384a;padding:5px 12px;border-radius:6px;text-decoration:none">切换到 HTTPS</a>
+  <a href="/m3-root.cer" style="color:#9fd8ff">下载根证书（装完不再提示不安全）</a>
+</div>
+<!-- SECTION: topbar -->
+<header>
+  <div class="brand">妙算3 <em>云端作业平台</em> · 多机</div>
+  <span class="hint">面板：<span id="selName" class="selname">1号机</span></span>
+  <span class="sp" style="flex:1"></span>
+  <span class="hint">访问令牌</span>
+  <input id="tokenInp" type="password" placeholder="公网中转必填（内网直连可空）" style="width:230px;font-size:13px;padding:6px 8px" autocomplete="off">
+</header>
+<!-- SECTION: fleet bar（唯一状态排: 四机全状态在此显示） -->
+<div class="fleet" id="fleetBar"></div>
+
+<main>
+  <!-- SECTION: left controls -->
+  <div class="ctrl">
+
+    <div class="card pri">
+      <h2>✈ 飞行控制 · 多机同发</h2>
+      <div class="bd">
+        <div class="subhead">全局控制目标（可多选/全选）：飞行·云台·建图·检测·航迹·语音都发给勾选机</div>
+        <div class="targets" id="flightTargets"></div>
+        <label class="chk"><input id="armChk" type="checkbox">解锁飞行指令（起降/返航/飞往目标需二次确认）</label>
+        <div id="aircraft1FlightStatus" class="hint" role="status"></div>
+        <div class="grid2">
+          <button id="btnTakeoff" class="danger" disabled>起飞</button>
+          <button id="btnLanding" class="danger" disabled>降落</button>
+        </div>
+        <div class="grid2">
+          <button id="btnHome" class="danger" disabled>返航并降落</button>
+          <button id="btnHomeRtk" class="danger" disabled>RTK精准返航</button>
+        </div>
+        <button id="btnFlyTo" class="danger" disabled>飞往目标（各机配置坐标）</button>
+        <div class="dpad">
+          <span></span><button id="btnFwd" disabled>前进</button><span></span>
+          <button id="btnLeft" disabled>左移</button><div class="mid">平移</div><button id="btnRight" disabled>右移</button>
+          <span></span><button id="btnBack" disabled>后退</button><span></span>
+        </div>
+        <button id="btnAllLand" class="danger">⛔ 全部降落（所有在线机）</button>
+      </div>
+    </div>
+
+    <div class="card pri">
+      <h2>云台控制 <span class="sp"></span><span class="hint">作用于上方勾选的目标机</span></h2>
+      <div class="bd">
+        <div id="aircraft1GimbalAuthorization" class="hint" role="status"></div>
+        <div class="grid3">
+          <button id="btnPitchUp">上仰</button>
+          <button id="btnRecenter">回中</button>
+          <button id="btnPitchDown">下俯</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="pilotPhoto">
+      <h2>人工拍照回执</h2>
+      <div class="bd">
+        <button id="pilotPhotoWatch" type="button">核对目标机并等待拍照</button>
+        <div id="pilotPhotoStatus" class="hint" role="status">选择一架在线真机。网页就绪后，请在遥控器上按快门。</div>
+      </div>
+    </div>
+
+    <div class="card" id="voiceCommandCard">
+      <h2>语音口令</h2>
+      <div class="bd">
+        <div id="voiceModeHint" class="hint">试听中：显示识别结果和命中的口令。</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 6px">
+          <button id="btnVoiceMic" class="mini">🎤 语音指令</button>
+          <span id="voiceAsrState" class="hint">未开启</span>
+          <label class="hint" style="display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap">
+            <input type="checkbox" id="voiceAsrDry" checked style="margin:0"> 试听模式（只记录不执行）
+          </label>
+          <label class="hint" style="display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap">
+            <input type="checkbox" id="aiDictation" style="margin:0"> AI 任务
+          </label>
+          <button id="btnVoiceLogClear" class="mini">清空</button>
+        </div>
+        <div id="voiceAsrHint" class="hint" style="display:none;color:#ff8a95">当前页面不是 HTTPS，浏览器禁止开麦；请改用 https 访问后再启用语音。</div>
+        <div id="voiceAsrLive" class="hint" style="min-height:18px;color:#8fd7ff"></div>
+        <div id="voiceObservation" class="hint" role="status" hidden style="margin:0 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px"></div>
+        <div id="voiceAsrLog" style="height:150px;overflow:auto;background:#0b1220;border:1px solid #22304a;border-radius:8px;padding:6px 8px;font:12px/1.6 ui-monospace,Consolas,monospace;color:#7e8da3;margin-bottom:6px"></div>
+        <details id="aiPlanner" style="margin-top:12px">
+          <summary style="cursor:pointer;font-weight:700">AI 任务规划</summary>
+          <div style="display:grid;gap:8px;margin-top:8px">
+            <label for="aiText">任务口令（最多 2000 字）</label>
+            <textarea id="aiText" maxlength="2000" rows="6" placeholder="先准备，再按预设上升，最后查询状态" style="width:100%;padding:8px;background:#0c1220;color:var(--txt);border:1px solid var(--line);border-radius:8px"></textarea>
+            <input id="aiToken" type="password" aria-label="大模型访问令牌" placeholder="大模型访问令牌" autocomplete="off" maxlength="256" style="width:100%;padding:8px;background:#0c1220;color:var(--txt);border:1px solid var(--line);border-radius:8px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="aiGenerate" type="button">生成计划</button>
+              <button id="aiExecute" type="button" class="danger" hidden>确认下一步</button>
+            </div>
+            <div id="aiStatus" class="hint" role="status"></div>
+            <ol id="aiSteps" style="margin:0 0 0 22px"></ol>
+            <section id="boxInspection" hidden aria-labelledby="boxHeadingLabel" style="padding:10px;border:1px solid var(--line);border-radius:8px">
+              <div style="display:grid;gap:8px">
+                <strong id="boxHeadingLabel">找箱拍照 · 演示</strong>
+                <label>搜索航向 <select id="boxHeading" aria-label="搜索航向"></select></label>
+                <label>最远搜索航程（米） <input id="boxLimit" type="number" min="5" max="100" step="1" value="100" style="width:6em"></label>
+                <label>模拟场景
+                  <select id="boxScenario">
+                    <option value="normal">发现箱子</option>
+                    <option value="none">搜到上限仍未发现</option>
+                    <option value="lost">标框后目标丢失</option>
+                    <option value="position">搜索中定位失效</option>
+                  </select>
+                </label>
+                <div class="hint" id="boxStatus" role="status"></div>
+                <canvas id="boxView" width="300" height="146" aria-label="箱子检测模拟画面" hidden style="width:100%;max-width:360px"></canvas>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" id="boxStart">核对并开始搜索</button>
+                  <button type="button" id="boxApproach" class="danger" hidden>核对接近路线</button>
+                  <button type="button" id="boxStop" hidden>停止任务</button>
+                  <button type="button" id="boxReset" hidden>重新模拟</button>
+                </div>
+                <a id="boxPhoto" hidden download="box-inspection-demo.png">保存模拟照片</a>
+              </div>
+            </section>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>建图（MAP）· 多机 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
+      <div class="bd">
+        <div id="mapRows" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div class="grid2">
+          <button id="btnMapOn" class="big">开启建图</button>
+          <button id="btnMapOff" class="big">关闭并保存</button>
+        </div>
+        <button id="btnMapSave">保存地图（不终止）</button>
+        <div class="note">开启=各机新一轮建图；关闭=各机自动保存 PCD 并终止。建图依赖检测拉流，先开检测。按钮同时作用于所有勾选机。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>目标检测（VIS）· 多机 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
+      <div class="bd">
+        <div id="visRows" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div class="grid3">
+          <button id="btnVisOn" class="big">开启检测</button>
+          <button id="btnVisOff" class="big">关闭检测</button>
+          <button id="btnVisStat">查询统计</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>航迹（TRK）· 多机 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
+      <div class="bd">
+        <div id="trkRows" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div class="grid3">
+          <button id="btnTrkBegin">开始新会话</button>
+          <button id="btnTrkCap">记录当前点</button>
+          <button id="btnTrkStat">执行状态</button>
+        </div>
+        <div class="row">
+          <input id="trkName" type="text" placeholder="航迹名称（各机同名保存）" style="flex:1">
+          <button id="btnTrkSave">保存航迹</button>
+        </div>
+        <div class="row">
+          <button id="btnTrkList">刷新列表</button>
+          <button id="btnTrkAbort" class="danger">中止执行</button>
+        </div>
+        <div id="trkLists" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </div>
+
+    <!-- SECTION: choreography -->
+    <div class="card pri">
+      <h2>🧭 任务编排 · 每机独立航迹</h2>
+      <div class="bd">
+        <div class="subhead">① 每行10列（后7列可省）：纬度,经度,高m,云台俯仰,停留s,机头朝向|- ,拍照0/1,速度m/s,云台偏航|-,云台横滚|-。例 32.05,118.78,30,-20,5,90,1,3,45,0 = 30m高、云台俯-20°偏45°、停5s、机头90°、拍照、3m/s飞去。速度0=全局；'-'=该轴不动。旧格式兼容。</div>
+        <div class="row">
+          <button id="chCopyAll" class="mini">把选中机航迹复制到所有勾选机</button>
+          <button id="chPreview" class="mini">全部预览到地图</button>
+        </div>
+        <div id="chTargets" style="display:flex;flex-direction:column;gap:8px"></div>
+        <div class="subhead">② 喂入与执行（只作用于勾选且已填航点的机器）</div>
+        <div class="grid2">
+          <button id="chFeed">📤 喂入各机航迹</button>
+          <button id="chExec" class="danger">▶ 执行编排</button>
+          <button id="chAbort" class="danger">中止编排</button>
+        </div>
+        <div class="row">
+          <label class="chk" style="min-height:32px"><input id="chSeq" type="radio" name="chMode" checked>顺序执行（前机完成再下一机）</label>
+          <label class="chk" style="min-height:32px"><input id="chPar" type="radio" name="chMode">同时执行</label>
+        </div>
+        <div class="pbar"><i id="chProg"></i></div>
+        <div class="note">喂入=写入各机航迹库（同名自动覆盖），执行=各机从最近点起逐点飞自己的航迹。安全闸保留：执行时必须 RTK 稳定固定解、在空中、段距不超限；相对高限 1~500m。⚠️ 载荷需部署含 TRK,PUT 的新版（离线时无法喂入）。</div>
+      </div>
+    </div>
+
+    <!-- SECTION: formation -->
+    <div class="card">
+      <h2>🛬 编队排面 · 以两机为基准</h2>
+      <div class="bd">
+        <div class="subhead">基准两机原位不动，轴线=基准A→B，间距=|AB|；其余在线机沿轴外推槽位（3号=B+1×间距，4号=B+2×间距…）。途中高度按机号错开防交叉，到位统一悬停高度。生成后自动填入上方编排并勾选，喂入→硬检查→同时执行。</div>
+        <div class="row">
+          <label style="font-size:12px">基准A <select id="fmA"></select></label>
+          <label style="font-size:12px">基准B <select id="fmB"></select></label>
+          <label style="font-size:12px">悬停高m <input id="fmH" type="number" value="5" min="2" max="120" style="width:64px"></label>
+          <label style="font-size:12px">速度m/s <input id="fmSpd" type="number" value="2" min="0.5" max="3" step="0.5" style="width:64px"></label>
+        </div>
+        <div class="grid2">
+          <button id="fmGen">📐 生成排面航迹</button>
+          <button id="fmRun" class="danger">🛫 喂入并执行排面</button>
+        </div>
+        <div class="row">
+          <label>中心机 <select id="fbCenter"><option value="0">1号机</option><option value="1" selected>2号机</option><option value="2">3号机</option><option value="3">4号机</option></select></label>
+          <label>距中心间距（米） <input id="fbSpacing" type="number" min="8" max="100" value="10" style="width:64px"></label>
+        </div>
+        <div class="grid2">
+          <button id="fbPreview">预览前后队形</button>
+          <button id="fbFeed" disabled>喂入队形航迹</button>
+        </div>
+        <div id="fbStatus" class="hint" role="status">勾选三架飞机。可说「以二号机为中心，排成前后队形」。</div>
+        <div class="note" id="fmInfo">硬检查：执行前所有参与机必须在空中且 RTK 固定解（演示模式豁免）。间距&lt;8m 会警告（GPS 米级误差）；机间 3m 硬停由本页安全监视 + 服务器独立监视双层保障，网页关闭服务器仍会中止。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>语音飞行 · 多机 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
+      <div class="bd">
+        <div id="voiceRows" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div class="grid3">
+          <button id="btnVoicePrep" class="danger">准备</button>
+          <button id="btnVoiceAsc" class="danger">上升</button>
+          <button id="btnVoiceDep" class="danger">出发</button>
+        </div>
+        <div class="row" style="margin:6px 0">
+          <label style="font-size:12px">出发/变阵机号 <select id="voiceRole"><option value="auto">按机位自动</option><option value="1">1号</option><option value="2">2号</option><option value="3">3号</option></select></label>
+          <span class="hint">R7.3 固定基准：出发按场地预设槽位（间距5m·高7m·航向33°）</span>
+        </div>
+        <div class="grid3">
+          <button id="btnVoiceFormFront" class="danger">前队形</button>
+          <button id="btnVoiceFormVert" class="danger">竖队形</button>
+          <button id="btnVoiceFormOrigin" class="danger">回原点</button>
+        </div>
+        <div class="grid2" style="margin-top:6px">
+          <button id="btnVoiceStop" class="danger">⏹ 停止脚本</button>
+          <button id="btnVoiceStat" class="mini">查询状态</button>
+        </div>
+        <div class="note">三段式授权飞行：准备→上升→出发，出发后可变阵（前队形→竖队形→回原点循环，5m 立方体角点，1m/s）。出发/变阵按机号执行：默认按卡片机位自动，也可手动指定；每机一次性授权码，载荷校验后执行，同时发给所有勾选机。语音可点名：说「二号机上升」只发2号机（需该机在线），只喊「二号机」默认让该机上升；不带机号则发所有勾选机。⚠️ 固定基准为场地预设坐标，仅适用于该场地；旧版载荷无变阵/停止会报错。需要确认的动作按弹窗提示操作。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🎯 目标跟踪 · 视觉 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
+      <div class="bd">
+        <div id="followRows" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div class="row">
+          <label style="font-size:12px">速度m/s <input id="flwSpd" type="number" value="1.0" min="0.2" max="2" step="0.1" style="width:64px"></label>
+          <label style="font-size:12px">目标占画面高 <input id="flwHf" type="number" value="0.35" min="0.15" max="0.65" step="0.05" style="width:70px"></label>
+          <label style="font-size:12px">侦察航向° <input id="flwHead" type="number" value="0" min="0" max="359" step="1" style="width:64px"></label>
+        </div>
+        <div class="grid3">
+          <button id="btnFlwDetect">开启检测</button>
+          <button id="btnFlwDetectStop">关闭检测</button>
+          <button id="btnFlwStat" class="mini">查询状态</button>
+        </div>
+        <div class="grid2" style="margin-top:6px">
+          <button id="btnFlwRecon" class="danger">🧭 方位侦察</button>
+          <button id="btnFlwStop" class="danger">⏹ 停止跟踪</button>
+        </div>
+        <div id="flwBoxes" style="display:flex;flex-direction:column;gap:4px;margin-top:6px"></div>
+        <div class="note">流程：开启检测→画面出现目标框→点框上「跟」锁定目标跟随；「方位侦察」=按指定航向边飞边找目标。速度 0.2~2m/s、占高 0.15~0.65。跟踪中网页每 1.5s 自动保活，关闭网页约 3.5s 后载荷自动停跟悬停。⚠️ 需载荷带 TensorRT 检测（设备上原生编译版）；交叉编译版无检测会报 follow_unavailable/follow_not_ready。执行跟踪会中止当前航迹。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>载荷升级（UPG）· 单机
+        <span class="sp"></span>
+        <select id="upgSel" aria-label="升级目标机">
+          <option value="0">1号机</option>
+          <option value="1">2号机</option>
+          <option value="2">3号机</option>
+          <option value="3">4号机</option>
+        </select>
+      </h2>
+      <div class="bd">
+        <div class="row">
+          <button id="btnUpgInfo">查询当前版本</button>
+          <span class="hint" id="upgCur" style="flex:1">—</span>
+        </div>
+        <div class="row">
+          <button class="filebtn">选择新程序文件<input id="upgFile" type="file"></button>
+          <span class="hint" id="upgFileinfo" style="flex:1">未选择</span>
+        </div>
+        <div class="pbar"><i id="upgProg"></i></div>
+        <div class="grid2">
+          <button id="btnUpgStart" disabled>开始上传</button>
+          <button id="btnUpgAbort" class="danger" disabled>中止</button>
+        </div>
+        <div class="note">分片上传→MD5 校验→重启生效。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>链路说明</h2>
+      <div class="bd">
+        <div class="note">每架 M4E 挂一台妙算3，各跑同一载荷（端口 8766，ws/wss 自适应）。飞行卡片顶部的勾选是全局目标：飞行/云台/建图/检测/航迹/语音全部多机同发，状态按机逐行显示；升级面板单独选机；任务编排每机独立航迹。地图默认「跟随全部」自动缩放集中显示所有飞机。喂航迹（TRK,PUT/PTP/PTE）需部署新版载荷。「演示×4」离线体验全流程。<b>外网操控</b>：把某机地址改为 ws://115.159.157.186:8770（腾讯云中转），顶部令牌框填访问令牌，即经遥控器 App 桥接远程操控该机（机号自动按卡片序号 1~4 配对；打开页面自动接通中转链路，控制目标默认不勾选、设备上线自动选中）。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION: right view -->
+  <div class="view">
+    <div class="card">
+      <h2>多机实时定位
+        <span id="fleetNearest" class="badge">最近间距 —</span>
+        <span class="sp"></span>
+        <select id="tileSrc" aria-label="底图来源">
+          <option value="gaode" selected>高德地图</option>
+          <option value="osm">OSM 地图</option>
+          <option value="relative">相对位置图</option>
+          <option value="offline">离线网格</option>
+        </select>
+        <select id="followSel" aria-label="跟随目标">
+          <option value="-1">不跟随</option>
+          <option value="all" selected>跟随全部（自动缩放）</option>
+          <option value="0">跟随1号机</option>
+          <option value="1">跟随2号机</option>
+          <option value="2">跟随3号机</option>
+          <option value="3">跟随4号机</option>
+        </select>
+        <button id="zoomIn" class="mini">＋</button>
+        <button id="zoomOut" class="mini">－</button>
+      </h2>
+      <div class="vwrap"><canvas id="mapCanvas"></canvas></div>
+      <div class="bd">
+        <div class="posgrid">
+          <div class="kv"><span>纬度</span><b id="posLat">—</b></div>
+          <div class="kv"><span>经度</span><b id="posLon">—</b></div>
+          <div class="kv"><span>相对高</span><b id="posAlt">—</b></div>
+          <div class="kv"><span>机头朝向</span><b id="posYaw">—</b></div>
+          <div class="kv"><span>机身俯仰 / 横滚</span><b id="posAttitude">—</b></div>
+        </div>
+        <div class="subhead" style="margin-top:8px">机间最近距离（实时 · 含高差 · 0.5s 刷新）</div>
+        <div id="posDist" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px"></div>
+        <div class="vtools">
+          <span class="hint">四机同图：颜色对应机位 · 细线=轨迹 · 旗=起点 · 虚线圈=面板选中机。读数显示选中机。拖动平移 · 滚轮缩放。</span>
+          <span class="grow"></span>
+          <button id="btnTrailClear" class="mini">清除全部轨迹</button>
+        </div>
+        <div class="note">地图显示各在线机位最新有效定位。在线但无定位的机位会在卡片标明。高德底图已自动 WGS84→GCJ02 纠偏；涉密场景切「离线网格」。</div>
+      </div>
+    </div>
+
+    <!-- SECTION: safety -->
+    <div class="card" id="safetyCard">
+      <h2>🛡 安全监控
+        <span id="safetyBadge" class="badge live">正常</span>
+        <span class="sp"></span>
+        <label class="chk" style="min-height:32px;font-size:12px"><input id="safetyEn" type="checkbox" checked>自动中止</label>
+        <span class="hint">最小间距</span>
+        <select id="safetyDist" aria-label="最小安全间距">
+          <option value="2" selected>2 m</option>
+          <option value="3">3 m</option>
+          <option value="5">5 m</option>
+          <option value="8">8 m</option>
+        </select>
+      </h2>
+      <div class="bd">
+        <div id="safetyAlert" style="display:none;background:#3a1220;border:1px solid var(--err);border-radius:8px;padding:8px 10px;color:#ff8a95;font-size:13px;font-weight:600"></div>
+        <div class="subhead">机间实时距离（米，含高差；红=低于阈值，黄=低于2倍阈值）</div>
+        <div id="distMatrix" style="overflow-x:auto"></div>
+        <div class="subhead">任务中 RTK 监视（执行航迹/编排期间掉固定解 → 自动中止该机）</div>
+        <div id="rtkWatch" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div class="note">触发条件：①任务执行中任一机 RTK 失去固定解；②任意两机三维间距低于阈值（含空中非任务机）。触发后自动向涉事机发 TRK,ABORT——载荷中止航迹/当前动作并刹停悬停，编排任务链同步停止，此处与日志红色告警。⚠️ 网页端保护依赖网页在线；载荷端自身另有单机 RTK 掉解停住。距离按 POS 1Hz 计算，最长 1 秒滞后，阈值请留余量。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>指令日志（全部机位）<span class="sp"></span><button id="logClear" class="mini">清空</button></h2>
+      <div class="bd"><div id="log"></div></div>
+    </div>
+  </div>
+</main>
+
+<!-- SECTION: confirm modal -->
+<div class="modal" id="cfm">
+  <div class="box">
+    <h3 id="cfmTitle">确认操作</h3>
+    <p id="cfmText"></p>
+    <div class="row">
+      <button id="cfmNo">取消</button>
+      <button id="cfmYes" class="danger armed">确认执行</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* SECTION: error guard */
+window.addEventListener('error',ev=>{
+  try{
+    const el=document.getElementById('log');
+    if(el){
+      const d=document.createElement('div');
+      d.className='er';
+      d.textContent='⚠ 页面脚本错误：'+(ev.message||'未知')+' @'+(ev.lineno||'?');
+      el.appendChild(d);el.scrollTop=el.scrollHeight;
+    }
+  }catch(e){}
+});
+/* SECTION: state */
+const $=id=>document.getElementById(id);
+const COLORS=['#38c8ff','#2fe7a9','#ffb648','#c792ff'];
+const NAMES=['1号机','2号机','3号机','4号机'];
+const DEFAULT_URLS=['ws://192.168.137.2:8766','ws://192.168.137.3:8766','ws://192.168.137.4:8766','ws://192.168.137.5:8766'];
+let sel=0;
+let flightTargets=new Set();      // 飞行/云台多机同发目标(默认不勾选, 设备上线自动选中)
+let autoMode=true;                // 未手动选过目标前, 控制目标跟随真实在线设备
+let armed=false;                  // 飞行解锁(全局, 作用于勾选目标)
+// 编排状态必须在地图绘制启动前定义(drawMap 首帧即引用 chState.previews,
+// const 暂时性死区会导致 ReferenceError 中断整个脚本 —— v8 空白面板的根因)
+const chPending={};               // rid -> 回包回调(喂入/执行专用)
+const chState={targets:new Set(),plans:{},previews:null,feeding:false,run:null};
+for(let i=0;i<4;i++)chState.plans[i]={name:'任务'+(i+1),text:''};
+const drones=[];
+function newDrone(i){
+  return {
+    i, name:NAMES[i], color:COLORS[i], url:DEFAULT_URLS[i],
+    mode:'off', ws:null, simTimer:null, statTimer:null, simT:0,
+    viaRelay:false,
+    devOnline:false,   // 真实设备在线: 中转报告该机号 App 桥接已连接(SYS,APP_ONLINE/OFFLINE)
+    wantConn:false, retryMs:1500, retryTimer:null,   // 断线自动重连(手动断开不重连)
+    lastHb:0, payloadPresenceAt:0, rid:0, trkPending:{}, trkListBuf:null, lastTrkList:null,
+    mapOn:false, mapPts:0, mapFrames:0, visOn:false,
+    visFrames:'—', visBoxes:'—', visStream:'—',
+    flight:-1, rtk:null, pos:null, posTime:0, home:null, trail:[],
+    trkSess:0, trkEvt:null, voiceStage:'—', voiceDetail:'—',
+    upg:null, upgCur:'—', upgFileinfo:'未选择',
+    sim:{mapPts:0,mapFrames:0,visRecv:0,visDet:0,sessPts:0,tracks:[],run:null,voice:'IDLE',upg:null}
+  };
+}
+for(let i=0;i<4;i++)drones.push(newDrone(i));
+try{
+  const saved=JSON.parse(localStorage.getItem('m3fleet')||'null');
+  if(saved&&saved.length===4)saved.forEach((s,i)=>{if(s.url)drones[i].url=s.url;if(s.name)drones[i].name=s.name;});
+  else if(/^https?:$/.test(location.protocol)&&!/^(127\.|localhost|0\.)/.test(location.hostname)){
+    // 首次打开(无保存配置): 默认走本页主机的中转链路, 不再指向局域网旧地址;
+    // 已保存过配置的老浏览器不受影响。
+    drones.forEach(d=>{d.url='ws://'+location.hostname+':8770';});
+  }
+}catch(e){}
+function saveFleet(){
+  try{localStorage.setItem('m3fleet',JSON.stringify(drones.map(d=>({url:d.url,name:d.name}))));}catch(e){}
+}
+/* https 页面下 ws:// 属混合内容会被浏览器拦截。
+   443 同源已提供加密转发: wss://<本页主机>/ws?port=8770 / port=18766~18769 */
+function secureUrl(u){
+  const m=/^(wss?):\/\/([^\/?#]+)([^?#]*)(\?[^#]*)?/i.exec(u);
+  if(!m)return u;
+  const scheme=m[1].toLowerCase(), hp=m[2], qs=m[4]||'';
+  const ci=hp.lastIndexOf(':');
+  const host=ci>0?hp.slice(0,ci):hp;
+  const port=ci>0?hp.slice(ci+1):'';
+  const isFrp=/^\d+$/.test(port)&&+port>=18766&&+port<=18769;
+  if(location.protocol==='https:'&&host===location.hostname&&(port==='8770'||isFrp)){
+    return 'wss://'+location.host+'/ws?port='+port+(qs?'&'+qs.slice(1):'');
+  }
+  return scheme==='ws'?u.replace(/^ws:\/\//i,'wss://'):u;
+}
+
+/* SECTION: log */
+const logEl=$('log');
+function log(cls,text,d){
+  const el=document.createElement('div');
+  el.className=cls;
+  const t=new Date();
+  const hh=String(t.getHours()).padStart(2,'0'),mm=String(t.getMinutes()).padStart(2,'0'),ss=String(t.getSeconds()).padStart(2,'0');
+  el.textContent=hh+':'+mm+':'+ss+(d?(' ['+d.name+']'):'')+' '+text;
+  logEl.appendChild(el);
+  while(logEl.childElementCount>500)logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop=logEl.scrollHeight;
+}
+$('logClear').onclick=()=>{logEl.textContent='';};
+
+
+const aircraft1FlightPending=new Map();
+const aircraft1ManualControls=new Set([
+  'TAKEOFF','LANDING','FLY_TO_TARGET','MOVE_FORWARD','MOVE_BACKWARD','MOVE_LEFT','MOVE_RIGHT','GO_HOME','GO_HOME_RTK'
+]);
+const aircraft1MotionTrack=/^TRK,[0-9]{1,9},(?:ABORT|TRACK_STOP|TRACK_RETURN|BEGIN|CLEAR|CAPTURE|(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG),[ -~]+|VOICE_LATEST,(?!STATUS$)[ -~]+)$/;
+function aircraft1IsFlightCommand(line){
+  return aircraft1ManualControls.has(line)||aircraft1MotionTrack.test(line);
+}
+function showAircraft1FlightStatus(d,ready){
+  d.flightControlReady=ready;
+  $('aircraft1FlightStatus').textContent=ready
+    ?'1 号机飞控链路已认证'
+    :'1 号机等待飞控链路认证';
+}
+function queueAircraft1Flight(d,command){
+  if(!d.devOnline||!d.flightControlReady){
+    log('er','1 号机飞控链路尚未认证',d);
+    return false;
+  }
+  const code=aircraft1GimbalKey();
+  if(!/^[a-f0-9]{64}$/.test(code)||!window.crypto?.subtle){
+    log('er','此浏览器尚未开通 1 号机控制',d);
+    return false;
+  }
+  if(command.length>512||!/^[ -~]+$/.test(command)){
+    log('er','1 号机指令格式无效',d);
+    return false;
+  }
+  void sendAircraft1Flight(d,command,code);
+  return true;
+}
+async function sendAircraft1Flight(d,command,code){
+  const ws=d.ws;
+  const sentAt=Date.now();
+  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  const packet=btoa(command).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  try{
+    const bytes=Uint8Array.from(code.match(/../g),byte=>parseInt(byte,16));
+    const key=await crypto.subtle.importKey('raw',bytes,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const payload=new TextEncoder().encode(['m3:flight:v1',d.i+1,sentAt,nonce,packet].join(','));
+    const signature=new Uint8Array(await crypto.subtle.sign('HMAC',key,payload));
+    if(d.ws!==ws||ws.readyState!==1||!d.flightControlReady||Date.now()-sentAt>8000){
+      log('er','1 号机链路已变更，指令已取消',d);
+      return;
+    }
+    if(aircraft1ManualControls.has(command)){
+      aircraft1FlightPending.set(nonce,{d,command});
+      setTimeout(()=>{
+        if(aircraft1FlightPending.delete(nonce))log('er','1 号机飞行指令未获设备确认，请核对现场状态',d);
+      },10000);
+    }
+    const hex=Array.from(signature,b=>b.toString(16).padStart(2,'0')).join('');
+    ws.send(['CF1',sentAt,nonce,packet,hex].join(',')+'\n');
+  }catch(error){
+    aircraft1FlightPending.delete(nonce);
+    log('er','1 号机飞控指令发送失败',d);
+  }
+}
+function onAircraft1FlightAck(d,line){
+  const [,nonce,result]=line.split(',');
+  const pending=aircraft1FlightPending.get(nonce);
+  if(!pending||pending.d!==d)return;
+  aircraft1FlightPending.delete(nonce);
+  if(result==='OK')log('rx','← 妙算已受理 '+pending.command,d);
+  else log('er','妙算拒绝 '+pending.command,d);
+}
+
+/* SECTION: send */
+function send(d,line){
+  if(d.mode==='off'){log('er','未连接：请先连接该机或开启演示模式',d);return false;}
+  // 指令日志只留控制/状态变化: 过滤高频轮询(VIS,STAT/MAP,STAT/保活/升级分片)
+  if(!line.startsWith('UPG,DATA,')&&!/,FOLLOW_PING$/.test(line)&&!/,FOLLOW_STAT$/.test(line)&&line!=='VIS,STAT'&&line!=='MAP,STAT')log('tx','→ '+line,d);
+  if(d.mode==='ws'&&d.ws&&d.ws.readyState===1){
+    if(d.i===0&&d.viaRelay&&/^(PITCH_UP|PITCH_DOWN|RECENTER)$/.test(line)){
+      if(!d.devOnline||!/^[a-f0-9]{64}$/.test(aircraft1GimbalKey())||!window.crypto?.subtle){
+        log('er','1 号机离线或此浏览器尚未开通云台控制',d);return false;
+      }
+      void sendAuthorizedGimbal(d,line);return true;
+    }
+    if(d.i===0&&d.viaRelay&&aircraft1IsFlightCommand(line))return queueAircraft1Flight(d,line);
+    d.ws.send(line+'\n');
+  }
+  else if(d.mode==='sim'){simHandle(d,line);}
+  else{
+    // 掉线/重连窗口: 以前这里静默丢弃且返回 true, 用户喊了指令却无声无息。
+    // 现在明确报错并加速重连, 让"指令没用"可见、可重试。
+    log('er','⚠ 指令未发出：连接已断开（正在重连），请稍后重试',d);
+    if(d.wantConn&&d.mode==='off'&&!d.retryTimer){d.retryMs=500;scheduleReconnect(d);}
+    return false;
+  }
+  return true;
+}
+function sendSel(line){return send(drones[sel],line);}
+// 多机同发: 只发给勾选且在线的机器; 离线机跳过并提示
+function sendTargets(line){
+  const ts=[...flightTargets].map(i=>drones[i]);
+  if(!ts.length){log('er','未勾选任何控制目标');return;}
+  let sent=0;
+  for(const d of ts){
+    if(d.mode==='off'){log('er','目标未连接，已跳过',d);continue;}
+    if(send(d,line))sent++;
+  }
+  if(!sent)log('er','勾选的目标全部未连接');
+}
+function targetNames(){
+  return [...flightTargets].map(i=>drones[i].name).join('、')||'（无）';
+}
+// 全局控制目标(飞行/云台/建图/检测/航迹/语音共用一套勾选)
+function targetDrones(){return [...flightTargets].sort((a,b)=>a-b).map(i=>drones[i]);}
+function nextRid(d){d.rid=(d.rid+1)%100000;return String(d.rid);}
+
+
+const gimbalPending=new Map();
+$('aircraft1GimbalAuthorization').textContent=aircraft1GimbalKey()?'1 号机云台已授权':'此浏览器尚未开通 1 号机云台控制';
+async function sendAuthorizedGimbal(d,command){
+  const code=aircraft1GimbalKey();
+  if(!/^[0-9a-f]{64}$/.test(code)){
+    log('er','此浏览器尚未开通 1 号机云台控制',d);
+    return;
+  }
+  if(!d.devOnline||!d.ws||d.ws.readyState!==1){log('er','1 号机未在线',d);return;}
+  if(!window.crypto?.subtle){log('er','云台授权需要 HTTPS',d);return;}
+  const ws=d.ws;
+  const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  const pending={d,command};
+  try{
+    const sentAt=Date.now();
+    const bytes=Uint8Array.from(code.match(/../g),byte=>parseInt(byte,16));
+    const key=await crypto.subtle.importKey('raw',bytes,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const data=new TextEncoder().encode(['m3:gimbal:v1',d.i+1,sentAt,nonce,command].join(','));
+    const signature=new Uint8Array(await crypto.subtle.sign('HMAC',key,data));
+    const hex=Array.from(signature,b=>b.toString(16).padStart(2,'0')).join('');
+    if(d.ws!==ws||ws.readyState!==1||!flightTargets.has(d.i)){
+      log('er','1 号机连接或目标选择已变更',d);
+      return;
+    }
+    gimbalPending.set(nonce,pending);
+    ws.send(['CG1',sentAt,nonce,command,hex].join(',')+'\n');
+    setTimeout(()=>{
+      if(gimbalPending.delete(nonce))log('er','云台指令未获确认，请核对设备状态',d);
+    },14000);
+  }catch(error){
+    gimbalPending.delete(nonce);
+    log('er','云台指令发送失败',d);
+  }
+}
+function sendGimbalTargets(command){
+  const targets=targetDrones();
+  if(!targets.length){log('er','未勾选任何控制目标');return;}
+  for(const d of targets){
+    if(d.i===0&&d.mode==='ws'&&d.viaRelay)void sendAuthorizedGimbal(d,command);
+    else send(d,command);
+  }
+}
+function onGimbalReceipt(d,line){
+  const [,nonce,result]=line.split(',');
+  const pending=gimbalPending.get(nonce);
+  if(!pending||pending.d!==d)return;
+  gimbalPending.delete(nonce);
+  const label={PITCH_UP:'上仰',PITCH_DOWN:'下俯',RECENTER:'回中'}[pending.command];
+  if(result==='OK')log('rx','← 云台'+label+'已受理',d);
+  else log('er','云台'+label+'未获妙算确认',d);
+}
+
+
+const PAYLOAD_ACTIVITY_TTL=13000;
+const POSITION_TTL=5000;
+const ATTITUDE_TTL=3500;
+const ATTITUDE_STAT='TRK,999991002,';
+
+function standalonePayloadOnline(d,now=Date.now()){
+  return d.mode==='ws'&&d.viaRelay&&d.payloadPresenceAt>0&&now-d.payloadPresenceAt<15000;
+}
+function appTelemetryOnline(d,now=Date.now()){
+  return d.mode==='ws'&&(!d.viaRelay||d.devOnline)&&d.lastHb>0&&now-d.lastHb<PAYLOAD_ACTIVITY_TTL;
+}
+function aircraftHasPresence(d,now=Date.now()){
+  return d.mode==='sim'||appTelemetryOnline(d,now)||standalonePayloadOnline(d,now);
+}
+function hasLivePosition(d,now=Date.now()){
+  return (d.mode==='sim'||appTelemetryOnline(d,now))&&!!d.pos&&now-d.posTime<POSITION_TTL;
+}
+function noteAircraftTelemetry(d){
+  if(d.mode==='sim'||(d.mode==='ws'&&(!d.viaRelay||d.devOnline))){
+    d.lastHb=Date.now();
+    return true;
+  }
+  return false;
+}
+function clearAircraftTelemetry(d){
+  d.lastHb=0;
+  d.flight=-1;
+  d.rtk=null;
+  d.pos=null;
+  d.posTime=0;
+  d.posTs=0;
+  d.attitude=null;
+  d.recentPositions=[];
+  mv.dirty=true;
+}
+function offlineProjector(){
+  const base=drones.find(d=>d.home);
+  const lat0=base?base.home.lat:32.05,lon0=base?base.home.lon:118.78;
+  const kx=111320*Math.cos(lat0*Math.PI/180);
+  return(lat,lon)=>[(lon-lon0)*kx,(lat-lat0)*111320];
+}
+function fitOfflineFleet(live){
+  const project=offlineProjector();
+  const points=live.map(d=>project(d.pos.lat,d.pos.lon));
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+  const r=mapCv.parentElement.getBoundingClientRect();
+  mv.off.cx=(xmin+xmax)/2;
+  mv.off.cy=(ymin+ymax)/2;
+  if(live.length>1&&r.width>0&&r.height>0){
+    mv.off.scale=Math.min(8,r.width*.8/Math.max(12,xmax-xmin),r.height*.8/Math.max(12,ymax-ymin));
+  }
+}
+
+/* SECTION: receive dispatch */
+function onLine(d,raw){
+  const line=raw.replace(/\r$/,'');
+  if(!line)return;
+  if(line.startsWith('CG1_ACK,')){onGimbalReceipt(d,line);return;}
+  if(line.startsWith('CF1_ACK,')){onAircraft1FlightAck(d,line);return;}
+  if(line==='SYS,CONTROL_READY,1'){if(d.i===0&&d.viaRelay)showAircraft1FlightStatus(d,true);return;}
+  if(line==='HB'){noteAircraftTelemetry(d);return;}
+  if(line==='SYS,PAYLOAD_HEARTBEAT,'+(d.i+1)&&d.mode==='ws'&&d.viaRelay){
+    const wasOnline=standalonePayloadOnline(d);d.payloadPresenceAt=Date.now();
+    if(!wasOnline&&!d.devOnline){log('sy','机载程序已启动，等待遥控器 App 连接',d);refreshFleet();}
+    return;
+  }
+  if(line==='SYS,PAYLOAD_OFFLINE,'+(d.i+1)){d.payloadPresenceAt=0;refreshFleet();return;}
+  if(line.startsWith('DET,'))return;
+  if(line.startsWith('VDET,')){onVdet(d,line.split(','));return;}
+  if(line.startsWith('UPG,D,')){onUpgAck(d,line);return;}
+  if(line==='OK'){log('rx','← OK（指令已受理）',d);return;}
+  if(line.startsWith('ERROR:')){log('er','← '+line,d);return;}
+  if(line.startsWith('FLTMSG,')){log('er','✈ '+line.slice(7),d);return;}
+  if(line.startsWith('SYS,SAFE,')){
+    const sf=line.split(',');
+    if(sf[2]==='ABORT')log('er','🛡 服务器独立监视已中止 '+sf[3]+'号机 ['+(sf[4]||'')+']（网页离线也生效）',d);
+    else if(sf[2]==='WARN')log('er','⚠ 服务器预警 '+sf[3]+'↔'+sf[4]+' 间距 '+sf[5]+'m',d);
+    return;
+  }
+  if(line.startsWith('SYS,APP_ONLINE,')||line.startsWith('SYS,APP_OFFLINE,')){
+    // 真实设备在线状态(中转广播, 带机号): 与"网页链路已连接"区分开
+    const af=line.split(',');const ti=(+af[2])-1;const on=af[1]==='APP_ONLINE';
+    if(ti===0&&!on)showAircraft1FlightStatus(drones[0],false);
+    if(ti>=0&&ti<drones.length){
+      const t=drones[ti];
+      if(t.devOnline!==on){
+        t.devOnline=on;
+        if(!on)clearAircraftTelemetry(t);
+        log(on?'sy':'er',on?'App 已连接中转，等待机载回报':(standalonePayloadOnline(t)?'App 已断开，机载程序仍在线':'App 已断开，暂无机载回报'),t);
+        // 自动跟随: 未手动选过目标时, 上线即勾选并聚焦; 离线即移除勾选
+        if(on&&autoMode){flightTargets.add(ti);selectDrone(ti,false);}
+        else if(!on&&autoMode){
+          flightTargets.delete(ti);
+          if(sel===ti){const alt=[...flightTargets].sort((a,b)=>a-b)[0];if(alt!==undefined)selectDrone(alt,false);}
+          refreshFleet();refreshTargets();
+        }
+        refreshFleet();refreshTargets();
+      }
+    }
+    return;
+  }
+  if(line.startsWith('SYS,'))return;
+  if(line.startsWith(ATTITUDE_STAT)){
+    onAttitudeStat(d,line.split(','));
+    return;
+  }
+  if(!line.startsWith('RTK,')&&!line.startsWith('POS,')&&!line.startsWith('FLT,')&&!line.startsWith('VIS,OK,STAT,')&&!line.startsWith('MAP,OK,STAT,')&&!line.startsWith('TRK,FOLLOW_EVT,')&&!(line.startsWith('TRK,')&&/,OK,\d+,[01],[01],[01],/.test(line)))log('rx','← '+line,d);
+  const f=line.split(',');
+  if(f[0]==='FLT'&&f.length>=2){if(!noteAircraftTelemetry(d))return;d.flight=+f[1];if(d.i===sel)refreshTop();refreshFleet();return;}
+  if(f[0]==='RTK'&&f.length>=5){if(!noteAircraftTelemetry(d))return;d.rtk={sol:+f[1],fix:f[2]==='1',sat:+f[3],net:f[4]==='1'};if(d.i===sel)refreshTop();refreshFleet();return;}
+  if(f[0]==='POS'&&f.length>=6){onPos(d,f);return;}
+  if(f[0]==='MAP'){onMap(d,f);return;}
+  if(f[0]==='VIS'){onVis(d,f);return;}
+  if(f[0]==='TRK'){onTrk(d,f);return;}
+  if(f[0]==='UPG'){onUpg(d,f);return;}
+}
+function onMap(d,f){
+  if(f[1]==='OK'&&f[2]==='START'){d.mapOn=true;log('sy','建图已开启（新一轮）',d);}
+  else if(f[1]==='OK'&&f[2]==='STOP'){d.mapOn=false;d.mapPts=+f[3]||0;log('sy','建图已关闭，自动保存 '+d.mapPts+' 点',d);}
+  else if(f[1]==='OK'&&f[2]==='STAT'){d.mapOn=f[3]==='1';d.mapFrames=+f[4]||0;d.mapPts=+f[5]||0;}
+  else if(f[1]==='OK'&&f[2]==='SAVE'){log('sy','地图已保存：'+f[3]+' 点',d);}
+  else if(f[1]==='ERR'){log('er','建图错误：'+f.slice(2).join(','),d);}
+  refreshMapRows();
+}
+function onVis(d,f){
+  if(f[1]==='OK'&&(f[2]==='START'||f[2]==='RESUME')){d.visOn=true;}
+  else if(f[1]==='OK'&&(f[2]==='STOP'||f[2]==='PAUSE')){d.visOn=false;}
+  else if(f[1]==='OK'&&f[2]==='STAT'){
+    d.visFrames=f[4]+' / '+f[5];d.visBoxes=f[6]+' / '+f[7];d.visStream=f[8]||'—';
+    if(f[3]==='running')d.visOn=true;else if(f[3]==='paused'||f[3]==='ready')d.visOn=false;
+  }
+  else if(f[1]==='ERR'){log('er','视觉错误：'+f.slice(2).join(','),d);}
+  refreshVisRows();
+}
+
+/* SECTION: geo helpers */
+function outOfChina(lat,lon){return lon<72.004||lon>137.8347||lat<0.8293||lat>55.8271;}
+function tLat(x,y){
+  let r=-100+2*x+3*y+0.2*y*y+0.1*x*y+0.2*Math.sqrt(Math.abs(x));
+  r+=(20*Math.sin(6*x*Math.PI)+20*Math.sin(2*x*Math.PI))*2/3;
+  r+=(20*Math.sin(y*Math.PI)+40*Math.sin(y/3*Math.PI))*2/3;
+  r+=(160*Math.sin(y/12*Math.PI)+320*Math.sin(y*Math.PI/30))*2/3;
+  return r;
+}
+function tLon(x,y){
+  let r=300+x+2*y+0.1*x*x+0.1*x*y+0.1*Math.sqrt(Math.abs(x));
+  r+=(20*Math.sin(6*x*Math.PI)+20*Math.sin(2*x*Math.PI))*2/3;
+  r+=(20*Math.sin(x*Math.PI)+40*Math.sin(x/3*Math.PI))*2/3;
+  r+=(150*Math.sin(x/12*Math.PI)+300*Math.sin(x/30*Math.PI))*2/3;
+  return r;
+}
+function wgs2gcj(lat,lon){
+  if(outOfChina(lat,lon))return[lat,lon];
+  const a=6378245.0,ee=0.00669342162296594323;
+  let dLat=tLat(lon-105,lat-35),dLon=tLon(lon-105,lat-35);
+  const rad=lat*Math.PI/180;
+  let magic=Math.sin(rad);magic=1-ee*magic*magic;
+  const sq=Math.sqrt(magic);
+  dLat=(dLat*180)/((a*(1-ee))/(magic*sq)*Math.PI);
+  dLon=(dLon*180)/(a/sq*Math.cos(rad)*Math.PI);
+  return[lat+dLat,lon+dLon];
+}
+function latLonToPx(lat,lon,z){
+  const s=256*Math.pow(2,z);
+  const x=(lon+180)/360*s;
+  const sin=Math.sin(lat*Math.PI/180);
+  const y=(0.5-Math.log((1+sin)/(1-sin))/(4*Math.PI))*s;
+  return[x,y];
+}
+function pxToLatLon(x,y,z){
+  const s=256*Math.pow(2,z);
+  const lon=x/s*360-180;
+  const n=Math.PI-2*Math.PI*y/s;
+  const lat=180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n)));
+  return[lat,lon];
+}
+
+/* SECTION: map viewer */
+const mapCv=$('mapCanvas'),mapCtx=mapCv.getContext('2d');
+const mv={
+  src:'gaode', z:16,
+  cLat:32.05, cLon:118.78,
+  follow:'all',
+  tiles:new Map(), tileFail:0,
+  off:{cx:0,cy:0,scale:4},
+  relZoom:1,
+  dirty:true, centered:false
+};
+function disp(lat,lon){return mv.src==='gaode'?wgs2gcj(lat,lon):[lat,lon];}
+function fitCanvas(cv){
+  const r=cv.parentElement.getBoundingClientRect();
+  const dpr=window.devicePixelRatio||1;
+  const w=Math.max(2,Math.round(r.width*dpr)),h=Math.max(2,Math.round(r.height*dpr));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  return[r.width,r.height,dpr];
+}
+function liveAttitude(d,now=Date.now()){
+  return (d.mode==='sim'||appTelemetryOnline(d,now))&&d.attitude&&now-d.attitude.at<ATTITUDE_TTL?d.attitude:null;
+}
+function setAttitude(d,yaw,age,pitch=null,roll=null){
+  if(!Number.isFinite(yaw)||Math.abs(yaw)>360||!Number.isFinite(age)||age<0||age>=ATTITUDE_TTL)return;
+  const at=Date.now()-age;
+  if(d.attitude&&d.attitude.at>at)return;
+  const previous=liveAttitude(d);
+  d.attitude={yaw:(yaw%360+360)%360,at,pitch:pitch??previous?.pitch??null,roll:roll??previous?.roll??null,
+    fullAt:pitch===null?(previous?.fullAt??0):at};
+}
+function readAttitudeFields(d,f,offset){
+  if(f[offset]!=='ATT'||f.length!==offset+5||f.slice(offset+1).some(value=>!value.trim()))return false;
+  const [yaw,pitch,roll,age]=f.slice(offset+1).map(Number);
+  if(!Number.isFinite(pitch)||!Number.isFinite(roll)||Math.abs(pitch)>90||Math.abs(roll)>180)return false;
+  setAttitude(d,yaw,age,pitch,roll);
+  return true;
+}
+function onAttitudeStat(d,f){
+  if(f.length<25||f[2]!=='OK'||f[10]!=='1'||!noteAircraftTelemetry(d))return;
+  if(!readAttitudeFields(d,f,f.length-5)&&f[19]?.trim()&&f[23]?.trim())setAttitude(d,+f[19],+f[23]);
+  if(d.i===sel)refreshPosReadout();
+}
+function onPos(d,f){
+  const lat=+f[1],lon=+f[2],alt=+f[3],yaw=+f[4],sol=+f[5];
+  if(![lat,lon,alt,yaw].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||
+      (Math.abs(lat)<1e-6&&Math.abs(lon)<1e-6)||!noteAircraftTelemetry(d))return;
+  d.pos={lat,lon,alt,yaw,sol};
+  d.posTime=Date.now();
+  d.posTs=f.length>=7?+f[6]:0;  // 载荷采样时刻(epoch ms), 判数据滞后用
+  const recent=(d.recentPositions||[]).filter(point=>d.posTime-point.at<2500);
+  d.recentPositions=[...recent,{lat,lon,alt,at:d.posTime}].slice(-6);
+  if(d.mode==='sim')setAttitude(d,yaw,0,0,0);
+  else readAttitudeFields(d,f,7);
+  if(!d.home)d.home={lat,lon};
+  const last=d.trail[d.trail.length-1];
+  if(!last||Math.abs(last[0]-lat)>1e-7||Math.abs(last[1]-lon)>1e-7){
+    d.trail.push([lat,lon]);
+    if(d.trail.length>3000)d.trail.shift();
+  }
+  if(!mv.centered){
+    const p=disp(lat,lon);mv.cLat=p[0];mv.cLon=p[1];mv.centered=true;
+  }
+  applyFollow();
+  if(d.i===sel)refreshPosReadout();
+  mv.dirty=true;
+}
+function applyFollow(){
+  if(mv.follow===-1)return;
+  if(mv.follow==='all'){
+    const live=drones.filter(d=>hasLivePosition(d));
+    if(!live.length)return;
+    const ps=live.map(d=>disp(d.pos.lat,d.pos.lon));
+    let la=0,lo=0;ps.forEach(p=>{la+=p[0];lo+=p[1];});
+    mv.cLat=la/ps.length;mv.cLon=lo/ps.length;
+    // 自动缩放: 找到能装下全部飞机(含边距)的最大 zoom, 多机集中一屏
+    if(mv.src==='gaode'||mv.src==='osm'){
+      const r=mapCv.parentElement.getBoundingClientRect();
+      const w=Math.max(50,r.width),h=Math.max(50,r.height);
+      let minLa=90,maxLa=-90,minLo=180,maxLo=-180;
+      ps.forEach(p=>{minLa=Math.min(minLa,p[0]);maxLa=Math.max(maxLa,p[0]);minLo=Math.min(minLo,p[1]);maxLo=Math.max(maxLo,p[1]);});
+      let best=3;
+      for(let z=18;z>=3;z--){
+        const a=latLonToPx(maxLa,minLo,z),b=latLonToPx(minLa,maxLo,z);
+        if(Math.abs(b[0]-a[0])<=w*.8&&Math.abs(b[1]-a[1])<=h*.8){best=z;break;}
+      }
+      mv.z=best;
+    }else if(mv.src==='offline')fitOfflineFleet(live);
+    return;
+  }
+  const d=drones[mv.follow];
+  if(d&&hasLivePosition(d)&&mv.src==='offline')fitOfflineFleet([d]);
+  if(d&&hasLivePosition(d)){const p=disp(d.pos.lat,d.pos.lon);mv.cLat=p[0];mv.cLon=p[1];}
+}
+function refreshPosReadout(){
+  const d=drones[sel];
+  const pos=hasLivePosition(d)?d.pos:null;
+  $('posLat').textContent=pos?pos.lat.toFixed(7):'—';
+  $('posLon').textContent=pos?pos.lon.toFixed(7):'—';
+  $('posAlt').textContent=pos?(pos.alt.toFixed(1)+' m'):'—';
+  const att=liveAttitude(d);
+  const yaw=att?.yaw??pos?.yaw;
+  $('posYaw').textContent=Number.isFinite(yaw)?((yaw%360+360)%360).toFixed(0)+'°':'—';
+  $('posAttitude').textContent=att&&Date.now()-att.fullAt<ATTITUDE_TTL
+    ?att.pitch.toFixed(1)+'° / '+att.roll.toFixed(1)+'°':'—';
+}
+function tileUrl(z,x,y){
+  if(mv.src==='osm')return 'https://tile.openstreetmap.org/'+z+'/'+x+'/'+y+'.png';
+  if(mv.src==='gaode')return 'https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x='+x+'&y='+y+'&z='+z;
+  return null;
+}
+function getTile(z,x,y){
+  const key=z+'/'+x+'/'+y;
+  let t=mv.tiles.get(key);
+  if(t)return t;
+  const img=new Image();
+  t={img,ok:false,err:false};
+  img.onload=()=>{t.ok=true;mv.dirty=true;};
+  img.onerror=()=>{t.err=true;mv.tileFail++;mv.dirty=true;};
+  img.src=tileUrl(z,x,y);
+  mv.tiles.set(key,t);
+  if(mv.tiles.size>400){
+    const it=mv.tiles.keys();
+    for(let i=0;i<100;i++){const k=it.next();if(k.done)break;mv.tiles.delete(k.value);}
+  }
+  return t;
+}
+function drawMap(){
+  const[cssW,cssH,dpr]=fitCanvas(mapCv);
+  const ctx=mapCtx;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#05080d';ctx.fillRect(0,0,cssW,cssH);
+  if(mv.src==='offline'){drawOffline(ctx,cssW,cssH);return;}
+  if(mv.src==='relative'){drawRelative(ctx,cssW,cssH);return;}
+  const z=mv.z;
+  const c=latLonToPx(mv.cLat,mv.cLon,z);
+  const tlx=c[0]-cssW/2,tly=c[1]-cssH/2;
+  const n=Math.pow(2,z);
+  const x0=Math.floor(tlx/256),x1=Math.floor((tlx+cssW)/256);
+  const y0=Math.floor(tly/256),y1=Math.floor((tly+cssH)/256);
+  for(let ty=y0;ty<=y1;ty++){
+    if(ty<0||ty>=n)continue;
+    for(let tx=x0;tx<=x1;tx++){
+      const wx=((tx%n)+n)%n;
+      const t=getTile(z,wx,ty);
+      const dx=tx*256-tlx,dy=ty*256-tly;
+      if(t.ok){ctx.drawImage(t.img,dx,dy,256,256);}
+      else{
+        ctx.fillStyle=t.err?'#0a1018':'#0d1420';
+        ctx.fillRect(dx,dy,256,256);
+        ctx.strokeStyle='#16202f';ctx.strokeRect(dx+.5,dy+.5,255,255);
+      }
+    }
+  }
+  const toScreen=(lat,lon)=>{
+    const p=disp(lat,lon);
+    const q=latLonToPx(p[0],p[1],z);
+    return[q[0]-tlx,q[1]-tly];
+  };
+  drawFleet(ctx,toScreen,cssW,cssH);
+  ctx.fillStyle='rgba(10,15,22,.7)';
+  const attr=mv.src==='osm'?'© OpenStreetMap contributors':'© 高德地图';
+  ctx.font='11px sans-serif';
+  const tw=ctx.measureText(attr).width;
+  ctx.fillRect(cssW-tw-12,cssH-18,tw+10,16);
+  ctx.fillStyle='#7e8da3';ctx.fillText(attr,cssW-tw-7,cssH-6);
+  if(mv.tileFail>8){
+    ctx.fillStyle='#ffb648';ctx.font='12px sans-serif';
+    ctx.fillText('部分底图加载失败，可切换「离线网格」',10,16);
+  }
+}
+
+function placeFleetMarker(point,occupied,width,height){
+  if(point[0]<0||point[0]>width||point[1]<0||point[1]>height)return point;
+  const collides=p=>occupied.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<36);
+  let display=point;
+  if(collides(point)){
+    const offsets=[[42,0],[-42,0],[0,42],[0,-42],[42,42],[-42,42],[42,-42],[-42,-42]];
+    for(const [dx,dy] of offsets){
+      const candidate=[point[0]+dx,point[1]+dy];
+      if(candidate[0]<20||candidate[0]>width-20||candidate[1]<20||candidate[1]>height-25)continue;
+      if(!collides(candidate)){display=candidate;break;}
+    }
+  }
+  occupied.push(display);
+  return display;
+}
+
+function drawFleet(ctx,toScreen,cssW,cssH){
+  let any=false;
+  const occupied=[];
+  for(const d of drones){
+    if(!hasLivePosition(d))continue;
+    if(d.trail.length>1){
+      ctx.strokeStyle=d.color;ctx.globalAlpha=.55;ctx.lineWidth=2;ctx.beginPath();
+      for(let i=0;i<d.trail.length;i++){
+        const p=toScreen(d.trail[i][0],d.trail[i][1]);
+        if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);
+      }
+      ctx.stroke();ctx.globalAlpha=1;
+    }
+    if(d.home){
+      const p=toScreen(d.home.lat,d.home.lon);
+      ctx.strokeStyle=d.color;ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0],p[1]-14);ctx.stroke();
+      ctx.fillStyle=d.color;
+      ctx.beginPath();ctx.moveTo(p[0],p[1]-14);ctx.lineTo(p[0]+10,p[1]-10);ctx.lineTo(p[0],p[1]-7);ctx.closePath();ctx.fill();
+    }
+    if(!d.pos)continue;
+    any=true;
+    const actual=toScreen(d.pos.lat,d.pos.lon);
+    const p=placeFleetMarker(actual,occupied,cssW,cssH);
+    if(p!==actual){
+      ctx.strokeStyle=d.color;ctx.lineWidth=1;ctx.beginPath();
+      ctx.moveTo(actual[0],actual[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();
+    }
+    const a=(d.pos.yaw-90)*Math.PI/180;
+    ctx.save();
+    ctx.translate(p[0],p[1]);
+    if(flightTargets.has(d.i)){
+      ctx.strokeStyle=d.color;ctx.lineWidth=2;ctx.setLineDash([4,3]);
+      ctx.beginPath();ctx.arc(0,0,21,0,7);ctx.stroke();ctx.setLineDash([]);
+    }
+    ctx.fillStyle=hexA(d.color,.22);
+    ctx.beginPath();ctx.arc(0,0,16,0,7);ctx.fill();
+    ctx.rotate(a);
+    ctx.fillStyle=d.color;
+    ctx.strokeStyle='#0a0e15';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(13,0);ctx.lineTo(-9,8);ctx.lineTo(-5,0);ctx.lineTo(-9,-8);ctx.closePath();
+    ctx.fill();ctx.stroke();
+    ctx.restore();
+    ctx.font='12px sans-serif';
+    const label=d.name+(d.flight===2?' ✈':'');
+    const tw=ctx.measureText(label).width;
+    ctx.fillStyle='rgba(10,15,22,.75)';
+    ctx.fillRect(p[0]-tw/2-5,p[1]+18,tw+10,17);
+    ctx.fillStyle=d.color;
+    ctx.fillText(label,p[0]-tw/2,p[1]+31);
+  }
+  if(!any){
+    ctx.fillStyle='#3a4a63';ctx.font='14px sans-serif';ctx.textAlign='center';
+    ctx.fillText('等待各机位置上报（POS）… 连接后室外定位即显示',cssW/2,cssH/2);
+    ctx.textAlign='left';
+  }
+  // 编排预览航迹(每机一条, 按机位配色, 虚线+序号)
+  const routePreviews=[...(chState.previews||[]),...(window.m3BoxInspection?.routes||[])];
+  if(routePreviews.length){
+    ctx.font='11px sans-serif';
+    for(const pv of routePreviews){
+      const pp=pv.pts;
+      ctx.strokeStyle=pv.color;ctx.globalAlpha=.85;ctx.lineWidth=2;ctx.setLineDash([6,4]);
+      ctx.beginPath();
+      for(let i=0;i<pp.length;i++){
+        const p=toScreen(pp[i].lat,pp[i].lon);
+        if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);
+      }
+      ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+      for(let i=0;i<pp.length;i++){
+        const p=toScreen(pp[i].lat,pp[i].lon);
+        ctx.fillStyle=pv.color;
+        ctx.beginPath();ctx.arc(p[0],p[1],3.5,0,7);ctx.fill();
+        ctx.fillStyle='rgba(10,15,22,.8)';
+        const t=String(i+1);
+        ctx.fillRect(p[0]+5,p[1]-14,14,13);
+        ctx.fillStyle=pv.color;ctx.fillText(t,p[0]+8,p[1]-4);
+      }
+      // 航迹起点标机名
+      const p0=toScreen(pp[0].lat,pp[0].lon);
+      const tw=ctx.measureText(pv.name).width;
+      ctx.fillStyle='rgba(10,15,22,.8)';
+      ctx.fillRect(p0[0]-tw/2-4,p0[1]-30,tw+8,14);
+      ctx.fillStyle=pv.color;ctx.fillText(pv.name,p0[0]-tw/2,p0[1]-19);
+    }
+  }
+}
+function hexA(hex,a){
+  const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+  return 'rgba('+r+','+g+','+b+','+a+')';
+}
+function drawOffline(ctx,cssW,cssH){
+  const o=mv.off;
+  const project=offlineProjector();
+  const toScreen=(lat,lon)=>{const [x,y]=project(lat,lon);return [cssW/2+(x-o.cx)*o.scale,cssH/2-(y-o.cy)*o.scale];};
+  let step=1;
+  while(step*o.scale<60)step*=(step.toString()[0]==='1'?2:(step.toString()[0]==='2'?2.5:2));
+  ctx.strokeStyle='#16202f';ctx.lineWidth=1;
+  ctx.fillStyle='#3a4a63';ctx.font='11px sans-serif';
+  const mx0=o.cx-cssW/2/o.scale,mx1=o.cx+cssW/2/o.scale;
+  const my0=o.cy-cssH/2/o.scale,my1=o.cy+cssH/2/o.scale;
+  for(let gx=Math.floor(mx0/step)*step;gx<=mx1;gx+=step){
+    const sx=cssW/2+(gx-o.cx)*o.scale;
+    ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(sx,cssH);ctx.stroke();
+    ctx.fillText(gx+'m',sx+3,cssH-6);
+  }
+  for(let gy=Math.floor(my0/step)*step;gy<=my1;gy+=step){
+    const sy=cssH/2-(gy-o.cy)*o.scale;
+    ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(cssW,sy);ctx.stroke();
+    ctx.fillText(gy+'m',4,sy-3);
+  }
+  drawFleet(ctx,toScreen,cssW,cssH);
+  ctx.fillStyle='#7e8da3';ctx.font='11px sans-serif';
+  ctx.fillText('离线网格 · 原点=首个定位机起点 · 北向上',10,16);
+}
+/* SECTION: relative view */
+// 相对位置图: 以在线机群质心为原点, 自动缩放包住全部飞机,
+// 画机间连线+距离(m), 直观看编队几何。无底图依赖, 纯 RTK/GPS 相对几何。
+function drawRelative(ctx,cssW,cssH){
+  const live=drones.filter(d=>hasLivePosition(d));
+  if(!live.length){
+    ctx.fillStyle='#3a4a63';ctx.font='14px sans-serif';ctx.textAlign='center';
+    ctx.fillText('等待各机定位… 至少 1 台有 POS 即显示相对几何',cssW/2,cssH/2);
+    ctx.textAlign='left';return;
+  }
+  let la=0,lo=0;
+  live.forEach(d=>{la+=d.pos.lat;lo+=d.pos.lon;});
+  const lat0=la/live.length,lon0=lo/live.length;
+  const kx=111320*Math.cos(lat0*Math.PI/180),ky=111320;
+  // 机群米制坐标
+  const xy=live.map(d=>({d,x:(d.pos.lon-lon0)*kx,y:(d.pos.lat-lat0)*ky}));
+  let ext=10;
+  xy.forEach(p=>{ext=Math.max(ext,Math.abs(p.x),Math.abs(p.y));});
+  const autoScale=Math.min(cssW,cssH)*.38/ext;
+  const scale=autoScale*mv.relZoom;
+  const toScreen=(lat,lon)=>[cssW/2+(lon-lon0)*kx*scale,cssH/2-(lat-lat0)*ky*scale];
+  // 距离环(10/50/100/500m 自适应)
+  const rings=[1,5,10,25,50,100,250,500,1000];
+  ctx.strokeStyle='#16202f';ctx.lineWidth=1;
+  ctx.fillStyle='#3a4a63';ctx.font='10px sans-serif';
+  for(const r of rings){
+    const pr=r*scale;
+    if(pr<28||pr>Math.max(cssW,cssH))continue;
+    ctx.beginPath();ctx.arc(cssW/2,cssH/2,pr,0,7);ctx.stroke();
+    ctx.fillText(r+'m',cssW/2+pr+3,cssH/2-3);
+  }
+  // 十字轴
+  ctx.beginPath();ctx.moveTo(cssW/2,0);ctx.lineTo(cssW/2,cssH);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,cssH/2);ctx.lineTo(cssW,cssH/2);ctx.stroke();
+  // 机间连线+距离
+  ctx.font='11px sans-serif';
+  for(let i=0;i<xy.length;i++){
+    for(let j=i+1;j<xy.length;j++){
+      const a=xy[i],b=xy[j];
+      const dist=Math.hypot(a.x-b.x,a.y-b.y);
+      const pa=toScreen(a.d.pos.lat,a.d.pos.lon),pb=toScreen(b.d.pos.lat,b.d.pos.lon);
+      const near=dist<10;   // 10m 内标红警示(定性阈值, 编队安全间距自行掌握)
+      ctx.strokeStyle=near?'rgba(255,93,108,.7)':'rgba(126,141,163,.4)';
+      ctx.lineWidth=near?2:1;
+      ctx.setLineDash([5,4]);
+      ctx.beginPath();ctx.moveTo(pa[0],pa[1]);ctx.lineTo(pb[0],pb[1]);ctx.stroke();
+      ctx.setLineDash([]);
+      const mx=(pa[0]+pb[0])/2,my=(pa[1]+pb[1])/2;
+      const t=dist.toFixed(1)+'m';
+      const tw=ctx.measureText(t).width;
+      ctx.fillStyle='rgba(10,15,22,.8)';
+      ctx.fillRect(mx-tw/2-4,my-8,tw+8,15);
+      ctx.fillStyle=near?'#ff5d6c':'#9fb0c8';
+      ctx.fillText(t,mx-tw/2,my+4);
+    }
+  }
+  // 飞机本体(复用机群绘制: 轨迹/朝向/名称)
+  drawFleet(ctx,toScreen,cssW,cssH);
+  // 质心标记
+  ctx.strokeStyle='#7e8da3';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(cssW/2-6,cssH/2);ctx.lineTo(cssW/2+6,cssH/2);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cssW/2,cssH/2-6);ctx.lineTo(cssW/2,cssH/2+6);ctx.stroke();
+  ctx.fillStyle='#7e8da3';ctx.font='11px sans-serif';
+  ctx.fillText('相对位置图 · 原点=机群质心 · 北向上 · 虚线=机间距离(10m内红)',10,16);
+  ctx.fillText(live.length+' 台在线定位',10,cssH-8);
+}
+(function loop(){if(mv.dirty){mv.dirty=false;drawMap();}requestAnimationFrame(loop);})();
+/* SECTION: map interaction */
+(function(){
+  let drag=null,pinch=null;
+  mapCv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};mapCv.setPointerCapture(e.pointerId);});
+  mapCv.addEventListener('pointermove',e=>{
+    if(!drag)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    drag={x:e.clientX,y:e.clientY};
+    if(mv.src==='relative')return;   // 相对图自动居中, 不支持平移
+    if(Math.abs(dx)+Math.abs(dy)>2&&mv.follow!==-1){mv.follow=-1;$('followSel').value='-1';}
+    if(mv.src==='offline'){
+      mv.off.cx-=dx/mv.off.scale;mv.off.cy+=dy/mv.off.scale;
+    }else{
+      const c=latLonToPx(mv.cLat,mv.cLon,mv.z);
+      const ll=pxToLatLon(c[0]-dx,c[1]-dy,mv.z);
+      mv.cLat=ll[0];mv.cLon=ll[1];
+    }
+    mv.dirty=true;
+  });
+  mapCv.addEventListener('pointerup',()=>{drag=null;});
+  mapCv.addEventListener('wheel',e=>{
+    e.preventDefault();
+    zoomAt(e.deltaY<0?1:-1,e.offsetX,e.offsetY);
+  },{passive:false});
+  mapCv.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}
+  },{passive:true});
+  mapCv.addEventListener('touchmove',e=>{
+    if(e.touches.length===2&&pinch){
+      const dd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      if(dd/pinch>1.25){zoomAt(1);pinch=dd;}
+      else if(dd/pinch<.8){zoomAt(-1);pinch=dd;}
+    }
+  },{passive:true});
+})();
+function zoomAt(dir,ox,oy){
+  if(mv.src==='relative'){
+    mv.relZoom=Math.max(.2,Math.min(20,mv.relZoom*(dir>0?1.3:.77)));
+    mv.dirty=true;return;
+  }
+  if(mv.src==='offline'){
+    mv.off.scale=Math.max(.2,Math.min(200,mv.off.scale*(dir>0?1.4:.71)));
+    mv.dirty=true;return;
+  }
+  const nz=Math.max(3,Math.min(18,mv.z+dir));
+  if(nz===mv.z)return;
+  const r=mapCv.parentElement.getBoundingClientRect();
+  if(ox===undefined){ox=r.width/2;oy=r.height/2;}
+  const c=latLonToPx(mv.cLat,mv.cLon,mv.z);
+  const tlx=c[0]-r.width/2,tly=c[1]-r.height/2;
+  const anchor=pxToLatLon(tlx+ox,tly+oy,mv.z);
+  const ap=latLonToPx(anchor[0],anchor[1],nz);
+  const nc=pxToLatLon(ap[0]-(ox-r.width/2),ap[1]-(oy-r.height/2),nz);
+  mv.z=nz;mv.cLat=nc[0];mv.cLon=nc[1];
+  mv.dirty=true;
+}
+$('zoomIn').onclick=()=>zoomAt(1);
+$('zoomOut').onclick=()=>zoomAt(-1);
+$('followSel').onchange=e=>{
+  const v=e.target.value;
+  mv.follow=v==='all'?'all':+v;
+  applyFollow();mv.dirty=true;
+};
+$('tileSrc').onchange=e=>{
+  const old=mv.src;
+  mv.src=e.target.value;
+  mv.tiles.clear();mv.tileFail=0;
+  const tileMode=s=>s==='gaode'||s==='osm';
+  if(tileMode(old)&&tileMode(mv.src)&&old!==mv.src){
+    if(mv.src==='gaode'){const p=wgs2gcj(mv.cLat,mv.cLon);mv.cLat=p[0];mv.cLon=p[1];}
+    else if(old==='gaode'){
+      let lat=mv.cLat,lon=mv.cLon;
+      for(let i=0;i<3;i++){const p=wgs2gcj(lat,lon);lat-=p[0]-mv.cLat;lon-=p[1]-mv.cLon;}
+      mv.cLat=lat;mv.cLon=lon;
+    }
+  }
+  mv.dirty=true;
+};
+$('btnTrailClear').onclick=()=>{
+  drones.forEach(d=>{d.trail=[];d.home=d.pos?{lat:d.pos.lat,lon:d.pos.lon}:null;});
+  mv.dirty=true;
+};
+
+/* SECTION: track protocol */
+function encName(s){
+  let out='';
+  for(const ch of s){
+    if(ch==='%')out+='%25';else if(ch===',')out+='%2C';else if(ch==='\n')out+='%0A';
+    else if(ch==='\r')out+='%0D';else if(ch==='|')out+='%7C';else if(ch===' ')out+='%20';
+    else if(ch==='/')out+='%2F';else if(ch==='.')out+='%2E';else out+=ch;
+  }
+  return out;
+}
+function decName(s){return s.replace(/%([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));}
+function onTrk(d,f){
+  if(f.length<3)return;
+  const verb=f[2];
+  if(verb==='EVT'){onTrkEvt(d,f);return;}
+  if(f[1]==='FOLLOW_EVT'){onFollowEvt(d,f);return;}
+  if(f[1]==='VOICE_EVT'){onVoiceOk(d,['TRK',f[1],'OK','VOICE2',f[3],f[4],f[5]]);return;}
+  // 编排喂入/执行的逐条回包走独立回调(按 rid 匹配, 错误也回调避免等超时)
+  const requestKey=d.i+':'+f[1];
+  if(chPending[requestKey]){
+    const cb=chPending[requestKey];delete chPending[requestKey];
+    if(verb.startsWith('ERROR:'))log('er','航迹错误：'+verb.slice(6),d);
+    cb(f);return;
+  }
+  if(verb.startsWith('ERROR:')){log('er','航迹错误：'+verb.slice(6),d);return;}
+  if(verb==='OK'&&d.trkPending[f[1]]==='STATQ'&&f.length>=7){
+    onTrkEvt(d,['TRK',f[1],'EVT',f[3],f[5],f[6],f[4]]);
+    // 合并版 STAT 扩展: f[7]=detail, f[13..16]=lat,lon,椭球高,yaw。
+    // 执行期 500ms STAT 轮询据此提频位置(相对高由 POS 基准换算), 防撞滞后 1s→0.5s。
+    if(f.length>=17&&isFinite(+f[13])&&isFinite(+f[14])&&Math.abs(+f[13])>1e-6){
+      const lat=+f[13],lon=+f[14];
+      if(d.pos&&d.pos.altEll0===undefined)d.pos.altEll0=+f[15]-d.pos.alt; // 首次标定椭球差
+      const alt=d.pos?(+f[15]-(d.pos.altEll0||0)):(+f[15]);
+      onPos(d,['POS',String(lat),String(lon),String(alt),f[16],String(d.rtk?d.rtk.sol:0)]);
+      if(f[7])d.trkDetail=f[7];
+    }
+    delete d.trkPending[f[1]];
+    return;
+  }
+  if(verb==='OK'){
+    const ctx=d.trkPending[f[1]];
+    if(ctx==='CAPTURE'){
+      d.trkSess=(+f[3]+1);
+      log('sy','已记录点 #'+f[3]+'  lat='+f[4]+' lon='+f[5]+' 高='+f[6]+'m RTK解='+f[8],d);
+    }else if(ctx==='BEGIN'){
+      d.trkSess=+(f[3]||0);
+      log('sy','新会话已开始',d);
+    }else if(ctx==='SAVE'){
+      log('sy','航迹已保存（'+f[3]+' 点）',d);
+      if(d._saveName){keepTrackForever(d,d._saveName);d._saveName=null;}
+      trkList(d);
+    }else if(ctx==='DEL'){
+      log('sy','航迹已删除',d);trkList(d);
+    }else if(ctx==='DELCLEAN'){
+      log('sy','清理：已删一条旧航迹',d);
+      clearTimeout(d._cleanTimer);
+      d._cleanTimer=setTimeout(()=>trkList(d),1500);   // 批量删完后刷新复查
+    }else if(ctx==='EXEC'){
+      log('sy','航迹执行已受理：起点#'+f[3]+' 共'+f[4]+'点 距最近点'+f[5]+'m',d);
+    }else if(ctx==='ABORT'){
+      log('sy','已中止执行',d);
+    }else if(ctx==='VOICE'){
+      onVoiceOk(d,f);
+    }else if(ctx==='FOLLOWSTAT'){
+      onFollowStat(d,f);
+    }else if(ctx==='FOLLOW'){
+      log('sy','跟踪指令已受理'+(f[3]&&f[3]!=='QUEUED'?('：'+f.slice(3).join(',')):''),d);
+    }
+    delete d.trkPending[f[1]];
+    refreshTrkRows();
+    return;
+  }
+  // App打点保存的航迹: 回包无网页rid上下文, 但格式固定 OK,<点数>(仅此verb), 据此永久豁免清理
+  if(verb==='OK'&&f.length===4&&/^\d+$/.test(f[3])&&!d.trkPending[f[1]]){
+    setTimeout(()=>{
+      const newest=(d.lastTrkList&&d.lastTrkList.items.length)?d.lastTrkList.items.reduce((a,b)=>(b.ts>a.ts?b:a)):null;
+      if(newest){keepTrackForever(d,newest.name);log('sy','检测到打点保存航迹「'+newest.name+'」，已设为永久保留',d);}
+      trkList(d);
+    },300);
+    return;
+  }
+  if(verb==='LISTOK'){
+    const total=+f[3],off=+f[4],ret=+f[5];
+    if(!d.trkListBuf||off===0)d.trkListBuf={total,items:[]};
+    d.trkListBuf.total=total;d.trkListBuf._off=off;d.trkListBuf._ret=ret;
+    return;}
+  if(verb==='ITEM'&&d.trkListBuf){d.trkListBuf.items.push({name:decName(f[3]),pts:+f[4],ts:+f[5]});return;}
+  if(verb==='LISTEND'&&d.trkListBuf){
+    const b=d.trkListBuf;
+    if(b.items.length<b.total&&b._ret>0&&(b._pages=(b._pages||1)+1)<=20){trkSend(d,'LIST',(b._off+b._ret)+',20');return;}
+    d.lastTrkList=b;renderTrkLists();d.trkListBuf=null;trkAutoClean(d);return;}
+}
+function trkSend(d,verb,args,ctx){
+  const rid=nextRid(d);
+  if(ctx)d.trkPending[rid]=ctx;
+  let line='TRK,'+rid+','+verb;
+  if(args)line+=','+args;
+  send(d,line);
+  return rid;
+}
+function onTrkEvt(d,f){
+  const st=f[3],cur=+f[4]||0,total=+f[5]||0,name=f[6]?decName(f[6]):'';
+  d.trkEvt={st,cur,total,name};
+  refreshTrkRows();
+}
+// 多机行状态: 每个目标机一行(会话点数 + 执行状态 + 进度)
+function refreshTrkRows(){
+  const el=$('trkRows');
+  el.textContent='';
+  const ts=targetDrones();
+  if(!ts.length){const h=document.createElement('div');h.className='hint';h.textContent='未勾选目标机';el.appendChild(h);return;}
+  const names={RUN:'执行中',DONE:'完成',ABORT:'已中止',ERR:'失败',IDLE:'空闲',RTKLOSS:'掉解停住'};
+  for(const d of ts){
+    const row=document.createElement('div');row.className='kv';
+    const left=document.createElement('span');
+    left.textContent=d.name+' · 已录 '+d.trkSess+' 点';
+    left.style.color=d.color;
+    const right=document.createElement('b');
+    const e=d.trkEvt;
+    if(!e){right.textContent=d.mode==='off'?'离线':'空闲';}
+    else{
+      right.textContent=(names[e.st]||e.st)+(e.st==='RUN'?(' '+e.cur+'/'+e.total):'')+(e.name?(' 「'+e.name+'」'):'');
+      right.style.color=e.st==='RUN'?'#2fe7a9':(e.st==='ERR'||e.st==='RTKLOSS'?'#ff5d6c':'');
+    }
+    row.appendChild(left);row.appendChild(right);
+    el.appendChild(row);
+    if(e&&e.st==='RUN'&&e.total>0){
+      const pb=document.createElement('div');pb.className='pbar';
+      const i=document.createElement('i');i.style.width=Math.round(e.cur/e.total*100)+'%';
+      pb.appendChild(i);el.appendChild(pb);
+    }
+  }
+}
+// 多机航迹列表: 每机一块, 执行/删除只作用于该机
+function renderTrkLists(){
+  const el=$('trkLists');
+  el.textContent='';
+  const ts=targetDrones();
+  if(!ts.length){const h=document.createElement('div');h.className='hint';h.textContent='未勾选目标机';el.appendChild(h);return;}
+  for(const d of ts){
+    const box=document.createElement('div');
+    box.style.cssText='border:1px solid var(--line);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:4px';
+    const head=document.createElement('div');head.className='hint';
+    head.style.color=d.color;head.style.fontWeight='700';
+    head.textContent=d.name;
+    box.appendChild(head);
+    const buf=d.lastTrkList;
+    if(!buf){
+      const h=document.createElement('div');h.className='hint';
+      h.textContent=d.mode==='off'?'未连接':'点「刷新列表」加载';
+      box.appendChild(h);
+    }else if(!buf.items.length){
+      const h=document.createElement('div');h.className='hint';h.textContent='暂无航迹';box.appendChild(h);
+    }else{
+      for(const it of buf.items){
+        const row=document.createElement('div');row.className='titem';
+        const nm=document.createElement('span');nm.className='nm';nm.textContent=it.name;
+        const ct=document.createElement('span');ct.className='ct';ct.textContent=it.pts+'点';
+        const be=document.createElement('button');be.className='mini';be.textContent='执行';
+        be.onclick=()=>confirmAction('确认执行航迹 · '+d.name,'将按航迹「'+it.name+'」（'+it.pts+' 点）逐点飞行并转云台。飞行器会真实移动，请确认空域安全。',()=>{trkSend(d,'EXEC',encName(it.name),'EXEC');});
+        const bd=document.createElement('button');bd.className='mini danger';bd.textContent='删除';
+        bd.onclick=()=>confirmAction('确认删除航迹 · '+d.name,'将删除该机上的航迹「'+it.name+'」，删除后不可恢复。',()=>{trkSend(d,'DEL',encName(it.name),'DEL');});
+        row.appendChild(nm);row.appendChild(ct);row.appendChild(be);row.appendChild(bd);
+        box.appendChild(row);
+      }
+    }
+    el.appendChild(box);
+  }
+}
+function trkList(d){d.trkListBuf=null;trkSend(d,'LIST','0,20');}   // 载荷每页上限20, LISTEND自动翻页拉全
+// 航迹保留策略(用户指定): 箱子航迹 + 当天航迹 + 本机App/网页打点保存的航迹(永久保留) , 其余刷新列表时自动删除。
+// App打点保存无法从载荷区分来源, 用 localStorage 记录本浏览器保存过的名字永久豁免。
+function keepTrackForever(d,name){
+  try{
+    const k='m3_keep_tracks_'+(d.i+1);
+    const a=JSON.parse(localStorage.getItem(k)||'[]');
+    if(!a.includes(name)){a.push(name);localStorage.setItem(k,JSON.stringify(a));}
+  }catch(e){}
+}
+function keptTracks(d){
+  try{return JSON.parse(localStorage.getItem('m3_keep_tracks_'+(d.i+1))||'[]');}catch(e){return[];}
+}
+// 每机每轮列表最多清3轮, 防删除失败死循环; 载荷执行中回 ERROR:busy 自动跳过。
+function trkAutoClean(d){
+  const buf=d.lastTrkList;
+  if(!buf||!buf.items.length)return;
+  if(!d._cleanRound)d._cleanRound={sig:null,n:0};
+  const sig=buf.items.map(it=>it.name).sort().join('|');
+  if(d._cleanRound.sig!==sig){d._cleanRound={sig,n:0};}
+  if(d._cleanRound.n>=3)return;
+  const now=new Date();
+  const dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime()/1000;
+  const keep=keptTracks(d);
+  const stale=buf.items.filter(it=>{
+    if(it.name.indexOf('箱子')===0)return false;
+    if(keep.includes(it.name))return false;
+    return !(it.ts>=dayStart);   // ts为秒级创建时间; ts=0(损坏)按非当天处理
+  });
+  if(!stale.length)return;
+  d._cleanRound.n++;
+  log('sy','航迹清理：'+d.name+' 删除 '+stale.length+' 条非当天航迹（保留箱子/当天/打点保存）',d);
+  stale.forEach(it=>trkSend(d,'DEL',encName(it.name),'DELCLEAN'));
+}
+$('btnTrkBegin').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  confirmAction('开始新航迹会话 → '+ts.map(d=>d.name).join('、'),'将清空各勾选机当前录制会话并开始新会话（已保存航迹不受影响）。',()=>{ts.forEach(d=>trkSend(d,'BEGIN','','BEGIN'));});
+};
+$('btnTrkCap').onclick=()=>{targetDrones().forEach(d=>trkSend(d,'CAPTURE','','CAPTURE'));};
+$('btnTrkStat').onclick=()=>{targetDrones().forEach(d=>{const rid=nextRid(d);d.trkPending[rid]='STATQ';send(d,'TRK,'+rid+',STAT');});};
+$('btnTrkSave').onclick=()=>{
+  const name=$('trkName').value.trim();
+  if(!name){log('er','请先填写航迹名称');return;}
+  targetDrones().forEach(d=>{d._saveName=name;trkSend(d,'SAVE',encName(name),'SAVE');});
+};
+$('btnTrkList').onclick=()=>{targetDrones().forEach(trkList);renderTrkLists();};
+$('btnTrkAbort').onclick=()=>{targetDrones().forEach(d=>trkSend(d,'ABORT','','ABORT'));};
+
+/* SECTION: choreography */
+// chPending/chState 定义已提前到脚本状态区(见 SECTION: state)
+function chReq(d,verb,args){
+  return new Promise(res=>{
+    const rid=nextRid(d);
+    const key=d.i+':'+rid;
+    let done=false;
+    const to=setTimeout(()=>{if(!done){done=true;delete chPending[key];res(null);}},4000);
+    chPending[key]=f=>{if(!done){done=true;clearTimeout(to);res(f);}};
+    if(!send(d,'TRK,'+rid+','+verb+(args?(','+args):''))){
+      clearTimeout(to);delete chPending[key];done=true;res(null);
+    }
+  });
+}
+// 每行: lat,lon,relH[,俯仰][,停留s][,朝向°|-][,拍照0/1]
+// 朝向列 '-' 或空 = 不转; 停留 0~600s; 拍照 1=到位单拍。旧 3/4 列格式完全兼容。
+function chParseText(txt,who){
+  if(!txt||!txt.trim())return[];
+  const pts=[];
+  const lines=txt.trim().split(/\r?\n/);
+  for(let i=0;i<lines.length;i++){
+    const l=lines[i].trim();
+    if(!l||l[0]==='#')continue;
+    const raw=l.split(/[,\s]+/);
+    const f=raw.map(v=>v==='-'?NaN:Number(v));
+    if(f.length<3||f.slice(0,4).some((v,k)=>k<3?!isFinite(v):false)){log('er',who+' 第 '+(i+1)+' 行格式错误：'+l);return null;}
+    const[lat,lon,h]=f;
+    const gp=isFinite(f[3])?f[3]:-15;
+    if(raw[3]!==undefined&&raw[3]!=='-'&&!isFinite(f[3])){log('er',who+' 第 '+(i+1)+' 行俯仰格式错误');return null;}
+    if(Math.abs(lat)>90||Math.abs(lon)>180||(Math.abs(lat)<1e-6&&Math.abs(lon)<1e-6)){log('er',who+' 第 '+(i+1)+' 行坐标超范围');return null;}
+    if(h<1||h>500){log('er',who+' 第 '+(i+1)+' 行相对高须在 1~500m');return null;}
+    let dwell=0,yaw=null,photo=0,speed=0;
+    if(raw[4]!==undefined&&raw[4]!==''){
+      dwell=Number(raw[4]);
+      if(!isFinite(dwell)||dwell<0||dwell>600){log('er',who+' 第 '+(i+1)+' 行停留须 0~600 秒');return null;}
+    }
+    if(raw[5]!==undefined&&raw[5]!==''&&raw[5]!=='-'){
+      yaw=Number(raw[5]);
+      if(!isFinite(yaw)||yaw<-360||yaw>720){log('er',who+' 第 '+(i+1)+' 行朝向格式错误');return null;}
+    }
+    if(raw[6]!==undefined&&raw[6]!==''){
+      if(raw[6]!=='0'&&raw[6]!=='1'){log('er',who+' 第 '+(i+1)+' 行拍照列须 0/1');return null;}
+      photo=+raw[6];
+    }
+    if(raw[7]!==undefined&&raw[7]!==''){
+      speed=Number(raw[7]);
+      if(!isFinite(speed)||speed<0||speed>15){log('er',who+' 第 '+(i+1)+' 行速度须 0~15 m/s（0=用全局）');return null;}
+    }
+    let gyaw=null,groll=null;
+    if(raw[8]!==undefined&&raw[8]!==''&&raw[8]!=='-'){
+      gyaw=Number(raw[8]);
+      if(!isFinite(gyaw)||gyaw<-180||gyaw>180){log('er',who+' 第 '+(i+1)+' 行云台偏航须 -180~180');return null;}
+    }
+    if(raw[9]!==undefined&&raw[9]!==''&&raw[9]!=='-'){
+      groll=Number(raw[9]);
+      if(!isFinite(groll)||groll<-45||groll>45){log('er',who+' 第 '+(i+1)+' 行云台横滚须 -45~45');return null;}
+    }
+    pts.push({lat,lon,h,gp,dwell,yaw,photo,speed,gyaw,groll});
+  }
+  if(pts.length>200){log('er',who+' 航点数超上限 200');return null;}
+  return pts;
+}
+function buildChTargets(){
+  const el=$('chTargets');
+  el.textContent='';
+  for(const d of drones){
+    const plan=chState.plans[d.i];
+    const box=document.createElement('div');
+    box.style.cssText='border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:var(--panel2)';
+    const r1=document.createElement('div');r1.className='row';
+    const chip=document.createElement('div');chip.className='tchip';chip.style.color=d.color;
+    const dot=document.createElement('span');dot.className='dot';dot.style.background=d.color;
+    const nm=document.createElement('span');nm.textContent=d.name;
+    chip.appendChild(dot);chip.appendChild(nm);
+    chip.onclick=()=>{
+      if(chState.targets.has(d.i))chState.targets.delete(d.i);
+      else chState.targets.add(d.i);
+      chip.classList.toggle('on',chState.targets.has(d.i));
+      mv.dirty=true;
+    };
+    const nameInp=document.createElement('input');nameInp.type='text';
+    nameInp.value=plan.name;nameInp.placeholder='航迹名（≤24字节）';
+    nameInp.style.cssText='flex:1;font-size:13px;padding:6px 8px';
+    nameInp.addEventListener('change',()=>{plan.name=nameInp.value.trim();});
+    const info=document.createElement('span');info.className='hint';info.textContent='0 点';
+    r1.appendChild(chip);r1.appendChild(nameInp);r1.appendChild(info);
+    const ta=document.createElement('textarea');
+    ta.rows=3;ta.spellcheck=false;ta.value=plan.text;
+    ta.placeholder='纬度,经度,高m[,俯仰][,停留s][,机头|-][,拍照][,速度][,云台偏航|-][,云台横滚|-]';
+    ta.style.cssText='width:100%;font:12px/1.5 Consolas,monospace;background:#0c1220;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 8px;resize:vertical';
+    const refresh=()=>{
+      plan.text=ta.value;
+      const p=chParseTextSilent(ta.value);
+      info.textContent=p===null?'格式有误':(p.length+' 点');
+      info.style.color=p===null?'#ff5d6c':'';
+    };
+    ta.addEventListener('input',refresh);
+    const r2=document.createElement('div');r2.className='row';
+    const bPos=document.createElement('button');bPos.className='mini';bPos.textContent='取本机位置';
+    bPos.onclick=()=>{
+      if(!d.pos){log('er','该机暂无定位',d);return;}
+      ta.value=d.pos.lat.toFixed(7)+','+d.pos.lon.toFixed(7)+','+Math.max(1,d.pos.alt).toFixed(1)+',-15';
+      refresh();
+    };
+    const bApp=document.createElement('button');bApp.className='mini';bApp.textContent='追加本机位置';
+    bApp.onclick=()=>{
+      if(!d.pos){log('er','该机暂无定位',d);return;}
+      ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+d.pos.lat.toFixed(7)+','+d.pos.lon.toFixed(7)+','+Math.max(1,d.pos.alt).toFixed(1)+',-15';
+      refresh();
+    };
+    r2.appendChild(bPos);r2.appendChild(bApp);
+    box.appendChild(r1);box.appendChild(ta);box.appendChild(r2);
+    el.appendChild(box);
+    refresh();
+  }
+}
+// 静默解析(不刷日志, 用于输入时实时点数提示); 与 chParseText 同一套规则
+function chParseTextSilent(txt){
+  if(!txt||!txt.trim())return[];
+  const pts=[];
+  for(const l of txt.trim().split(/\r?\n/)){
+    const s=l.trim();
+    if(!s||s[0]==='#')continue;
+    const raw=s.split(/[,\s]+/);
+    const f=raw.map(v=>v==='-'?NaN:Number(v));
+    if(f.length<3||!isFinite(f[0])||!isFinite(f[1])||!isFinite(f[2]))return null;
+    if(raw[3]!==undefined&&raw[3]!=='-'&&!isFinite(f[3]))return null;
+    const[lat,lon,h]=f;
+    if(Math.abs(lat)>90||Math.abs(lon)>180||(Math.abs(lat)<1e-6&&Math.abs(lon)<1e-6))return null;
+    if(h<1||h>500)return null;
+    if(raw[4]!==undefined&&raw[4]!==''){const dw=Number(raw[4]);if(!isFinite(dw)||dw<0||dw>600)return null;}
+    if(raw[5]!==undefined&&raw[5]!==''&&raw[5]!=='-'){const y=Number(raw[5]);if(!isFinite(y)||y<-360||y>720)return null;}
+    if(raw[6]!==undefined&&raw[6]!==''&&raw[6]!=='0'&&raw[6]!=='1')return null;
+    if(raw[7]!==undefined&&raw[7]!==''){const sp=Number(raw[7]);if(!isFinite(sp)||sp<0||sp>15)return null;}
+    if(raw[8]!==undefined&&raw[8]!==''&&raw[8]!=='-'){const gy=Number(raw[8]);if(!isFinite(gy)||gy<-180||gy>180)return null;}
+    if(raw[9]!==undefined&&raw[9]!==''&&raw[9]!=='-'){const gr=Number(raw[9]);if(!isFinite(gr)||gr<-45||gr>45)return null;}
+    pts.push(1);
+  }
+  return pts.length>200?null:pts;
+}
+$('chCopyAll').onclick=()=>{
+  const src=chState.plans[sel];
+  if(!src.text.trim()){log('er','选中机航迹为空');return;}
+  let n=0;
+  const tas=$('chTargets').querySelectorAll('textarea');
+  const inps=$('chTargets').querySelectorAll('input[type=text]');
+  for(const i of chState.targets){
+    if(i===sel)continue;
+    chState.plans[i].text=src.text;
+    chState.plans[i].name=src.name+'-'+(i+1);
+    tas[i].value=src.text;
+    inps[i].value=chState.plans[i].name;
+    tas[i].dispatchEvent(new Event('input'));
+    n++;
+  }
+  log('sy','已复制选中机航迹到 '+n+' 台勾选机（航迹名自动加机号后缀）');
+};
+$('chPreview').onclick=()=>{
+  const pv=[];
+  for(const i of chState.targets){
+    const plan=chState.plans[i];
+    const p=chParseText(plan.text,drones[i].name);
+    if(p&&p.length)pv.push({color:drones[i].color,name:drones[i].name,pts:p});
+  }
+  if(!pv.length){log('er','勾选机中没有可预览的航点');return;}
+  chState.previews=pv;
+  mv.dirty=true;
+  log('sy','编排预览已叠加到地图（'+pv.length+' 条，按机位配色）');
+};
+async function chFeedOne(d,name,pts,requireSaveReceipt=false,validate=null){
+  function request(verb,args){validate?.();return chReq(d,verb,args);}
+  let r=await request('PUT',encName(name)+','+pts.length);
+  if(!r||r[2]!=='OK'){log('er','喂入 PUT 失败'+(r?('：'+r.slice(2).join(',')):'（超时/未连接）'),d);return false;}
+  for(let i=0;i<pts.length;i++){
+    const p=pts[i];
+    r=await request('PTP',encName(name)+','+(i+1)+','+p.lat.toFixed(7)+','+p.lon.toFixed(7)+','+p.h.toFixed(1)+','+p.gp.toFixed(1)+','+(p.dwell||0).toFixed(1)+','+(p.yaw===null||p.yaw===undefined?'-':p.yaw.toFixed(0))+','+(p.photo||0)+','+(p.speed||0).toFixed(1)+','+(p.gyaw===null||p.gyaw===undefined?'-':p.gyaw.toFixed(1))+','+(p.groll===null||p.groll===undefined?'-':p.groll.toFixed(1)));
+    if(!r||r[2]!=='OK'){log('er','喂入第 '+(i+1)+' 点失败'+(r?('：'+r.slice(2).join(',')):'（超时）'),d);return false;}
+    $('chProg').style.width=Math.round((i+1)/pts.length*100)+'%';
+  }
+  r=await request('PTE',encName(name)+',FORCE');
+  if(!r||r[2]!=='OK'||(requireSaveReceipt&&r[3]!=='IMPORTED')){
+    log('er','喂入提交未获保存确认'+(r?('：'+r.slice(2).join(',')):'（超时）'),d);
+    return false;
+  }
+  log('sy','航迹「'+name+'」已喂入（'+pts.length+' 点，导入标记）',d);
+  if(d.mode==='ws')trkList(d);
+  return true;
+}
+// 收集勾选且在线且航点有效的机器计划
+function chCollect(){
+  const out=[];
+  for(const i of chState.targets){
+    const d=drones[i];
+    if(d.mode==='off')continue;
+    const plan=chState.plans[i];
+    if(!plan.name){log('er','该机航迹名为空',d);return null;}
+    const pts=chParseText(plan.text,d.name);
+    if(!pts)return null;
+    if(!pts.length)continue;   // 未填航点的勾选机跳过
+    out.push({d,name:plan.name,pts});
+  }
+  return out;
+}
+$('chFeed').onclick=async()=>{
+  if(chState.feeding)return;
+  const jobs=chCollect();
+  if(jobs===null)return;
+  if(!jobs.length){log('er','勾选的在线机都没有填航点');return;}
+  chState.feeding=true;$('chFeed').disabled=true;
+  let ok=0;
+  for(const j of jobs){
+    $('chProg').style.width='0%';
+    if(await chFeedOne(j.d,j.name,j.pts))ok++;
+  }
+  chState.feeding=false;$('chFeed').disabled=false;
+  $('chProg').style.width=ok?'100%':'0%';
+  log(ok===jobs.length?'sy':'er','喂入完成：'+ok+'/'+jobs.length+' 台成功（各机航迹独立）');
+};
+$('chExec').onclick=()=>{
+  const jobs=chCollect();
+  if(jobs===null)return;
+  if(!jobs.length){log('er','勾选的在线机都没有填航点');return;}
+  const seq=$('chSeq').checked;
+  const list=jobs.map(j=>j.d.name+'→「'+j.name+'」('+j.pts.length+'点)').join('；');
+  confirmAction('▶ 执行编排（每机各自航迹）',
+    list+'。'+(seq?'顺序：前机完成再下一机。':'同时下发。')+'执行需各机在空中且 RTK 稳定固定解。飞行器会真实移动，请确认空域安全。',
+    ()=>{chRun(jobs,seq);});
+};
+$('chAbort').onclick=()=>{
+  const run=chState.run;
+  const targets=run?.jobs.map(j=>j.d)||[...chState.targets].map(i=>drones[i]);
+  if(!targets.length){log('er','任务编排未勾选目标机');return;}
+  confirmAction('中止编排',targets.map(d=>d.name).join('、')+'：中止航迹执行。',()=>{
+    if(chState.run!==run){log('er','编排状态已变化，请重新确认中止目标');return;}
+    chState.run=null;
+    targets.forEach(d=>trkSend(d,'ABORT','','ABORT'));
+  });
+};
+async function chRun(jobs,seq,validate=null){
+  validate?.();
+  if(chState.run){log('er','已有编排正在执行');return false;}
+  const run={jobs};
+  chState.run=run;
+  if(!seq){
+    const replies=await Promise.all(jobs.map(j=>chReq(j.d,'EXEC',encName(j.name))));
+    const accepted=replies.filter(r=>r?.[2]==='OK').length;
+    const success=chState.run===run&&accepted===jobs.length;
+    log(success?'sy':'er','并行编排受理：'+accepted+'/'+jobs.length+' 台');
+    if(chState.run===run)chState.run=null;
+    return success;
+  }
+  for(const j of jobs){
+    if(chState.run!==run){log('sy','编排已停止');return false;}
+    log('sy','顺序编排：轮到本机执行「'+j.name+'」',j.d);
+    try{validate?.();}catch(error){chState.run=null;throw error;}
+    j.d.trkEvt=null;   // 清旧事件, 防上一条同名航迹的 DONE 被误判为本轮完成
+    const r=await chReq(j.d,'EXEC',encName(j.name));
+    if(chState.run!==run)return false;
+    if(!r||r[2]!=='OK'){log('er','执行受理失败，编排中止'+(r?('：'+r.slice(2).join(',')):''),j.d);chState.run=null;return false;}
+    const fin=await new Promise(res=>{
+      const t0=Date.now();
+      const iv=setInterval(()=>{
+        if(chState.run!==run){clearInterval(iv);res('stop');return;}
+        const e=j.d.trkEvt;
+        if(e&&e.name===j.name&&['DONE','ABORT','ERR','RTKLOSS'].includes(e.st)){clearInterval(iv);res(e.st);return false;}
+        if(Date.now()-t0>900000){clearInterval(iv);res('timeout');}
+      },500);
+    });
+    if(chState.run!==run)return false;
+    if(fin!=='DONE'){log('er','本机执行结束状态：'+fin+'，顺序编排中止',j.d);chState.run=null;return false;}
+    log('sy','本机执行完成，继续下一台',j.d);
+  }
+  chState.run=null;
+  log('sy','✅ 顺序编排全部完成');
+  return true;
+}
+
+/* SECTION: formation 编队排面(以两机为基准) */
+function fmFillSelects(){
+  for(const id of ['fmA','fmB']){
+    const s=$(id);const cur=s.value;
+    s.textContent='';
+    drones.forEach(d=>{
+      const o=document.createElement('option');
+      o.value=d.i;o.textContent=d.name+(d.mode!=='off'?'':'(离线)');
+      s.appendChild(o);
+    });
+    s.value=cur||(id==='fmA'?'0':'1');
+  }
+}
+function fmGeo(){
+  const a=drones[+$('fmA').value],b=drones[+$('fmB').value];
+  if(!a||!b||a===b){log('er','编队：基准A/B须为不同机');return null;}
+  if(!a.pos||!b.pos){log('er','编队：基准机缺定位');return null;}
+  const mLat=111320,mLon=111320*Math.cos(a.pos.lat*Math.PI/180);
+  const dN=(b.pos.lat-a.pos.lat)*mLat,dE=(b.pos.lon-a.pos.lon)*mLon;
+  const sp=Math.hypot(dN,dE);
+  if(sp<1){log('er','编队：两基准机几乎重合，无法定轴');return null;}
+  return {a,b,mLat,mLon,uN:dN/sp,uE:dE/sp,sp};
+}
+function fmGen(silent){
+  const g=fmGeo();if(!g)return null;
+  const h=Math.max(2,+$('fmH').value||5);
+  const spd=Math.min(3,Math.max(0.5,+$('fmSpd').value||2));
+  if(g.sp<8)log('er','⚠ 编队间距 '+g.sp.toFixed(1)+'m <8m：GPS米级误差下偏挤，RTK固定解才建议收紧');
+  const parts=drones.filter(d=>d.mode!=='off'&&d.pos);
+  if(parts.length<2){log('er','编队：至少2台在线且有定位');return null;}
+  const jobs=[];
+  // 其余机按机号顺序外推槽位: B+1×间距, B+2×间距…
+  const others=parts.filter(d=>d!==g.a&&d!==g.b).sort((x,y)=>x.i-y.i);
+  let slot=1;
+  for(const d of others){
+    const tN=(g.b.pos.lat-g.a.pos.lat)*g.mLat+g.uN*g.sp*slot;
+    const tE=(g.b.pos.lon-g.a.pos.lon)*g.mLon+g.uE*g.sp*slot;
+    const tLat=g.a.pos.lat+tN/g.mLat,tLon=g.a.pos.lon+tE/g.mLon;
+    // 途中高度错开(机号×2m)防路径交叉, 末点统一悬停高
+    const enroute=Math.max(h+2,d.pos.alt+2)+d.i*2;
+    const rows=[];
+    const N=6;
+    for(let k=1;k<=N;k++){
+      const t=k/N;
+      const lat=d.pos.lat+(tLat-d.pos.lat)*t;
+      const lon=d.pos.lon+(tLon-d.pos.lon)*t;
+      const alt=k===N?h:enroute;
+      rows.push(lat.toFixed(7)+','+lon.toFixed(7)+','+alt.toFixed(1)+',0,0,-,0,'+spd.toFixed(1)+',-,-');
+    }
+    const name='fm_'+(d.i+1);
+    chState.plans[d.i]={name,text:rows.join('\n')};
+    chState.targets.add(d.i);
+    jobs.push({d,name,pts:chParseText(rows.join('\n'),d.name)});
+    slot++;
+    if(!silent)log('sy','编队槽位: '+d.name+' → '+tLat.toFixed(7)+','+tLon.toFixed(7)+' 高'+h+'m',d);
+  }
+  buildChTargets();
+  if(!silent)log('sy','📐 排面已生成: 基准 '+g.a.name+'/'+g.b.name+' 间距'+g.sp.toFixed(1)+'m, '+jobs.length+' 台移动');
+  $('fmInfo').textContent='已生成: 轴线间距 '+g.sp.toFixed(1)+'m, 移动 '+jobs.length+' 台(基准两机原位不动)。检查上方编排后点执行。';
+  return jobs.filter(j=>j.pts&&j.pts.length);
+}
+$('fmGen').onclick=()=>{fmFillSelects();fmGen(false);};
+$('fmRun').onclick=()=>{
+  fmFillSelects();
+  const jobs=fmGen(true);
+  if(!jobs||!jobs.length){log('er','编队：无可执行航迹');return;}
+  // 硬检查: 所有参与机(含基准)在空中; RTK固定解(演示模式豁免)
+  const g=fmGeo();
+  const all=[g.a,g.b,...jobs.map(j=>j.d)];
+  for(const d of all){
+    if(d.mode==='sim')continue;
+    if(d.flight!==2){log('er','⛔ 编队拒绝: '+d.name+' 不在空中(先起飞)',d);return;}
+    if(!d.rtk||!d.rtk.fix){log('er','⛔ 编队拒绝: '+d.name+' RTK非固定解(真机必须固定解)',d);return;}
+  }
+  const list=jobs.map(j=>j.d.name+'→'+j.name).join('；');
+  confirmAction('🛫 执行编队排面',list+'。基准 '+g.a.name+'/'+g.b.name+' 原位悬停。间距'+g.sp.toFixed(1)+'m，同时下发。机间3m硬停由双层监视保障。确认空域安全？',async()=>{
+    let ok=0;
+    for(const j of jobs){if(await chFeedOne(j.d,j.name,j.pts))ok++;}
+    if(ok!==jobs.length){log('er','编队喂入未全部成功('+ok+'/'+jobs.length+')，不执行');return;}
+    for(const j of jobs){j.d.trkEvt=null;trkSend(j.d,'EXEC',encName(j.name),'EXEC');}
+    log('sy','🛫 编队已同时下发 '+jobs.length+' 台，安全监视双层运行中');
+  });
+};
+setInterval(fmFillSelects,3000);
+
+let fbDraft=null;
+function fbPointSegment(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  const len2=dx*dx+dy*dy;
+  const u=len2?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len2)):0;
+  return Math.hypot(p.x-a.x-u*dx,p.y-a.y-u*dy);
+}
+function fbRoutesClear(a,b,c,d,gap){
+  const side=(x,y,z)=>(y.x-x.x)*(z.y-x.y)-(y.y-x.y)*(z.x-x.x);
+  if(side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0)return false;
+  return Math.min(fbPointSegment(a,c,d),fbPointSegment(b,c,d),
+    fbPointSegment(c,a,b),fbPointSegment(d,a,b))>=gap;
+}
+function fbLivePosition(d,now){
+  if(!hasLivePosition(d,now)||d.posTs&&Math.abs(now-d.posTs)>POSITION_TTL)
+    throw Error(d.name+'缺少实时定位');
+  if(!Number.isFinite(d.pos.alt)||d.pos.alt<1||d.pos.alt>500)
+    throw Error(d.name+'缺少有效相对高度');
+  return d.pos;
+}
+const FRONT_BACK='前后队形';
+const VERTICAL='上下队形';
+
+function formationWaypoints(origin,spacing,shape,wings,yaw,gap){
+  const ky=111320,kx=ky*Math.cos(origin.lat*Math.PI/180);
+  if(kx<1000)throw Error('当前纬度超出编队投影范围');
+  const project=p=>({x:(p.lon-origin.lon)*kx,y:(p.lat-origin.lat)*ky});
+  for(const wing of wings)wing.xy=project(wing.pos);
+
+  if(shape===VERTICAL){
+    wings.sort((a,b)=>b.pos.alt-a.pos.alt||a.d.i-b.d.i);
+    const [above,below]=wings;
+    if(wings.some(wing=>Math.hypot(wing.xy.x,wing.xy.y)<gap)||
+       Math.hypot(above.xy.x-below.xy.x,above.xy.y-below.xy.y)<gap)
+      throw Error('演示机须先在水平方向拉开距离');
+    return wings.map(({pos},i)=>{
+      const h=origin.alt+(i===0?spacing:-spacing);
+      return [[pos.lat,pos.lon,pos.alt],[pos.lat,pos.lon,h],[origin.lat,origin.lon,h]];
+    });
+  }
+
+  const heading=yaw*Math.PI/180;
+  const dx=Math.sin(heading),dy=Math.cos(heading);
+  const along=wing=>wing.xy.x*dx+wing.xy.y*dy;
+  wings.sort((a,b)=>along(b)-along(a)||a.d.i-b.d.i);
+  const goals=[{x:dx*spacing,y:dy*spacing},{x:-dx*spacing,y:-dy*spacing}];
+  const safe=order=>order.every((wing,i)=>fbPointSegment({x:0,y:0},wing.xy,goals[i])>=gap)&&
+    fbRoutesClear(order[0].xy,goals[0],order[1].xy,goals[1],gap);
+  if(!safe(wings)){
+    wings.reverse();
+    if(!safe(wings))throw Error('当前航迹交叉或离其他飞机太近，请调整站位后再预览');
+  }
+  return wings.map(({pos},i)=>[
+    [pos.lat,pos.lon,pos.alt],
+    [origin.lat+goals[i].y/ky,origin.lon+goals[i].x/kx,pos.alt],
+  ]);
+}
+function makeFormationPlan(center,spacing,speed,shape){
+  const fleet=targetDrones();
+  if(fleet.length!==3||!fleet.includes(center))throw Error('请在飞行控制区勾选三架飞机（含中心机）');
+  if(fleet.some(d=>(d.mode==='sim')!==(center.mode==='sim')))throw Error('请分别编排演示机和真机');
+  if(shape===VERTICAL&&center.mode!=='sim')throw Error('真机尚无经验证的统一高程基准，上下队形仅支持演示');
+  const now=Date.now();
+  const origin=fbLivePosition(center,now);
+  const att=liveAttitude(center,now);
+  if(center.mode!=='sim'&&(center.recentPositions||[]).some(point=>now-point.at<2500&&dist3d(point,origin)>1.5))
+    throw Error(center.name+'近期轨迹仍在移动，请先悬停再预览');
+  if(shape===FRONT_BACK&&!att)throw Error(center.name+'缺少实时机头航向');
+  const wings=fleet.filter(d=>d!==center).map(d=>({d,pos:{...fbLivePosition(d,now)}}));
+  const gap=Math.max(3,safetyThreshold())+1;
+  if(!Number.isFinite(spacing)||spacing<Math.max(8,gap)||spacing>100)
+    throw Error('请把距中心间距设为 '+Math.max(8,gap)+'～100 米');
+  if(!Number.isFinite(speed)||speed<0.5||speed>3)throw Error('请把编队速度设为 0.5～3 m/s');
+  const points=formationWaypoints(origin,spacing,shape,wings,att?.yaw,gap);
+  const stamp=now.toString(36),prefix=shape===VERTICAL?'ud':'fb';
+  const jobs=wings.map(({d,pos},i)=>{
+    const text=points[i].map(([y,x,h])=>
+      [y.toFixed(7),x.toFixed(7),h.toFixed(1),0,0,'-',0,speed,'-','-'].join(',')).join('\n');
+    const pts=chParseText(text,d.name);
+    if(!pts?.length)throw Error(d.name+'航迹或目标高度无效');
+    return {d,pts,name:prefix+'_'+stamp+'_'+(d.i+1),pos};
+  });
+  return {center,origin:{...origin},yaw:att?.yaw??null,spacing,speed,shape,jobs,saved:new Set()};
+}
+function clearFrontBackDraft(){
+  const previous=fbDraft;
+  fbDraft=null;
+  $('fbFeed').disabled=true;
+  if(previous?.preview===chState.previews){chState.previews=null;mv.dirty=true;}
+}
+function previewFormation(centerIndex,shape){
+  const status=$('fbStatus');
+  if(chState.feeding)return '正在喂入航迹，请稍后再预览';
+  const center=drones[centerIndex];
+  $('fbCenter').value=String(centerIndex);
+  clearFrontBackDraft();
+  try{
+    const plan=makeFormationPlan(center,Number($('fbSpacing').value),Number($('fmSpd').value),shape);
+    plan.preview=plan.jobs.map(({d,pts})=>({name:d.name,color:d.color,pts}));
+    fbDraft=plan;
+    chState.previews=plan.preview;
+    mv.dirty=true;
+    const [first,second]=plan.jobs;
+    const roles=shape===VERTICAL?first.d.name+'在上、'+second.d.name+'在下'
+      :first.d.name+'在前、'+second.d.name+'在后';
+    const reference=shape===VERTICAL?'（演示）':'（机头 '+plan.yaw.toFixed(0)+'°）';
+    status.textContent=center.name+'为中心'+reference+'，'+roles+'，距中心各 '+
+      plan.spacing+' 米。已生成两条航迹预览。';
+    $('fbFeed').disabled=false;
+  }catch(error){status.textContent=error.message;}
+  return status.textContent;
+}
+function fbValidateForFeed(plan){
+  if(fbDraft!==plan||Number($('fbCenter').value)!==plan.center.i||
+     Number($('fbSpacing').value)!==plan.spacing||Number($('fmSpd').value)!==plan.speed)
+    throw Error('编队参数已更改，请重新预览');
+  const live=makeFormationPlan(plan.center,plan.spacing,plan.speed,plan.shape);
+  const angle=plan.shape===FRONT_BACK?Math.abs((live.yaw-plan.yaw+540)%360-180):0;
+  if(angle>5||dist3d(live.origin,plan.origin)>1||
+     plan.jobs.some((job,i)=>job.d!==live.jobs[i].d||dist3d(job.pos,live.jobs[i].pos)>1))
+    throw Error('机头朝向或站位已变化，请重新预览');
+  for(const d of [plan.center,...plan.jobs.map(j=>j.d)]){
+    if(d.mode==='sim')continue;
+    if(d.flight!==2||!(d.rtk?.fix||d.pos.sol===50))
+      throw Error(d.name+'须在空中且 RTK 固定解');
+  }
+}
+$('fbPreview').onclick=()=>previewFormation(Number($('fbCenter').value),FRONT_BACK);
+function confirmFormationFeed(){
+  const status=$('fbStatus');
+  const plan=fbDraft;
+  if(!plan)return status.textContent;
+  if(chState.feeding||chState.run)return '已有编排正在喂入或执行';
+  if($('cfm').classList.contains('show'))return '请先处理当前确认框';
+  const pending=plan.jobs.filter(job=>!plan.saved.has(job.name));
+  try{fbValidateForFeed(plan);}catch(error){status.textContent=error.message;return error.message;}
+  const names=pending.map(({d,name,pts})=>d.name+' '+name+'（'+pts.length+' 点）').join('、');
+  confirmAction('确认喂入'+plan.shape+'航迹',status.textContent+' '+names+'。仅写入航迹库。',async()=>{
+    try{fbValidateForFeed(plan);}catch(error){status.textContent=error.message;return;}
+    if(chState.feeding||chState.run)return;
+    chState.feeding=$('fbFeed').disabled=$('chFeed').disabled=true;
+    const failed=[];
+    try{
+      for(const job of pending){
+        try{
+          if(await chFeedOne(job.d,job.name,job.pts,true))plan.saved.add(job.name);
+          else failed.push(job.d.name);
+        }catch(error){
+          failed.push(job.d.name);
+          log('er','写入航迹异常：'+error.message,job.d);
+        }
+      }
+      const saved=plan.jobs.filter(job=>plan.saved.has(job.name)).map(({d,name})=>d.name+' '+name);
+      status.textContent=(saved.length?'航迹已保存：'+saved.join('、')+'。':'')+
+        (failed.length?'未收到保存确认：'+failed.join('、')+'。可重试未确认航迹。':'');
+      if(!failed.length)fbDraft=null;
+    }finally{
+      chState.feeding=$('chFeed').disabled=false;
+      $('fbFeed').disabled=!fbDraft;
+    }
+  },'确认喂入');
+  return status.textContent+' 请在弹窗确认喂入。';
+}
+$('fbFeed').onclick=confirmFormationFeed;
+function relativeFormationCommand(phrase){
+  const match=phrase.match(/^(?:嗯|呃|啊|就是|那个)*(?:请|帮我)?(?:以|比)?([一二两三四1-4])号(?:无人机|机器|飞机|文集|机)?(?:为|作(?:为)?)(?:中心|基准|参考)(?:请)?(?:排成|排出|排列成|编成|组成|排)?(前后|上下|垂直)(?:队形|编队|阵型)[啊吧]?$/);
+  if(!match)return null;
+  const [,number,shape]=match;
+  const center=(ASR_AIRCRAFT_NUMBER[number]||Number(number))-1;
+  return {center,shape:shape==='前后'?FRONT_BACK:VERTICAL};
+}
+function relativeFormationSummary({center,shape}){
+  return drones[center].name+'为中心 · '+shape;
+}
+function showRelativeFormation(command){
+  if($('cfm').classList.contains('show'))return '请先处理当前确认框';
+  const summary=previewFormation(command.center,command.shape);
+  return fbDraft&&fbDraft.center.i===command.center&&fbDraft.shape===command.shape
+    ?confirmFormationFeed():relativeFormationSummary(command)+" · "+summary;
+}
+function looksLikeRelativeFormation(phrase){
+  return /中心|基准|参考/.test(phrase)&&/前后|上下|垂直|队形|编队|阵型/.test(phrase);
+}
+const frontBackExample='请说「以二号机为中心，排成前后队形」。';
+$('aiGenerate').addEventListener('click',event=>{
+  const phrase=normalizeVoicePhrase($('aiText').value);
+  const formation=relativeFormationCommand(phrase);
+  if(!formation&&!looksLikeRelativeFormation(phrase))return;
+  event.stopImmediatePropagation();
+  $('aiText').dispatchEvent(new Event('input'));
+  $('aiStatus').textContent=formation?showRelativeFormation(formation):frontBackExample;
+},true);
+
+
+/* SECTION: voice flight */
+function randToken(){
+  const a=new Uint8Array(16);
+  crypto.getRandomValues(a);
+  let s='';for(const b of a)s+=b.toString(16).padStart(2,'0');
+  return s;
+}
+const VOICE_STAGES={IDLE:'空闲',PREPARING:'准备中',PREPARED:'已准备',ASCENDING:'上升中',ASCENDED:'已上升',READY:'已就绪',DEPARTING:'出发中',FORMING:'变阵中',HOLDING:'保持中',HELD:'已保持',COMPLETE:'完成',DONE:'完成',ABORTED:'已中止',FAILED:'失败'};
+function onVoiceOk(d,f){
+  const stage=f[4]||'—';
+  d.voiceStage=VOICE_STAGES[stage]||stage;
+  d.voiceDetail=(f[6]&&f[6]!=='-')?f[6]:(f[5]&&f[5]!=='-'?('请求 '+f[5].slice(0,8)+'…'):'—');
+  refreshVoiceRows();
+}
+function refreshVoiceRows(){
+  const el=$('voiceRows');
+  el.textContent='';
+  const ts=targetDrones();
+  if(!ts.length){const h=document.createElement('div');h.className='hint';h.textContent='未勾选目标机';el.appendChild(h);return;}
+  for(const d of ts){
+    const row=document.createElement('div');row.className='kv';
+    const left=document.createElement('span');left.textContent=d.name;left.style.color=d.color;
+    const right=document.createElement('b');
+    right.textContent=(d.voiceStage||'—')+(d.voiceDetail&&d.voiceDetail!=='—'?(' · '+d.voiceDetail):'');
+    row.appendChild(left);row.appendChild(right);
+    el.appendChild(row);
+  }
+}
+function voiceCmd(action,label,desc,only){
+  const ts=only?[only]:targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  const needRole=['DEPART','FORM_FRONT','FORM_VERTICAL','FORM_ORIGIN'].includes(action);
+  const roleSel=only?String(only.i+1):($('voiceRole')?$('voiceRole').value:'auto');
+  const run=()=>{
+    ts.forEach(d=>{
+      let args=action+','+randToken();
+      if(needRole)args+=','+(roleSel==='auto'?String(d.i+1):roleSel);
+      trkSend(d,'VOICE_LATEST',args,'VOICE');
+    });
+  };
+  // 按用户要求: 仅"准备/起飞"需弹窗确认, 其余语音指令直接执行(起飞按钮另有confirmFlight)
+  if(action==='PREPARE'||action==='TAKEOFF'){
+    confirmAction('确认语音飞行：'+label+' → '+ts.map(d=>d.name).join('、'),desc+' 每机各自生成一次性授权码下发执行，飞行器会真实动作。'+(needRole?' 机号='+(roleSel==='auto'?'按机位自动':'指定'+roleSel+'号')+'。':''),run);
+  }else{
+    log('sy','语音直发（免确认）：'+label+' → '+ts.map(d=>d.name).join('、'));
+    run();
+  }
+}
+$('btnVoicePrep').onclick=()=>voiceCmd('PREPARE','准备','进入语音飞行准备阶段（解锁、检查状态）。');
+$('btnVoiceAsc').onclick=()=>voiceCmd('ASCEND','上升','按载荷预设参数上升。');
+$('btnVoiceDep').onclick=()=>voiceCmd('DEPART','出发','R7.3 固定基准出发：按场地预设槽位飞行（间距5m、高7m、航向33°），出发时锁定本轮机号。');
+$('btnVoiceFormFront').onclick=()=>voiceCmd('FORM_FRONT','前队形','变阵到前队形（原点→前，5m 立方体角点，1m/s）。需先完成出发。');
+$('btnVoiceFormVert').onclick=()=>voiceCmd('FORM_VERTICAL','竖队形','变阵到竖队形（前→竖，含垂直爬升 5m）。需先前队形到位。');
+$('btnVoiceFormOrigin').onclick=()=>voiceCmd('FORM_ORIGIN','回原点','变阵回原点队形（竖→原点）。需先竖队形到位。');
+$('btnVoiceStop').onclick=()=>voiceCmd('STOP','停止脚本','中断当前语音/编队脚本并刹停悬停。');
+$('btnVoiceStat').onclick=()=>{targetDrones().forEach(d=>trkSend(d,'VOICE_LATEST','STATUS','VOICE'));};
+
+/* SECTION: visual follow — R7.3 目标跟踪/方位侦察 (FOLLOW_* + VDET) */
+function flwSettings(){
+  const spd=+$('flwSpd').value,hf=+$('flwHf').value;
+  if(!(spd>=0.2&&spd<=2)){log('er','跟踪速度须在 0.2~2 m/s');return null;}
+  if(!(hf>=0.15&&hf<=0.65)){log('er','目标占画面高须在 0.15~0.65');return null;}
+  return spd.toFixed(2)+','+hf.toFixed(2);
+}
+function onFollowStat(d,f){
+  // OK,<epoch>,<running>,<inference>,<following>,<selectedId>,<lastError>,<framesDetected>
+  d.follow={epoch:f[3]||'0',run:f[4]==='1',infer:f[5]==='1',following:f[6]==='1',selId:f[7]||'0',err:(f[8]&&f[8]!=='-')?f[8]:'',frames:+f[9]||0,at:Date.now()};
+  refreshFollowRows();
+}
+function onFollowEvt(d,f){
+  const stage=f[3]||'';
+  d.followStage=stage;
+  if(stage==='DETECT_READY'&&d.follow)d.follow.infer=true;
+  if(stage==='DETECT_STOPPED'&&d.follow){d.follow.infer=false;d.follow.following=false;}
+  log('sy','跟踪事件：'+({DETECT_STARTING:'检测启动中',DETECT_READY:'检测就绪',DETECT_STOPPED:'检测已停止',DETECT_ERROR:'检测启动失败'}[stage]||stage),d);
+  refreshFollowRows();
+}
+function onVdet(d,f){
+  // VDET,epoch,frame,ageMs,w,h,n[,id,klass,x,y,w,h,conf]*n (坐标万分比)
+  if(f.length<7)return;
+  const boxes=[];
+  for(let i=7;i+6<f.length;i+=7){
+    boxes.push({id:f[i],klass:+f[i+1],x:+f[i+2]/10000,y:+f[i+3]/10000,w:+f[i+4]/10000,h:+f[i+5]/10000,conf:+f[i+6]});
+  }
+  d.vdet={epoch:f[1],frame:+f[2],age:+f[3],boxes,at:Date.now()};
+  if(!d.follow)d.follow={epoch:f[1],run:true,infer:true,following:false,selId:'0',err:'',frames:0,at:Date.now()};
+  d.follow.epoch=f[1];
+  renderFlwBoxes();
+}
+const FLW_KLASS={0:'人',1:'车',2:'车',3:'车'};
+function refreshFollowRows(){
+  const el=$('followRows');if(!el)return;
+  el.textContent='';
+  const ts=targetDrones();
+  if(!ts.length){const h=document.createElement('div');h.className='hint';h.textContent='未勾选目标机';el.appendChild(h);return;}
+  for(const d of ts){
+    const row=document.createElement('div');row.className='kv';
+    const left=document.createElement('span');left.textContent=d.name;left.style.color=d.color;
+    const right=document.createElement('b');
+    const fl=d.follow;
+    if(!fl){right.textContent=d.mode==='off'?'离线':'未查询（点「查询状态」或开启检测）';}
+    else{
+      let t=fl.infer?'检测就绪':'检测未开';
+      if(fl.following)t='跟踪中 #'+fl.selId;
+      if(fl.err)t+=' ⚠'+fl.err;
+      right.textContent=t+' · 帧'+fl.frames;
+      right.style.color=fl.following?'#2fe7a9':(fl.err?'#ff5d6c':'');
+    }
+    row.appendChild(left);row.appendChild(right);el.appendChild(row);
+  }
+}
+function renderFlwBoxes(){
+  const el=$('flwBoxes');if(!el)return;
+  el.textContent='';
+  const ts=targetDrones();
+  for(const d of ts){
+    const v=d.vdet;
+    if(!v||Date.now()-v.at>3000)continue;
+    const box=document.createElement('div');
+    box.style.cssText='border:1px solid var(--line);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:4px';
+    const head=document.createElement('div');head.className='hint';
+    head.style.color=d.color;head.style.fontWeight='700';
+    head.textContent=d.name+' · 帧'+v.frame+' · '+v.boxes.length+' 个目标';
+    box.appendChild(head);
+    if(!v.boxes.length){const h=document.createElement('div');h.className='hint';h.textContent='画面暂无目标';box.appendChild(h);}
+    for(const b of v.boxes){
+      const row=document.createElement('div');row.className='titem';
+      const nm=document.createElement('span');nm.className='nm';
+      nm.textContent='#'+b.id+' '+(FLW_KLASS[b.klass]||('类'+b.klass))+' '+b.conf+'%';
+      const ct=document.createElement('span');ct.className='ct';
+      ct.textContent='x'+(b.x*100).toFixed(0)+'% y'+(b.y*100).toFixed(0)+'%';
+      const bf=document.createElement('button');bf.className='mini danger';bf.textContent='跟';
+      bf.onclick=()=>{
+        const st=flwSettings();if(!st)return;
+        confirmAction('确认锁定跟踪 · '+d.name,'将跟随目标 #'+b.id+'（'+(FLW_KLASS[b.klass]||'类'+b.klass)+'），飞行器会真实移动追目标。丢失目标 3s 自动停跟悬停；关闭网页约 3.5s 后也会自动停跟。',()=>{
+          trkSend(d,'FOLLOW_START',v.epoch+','+b.id+','+st,'FOLLOW');
+          log('tx','锁定跟踪 #'+b.id+' epoch='+v.epoch,d);
+        });
+      };
+      row.appendChild(nm);row.appendChild(ct);row.appendChild(bf);
+      box.appendChild(row);
+    }
+    el.appendChild(box);
+  }
+}
+$('btnFlwDetect').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  ts.forEach(d=>trkSend(d,'FOLLOW_DETECT','','FOLLOW'));
+};
+$('btnFlwDetectStop').onclick=()=>{targetDrones().forEach(d=>trkSend(d,'FOLLOW_DETECT_STOP','','FOLLOW'));};
+$('btnFlwStat').onclick=()=>{targetDrones().forEach(d=>trkSend(d,'FOLLOW_STAT','','FOLLOWSTAT'));};
+$('btnFlwStop').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  confirmAction('确认停止跟踪 → '+ts.map(d=>d.name).join('、'),'中断视觉跟踪/方位侦察并刹停悬停。',()=>{ts.forEach(d=>trkSend(d,'FOLLOW_STOP','','FOLLOW'));});
+};
+$('btnFlwRecon').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  const st=flwSettings();if(!st)return;
+  const head=+$('flwHead').value;
+  if(!(head>=0&&head<360)){log('er','侦察航向须在 0~359°');return;}
+  confirmAction('确认方位侦察 → '+ts.map(d=>d.name).join('、'),'按航向 '+head+'° 边飞边检测目标（速度/占高同上），飞行器会真实移动。执行会中止当前航迹。',()=>{
+    ts.forEach(d=>trkSend(d,'FOLLOW_RECON',head.toFixed(1)+','+st,'FOLLOW'));
+  });
+};
+// 保活: 跟踪中每 1.5s FOLLOW_PING(载荷租约 3.5s); 顺带刷新状态与过期目标框
+setInterval(()=>{
+  for(const d of drones){
+    if(d.mode==='off')continue;
+    if(d.follow&&d.follow.following&&Date.now()-(d.follow.pingAt||0)>1500){
+      d.follow.pingAt=Date.now();
+      const rid=nextRid(d);send(d,'TRK,'+rid+',FOLLOW_PING');
+    }
+  }
+  renderFlwBoxes();
+},1500);
+setInterval(()=>{ // 跟踪中低频拉状态, 便于显示"跟踪中/丢失"
+  for(const d of drones){
+    if(d.mode!=='off'&&d.follow&&(d.follow.following||d.follow.infer))trkSend(d,'FOLLOW_STAT','','FOLLOWSTAT');
+  }
+},4000);
+
+/* SECTION: voice asr — 麦克风实时识别(腾讯云 WebSocket) → 语音飞行指令 */
+const ASR_PANEL_CMDS=[
+  {re:/^(?:云台回中|回中)$/,label:'云台回中',gimbal:'RECENTER'},
+  {re:/^(?:云台上仰|上仰)$/,label:'云台上仰',gimbal:'PITCH_UP'},
+  {re:/^(?:云台下俯|下俯)$/,label:'云台下俯',gimbal:'PITCH_DOWN'},
+  {re:/^预览(?:编排(?:航迹)?|航迹)$/,label:'预览编排',button:'chPreview'},
+  {re:/^(?:喂入|上传)(?:编排(?:航迹)?|(?:各机)?航迹)$/,label:'喂入编排航迹',button:'chFeed'},
+  {re:/^执行(?:任务编排|编排(?:航迹)?|航迹编排)$/,label:'执行编排',button:'chExec'},
+  {re:/^(?:停止|中止|取消)(?:任务编排|编排(?:航迹)?|航迹编排)$/,label:'中止编排',button:'chAbort'}
+];
+const ASR_CMDS=[
+  {re:/准备|预备/,action:'PREPARE',label:'准备',desc:'进入语音飞行准备阶段（解锁、检查状态）。'},
+  {re:/上升|爬升|升高|抬升/,action:'ASCEND',label:'上升',desc:'按载荷预设参数上升。'},
+  {re:/出发|前往|飞往/,action:'DEPART',label:'出发',desc:'R7.3 固定基准出发：按场地预设槽位飞行（间距5m、高7m、航向33°）。'},
+  {re:/前队形|前后编队|前后|向前编队/,action:'FORM_FRONT',label:'前队形',desc:'变阵到前队形（需先完成出发）。'},
+  {re:/竖队形|上下编队|上下|垂直编队/,action:'FORM_VERTICAL',label:'竖队形',desc:'变阵到竖队形（需先前队形到位）。'},
+  {re:/回原点|原点队形|回到原点/,action:'FORM_ORIGIN',label:'回原点',desc:'变阵回原点队形（需先竖队形到位）。'},
+  {re:/停止|停下|中止/,action:'STOP',label:'停止脚本',desc:'中断当前语音/编队脚本并刹停悬停。'},
+  // 返航: 载荷语音脚本无返航动作, 走与"返航并降落"按钮相同的 GO_HOME 飞行指令
+  {re:/返航|反航|翻航|返回|回来|回家/,action:'GO_HOME',label:'返航',desc:'飞回各自起飞点后自动降落（GO_HOME）。'},
+  {re:/查询|状态|进度/,action:'STATUS',label:'查询状态',desc:''}
+];
+const asr={on:false,ws:null,ctx:null,stream:null,proc:null,pend:new Int16Array(0),lastText:'',lastAt:0};
+
+function asrSetState(txt,color){const el=$('voiceAsrState');el.textContent=txt;el.style.color=color||'#7e8da3';}
+
+function voiceLog(kind,text,color){
+  const el=$('voiceAsrLog');
+  const t=new Date();
+  const hh=String(t.getHours()).padStart(2,'0'),mm=String(t.getMinutes()).padStart(2,'0'),ss=String(t.getSeconds()).padStart(2,'0');
+  const row=document.createElement('div');
+  row.textContent=hh+':'+mm+':'+ss+' ['+kind+'] '+text;
+  if(color)row.style.color=color;
+  el.appendChild(row);
+  while(el.childNodes.length>300)el.removeChild(el.firstChild);
+  el.scrollTop=el.scrollHeight;
+}
+
+function updateVoiceMode(){
+  $('voiceModeHint').textContent=$('voiceAsrDry').checked
+    ? '试听中：显示识别结果和命中的口令。'
+    : $('aiDictation').checked
+      ? 'AI 任务：识别结果填入任务口令，核对后可生成计划。'
+      : '口令模式：命中预设动作即按对应面板的流程处理。可说「云台回中」「预览编排」「喂入编排」或「执行编排」。';
+}
+$('voiceAsrDry').addEventListener('change',updateVoiceMode);
+$('aiDictation').addEventListener('change',updateVoiceMode);
+
+const ASR_AIRCRAFT_NUMBER={一:1,二:2,两:2,三:3,四:4};
+const ASR_OBSERVATION_HEADING={北:0,东北:45,东:90,东南:135,南:180,西南:225,西:270,西北:315};
+const ASR_OBSERVATION_COMMAND=/^(?:请让|让|请)?([一二两三四1-4])号(?:无人机|机器|机)?(?:请你|你|请)?(?:帮我)?(?:前往|飞往|飞向|去|到|向|往|朝)?(东北|东南|西南|西北|东|南|西|北)方?(?:向)?(?:去|并|然后|再)?(?:进行|开始)?(?:观察|侦察|跟踪|追踪|检测|识别)(?:目标)?(?:\(?(人形|人员|行人|人体|人)\)?)?$/;
+function asrObservation(phrase){
+  const match=phrase.match(ASR_OBSERVATION_COMMAND);
+  if(!match)return null;
+  const [,number,direction,person]=match;
+  const aircraft=ASR_AIRCRAFT_NUMBER[number]||Number(number);
+  return aircraft+' 号机 · '+direction+'（'+ASR_OBSERVATION_HEADING[direction]+'°）· '+(person?'人员':'目标待确认');
+}
+
+function normalizeVoicePhrase(text){
+  return text.normalize('NFKC').replace(/[\s，。！？、；：,.!?;:]+/g,'');
+}
+function asrDispatch(text){
+  let t=(text||'').replace(/\s+/g,'');
+  if(!t)return;
+  // 同音容错: ASR 常把"竖队形"听成"树/数/书队形"等, 归一后再匹配
+  t=t.replace(/[树数书术述束竖恕署曙][队對][形型行]/g,'竖队形');
+  if(asr.lastText===t&&Date.now()-asr.lastAt<4000){voiceLog('忽略','4秒内重复句：'+t,'#5b6a80');return;}
+  if($('cfm').classList.contains('show')){voiceLog('忽略','确认框未处理：'+t,'#5b6a80');log('sy','语音：确认框未处理，忽略“'+t+'”');return;}
+  const dry=$('voiceAsrDry').checked;
+  const phrase=normalizeVoicePhrase(t);
+  if(window.m3BoxInspection?.matches(phrase)||/箱子|纸箱|货箱|快递箱|包装箱|找箱|搜箱/.test(phrase)){
+    asr.lastText=t;asr.lastAt=Date.now();
+    if(dry){voiceLog('试听',t+' → 找箱拍照（未生成或执行计划）','#ffd479');return;}
+    if($('aiDictation').checked&&window.m3AiDictation?.(text)){
+      voiceLog('AI 任务',t+' → 已填入任务口令','#a8f0c8');
+      return;
+    }
+    voiceLog('找箱任务',window.m3BoxInspection?.generate(text)||'找箱演示暂不可用','#a8f0c8');
+    return;
+  }
+  const formation=relativeFormationCommand(phrase);
+  if(formation){
+    asr.lastText=t;asr.lastAt=Date.now();
+    const summary=dry
+      ? relativeFormationSummary(formation)+'（试听，未下发）'
+      : showRelativeFormation(formation);
+    voiceLog('命中',t+' → '+summary,'#ffd479');
+    return;
+  }
+  if(looksLikeRelativeFormation(phrase)){
+    voiceLog('未命中',t+'（'+frontBackExample+'）','#7e8da3');
+    return;
+  }
+  const observation=asrObservation(phrase);
+  if(observation){
+    asr.lastText=t;asr.lastAt=Date.now();
+    const preview=$('voiceObservation');
+    preview.textContent='观察预览 · '+observation+'（仅显示参数）';
+    preview.hidden=false;
+    voiceLog('命中',t+' → '+observation+(dry?'（试听，未下发）':'（观察预览，未下发）'),'#ffd479');
+    return;
+  }
+  if(/跟踪|追踪|侦察/.test(phrase)){
+    voiceLog('未命中',t+'（观察口令示例：3号机，东北方向跟踪目标）','#7e8da3');
+    return;
+  }
+  if(!dry&&$('aiDictation').checked){
+    asr.lastText=t;asr.lastAt=Date.now();
+    if(window.m3AiDictation?.(text))voiceLog('AI 任务',t+' → 已填入任务口令','#a8f0c8');
+    else voiceLog('AI 任务',t+'（任务规划暂不可用）','#ff8a95');
+    return;
+  }
+  const aircraft=/([一二两三四1234１２３４])号机?/;
+  const panel=ASR_PANEL_CMDS.find(c=>c.re.test(phrase.replace(aircraft,'')));
+  let hit=panel||ASR_CMDS.find(c=>c.re.test(t));
+  // 机号点名: "二号机上升"→只发2号机; 支持中文数字/阿拉伯数字/同音"两号"
+  const rm=phrase.match(aircraft);
+  if(panel?.button&&rm){
+    voiceLog('未命中',t+'（请在任务编排面板勾选目标机，再说「'+panel.label+'」）','#ff8a95');
+    return;
+  }
+  let only=null;
+  if(rm){
+    const n=ASR_AIRCRAFT_NUMBER[rm[1]]||Number(rm[1]);
+    only=drones.find(d=>d.i+1===n&&d.mode!=='off');
+    if(!only&&!dry){voiceLog('未命中',t+'（'+n+'号机不在线）','#ff8a95');log('er','语音：'+n+'号机不在线，指令未下发');return;}
+  }
+  // 只喊机号不带动作词(如"二号机")→默认上升, 与遥控器App习惯一致
+  if(!hit&&rm&&rm[0]===phrase)hit=ASR_CMDS.find(c=>c.action==='ASCEND');
+  if(!hit){voiceLog('未命中',t,'#7e8da3');log('sy','语音未命中指令：“'+t+'”');return;}
+  asr.lastText=t;asr.lastAt=Date.now();
+  const tgt=rm?((only?.name||rm[0])+' '):'';
+  if(dry){
+    voiceLog('命中',t+' → '+tgt+hit.label+'（试听，未下发）','#ffd479');
+    log('sy','语音（试听）：命中「'+hit.label+'」'+(only?'→'+only.name:'')+'，未下发');
+    return;
+  }
+  voiceLog('命中',t+' → '+tgt+hit.label,'#a8f0c8');
+  if(panel?.button){
+    $(panel.button).click();
+    return;
+  }
+  if(panel?.gimbal){
+    if(only)send(only,panel.gimbal);
+    else sendGimbalTargets(panel.gimbal);
+    return;
+  }
+  if(hit.action==='STATUS'){
+    log('tx','语音指令：查询状态'+(only?'（'+only.name+'）':''));
+    (only?[only]:targetDrones()).forEach(d=>trkSend(d,'VOICE_LATEST','STATUS','VOICE'));
+    return;
+  }
+  if(hit.action==='GO_HOME'){
+    // 与"返航并降落"按钮同一条 GO_HOME 飞行指令; 按用户要求免确认直发
+    log('tx','语音指令：返航（GO_HOME）'+(only?'（'+only.name+'）':''));
+    (only?[only]:targetDrones()).forEach(d=>send(d,'GO_HOME'));
+    return;
+  }
+  log('tx','语音指令：'+hit.label+(only?'（'+only.name+'）':''));
+  voiceCmd(hit.action,hit.label,hit.desc,only);
+}
+
+async function asrMic(){
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  asr.stream=stream;
+  const ctx=new (window.AudioContext||window.webkitAudioContext)({sampleRate:16000});
+  asr.ctx=ctx;
+  const src=ctx.createMediaStreamSource(stream);
+  const proc=ctx.createScriptProcessor(4096,1,1);
+  asr.proc=proc;
+  proc.onaudioprocess=(ev)=>{
+    if(!asr.ws||asr.ws.readyState!==1)return;
+    const inp=ev.inputBuffer.getChannelData(0);
+    const i16=new Int16Array(inp.length);
+    for(let i=0;i<inp.length;i++){const s=Math.max(-1,Math.min(1,inp[i]));i16[i]=s<0?s*0x8000:s*0x7fff;}
+    const merged=new Int16Array(asr.pend.length+i16.length);
+    merged.set(asr.pend,0);merged.set(i16,asr.pend.length);
+    let off=0;
+    while(merged.length-off>=3200){          // 每包 200ms @16k/16bit/mono
+      const chunk=merged.subarray(off,off+3200);
+      asr.ws.send(chunk.buffer.slice(chunk.byteOffset,chunk.byteOffset+chunk.byteLength));
+      off+=3200;
+    }
+    asr.pend=merged.slice(off);
+  };
+  src.connect(proc);proc.connect(ctx.destination);
+}
+
+async function asrStart(){
+  if(asr.on)return;
+  if(!window.isSecureContext){$('voiceAsrHint').style.display='block';log('er','语音：当前非 HTTPS，浏览器禁止访问麦克风');return;}
+  asr.on=true;$('btnVoiceMic').textContent='⏹ 停止语音';asrSetState('获取签名…');
+  let cfg;
+  try{
+    const qs=new URLSearchParams({engine_model_type:'16k_zh',needvad:'1',vad_silence_time:'800',
+      hotword_list:'准备|10,上升|10,抬升|10,出发|10,查询|10,状态|10,前队形|10,竖队形|10,回原点|10,停止|10,中止|10,一号机|10,二号机|10,三号机|10,前后编队|10,上下编队|10'});
+    const r=await fetch('/api/asr/sign?'+qs);
+    cfg=await r.json();
+    if(!r.ok)throw new Error(cfg.detail||('HTTP '+r.status));
+  }catch(e){
+    log('er','语音签名失败：'+e.message);asrSetState('签名失败','#ff8a95');asrStop(true);return;
+  }
+  const ws=new WebSocket(cfg.ws_url);ws.binaryType='arraybuffer';asr.ws=ws;
+  ws.onopen=async()=>{
+    asrSetState('监听中…','#a8f0c8');
+    voiceLog('状态','已连接腾讯云，开始采集','#a8f0c8');
+    try{await asrMic();}catch(e){log('er','麦克风打开失败：'+e.message);voiceLog('错误','麦克风打开失败：'+e.message,'#ff8a95');asrStop(true);}
+  };
+  ws.onmessage=(ev)=>{
+    let m;try{m=JSON.parse(ev.data);}catch{return;}
+    if(m.code!==0){log('er','语音识别错误 '+m.code+' '+(m.message||''));voiceLog('错误',m.code+' '+(m.message||''),'#ff8a95');asrSetState('识别错误','#ff8a95');return;}
+    if(m.final===1){log('sy','语音流已结束');voiceLog('状态','音频流结束','#5b6a80');asrStop();return;}
+    const r=m.result;
+    if(!r)return;
+    if(r.slice_type===0){$('voiceAsrLive').textContent='';return;}
+    if(!r.voice_text_str)return;
+    if(r.slice_type===1){$('voiceAsrLive').textContent='正在识别：'+r.voice_text_str;return;}
+    if(r.slice_type===2){
+      $('voiceAsrLive').textContent='';
+      voiceLog('稳态',r.voice_text_str,'#e2e8f0');
+      asrDispatch(r.voice_text_str);
+    }
+  };
+  ws.onerror=()=>{log('er','语音 WebSocket 错误');asrSetState('连接错误','#ff8a95');};
+  ws.onclose=()=>{if(asr.on)asrStop();};
+}
+
+function asrStop(keepUi){
+  asr.on=false;
+  try{if(asr.proc){asr.proc.disconnect();asr.proc.onaudioprocess=null;}}catch(e){}
+  try{if(asr.ctx)asr.ctx.close();}catch(e){}
+  try{if(asr.stream)asr.stream.getTracks().forEach(t=>t.stop());}catch(e){}
+  try{if(asr.ws&&asr.ws.readyState<=1)asr.ws.close();}catch(e){}
+  asr.proc=asr.ctx=asr.stream=asr.ws=null;asr.pend=new Int16Array(0);
+  $('btnVoiceMic').textContent='🎤 语音指令';
+  if(!keepUi)asrSetState('已停止');
+}
+$('btnVoiceMic').onclick=()=>{
+  if(asr.on){
+    if(asr.ws&&asr.ws.readyState===1)asr.ws.send(JSON.stringify({type:'end'}));
+    setTimeout(()=>asrStop(),300);
+  }else asrStart();
+};
+$('btnVoiceLogClear').onclick=()=>{
+  $('voiceAsrLog').textContent='';
+  $('voiceAsrLive').textContent='';
+  $('voiceObservation').textContent='';
+  $('voiceObservation').hidden=true;
+};
+if(!window.isSecureContext)$('voiceAsrHint').style.display='block';
+if(location.protocol==='http:'){
+  const bar=$('secureBar');
+  if(bar)bar.style.display='flex';
+  const sw=$('secureSwitch');
+  if(sw)sw.href='https://'+location.host+location.pathname+location.search;
+}
+
+
+/* SECTION: upgrade */
+function md5(buffer){
+  const bytes=new Uint8Array(buffer);
+  const n=bytes.length;
+  const withPad=((n+8)>>6<<6)+64;
+  const buf=new Uint8Array(withPad);
+  buf.set(bytes);buf[n]=0x80;
+  const dv=new DataView(buf.buffer);
+  dv.setUint32(withPad-8,(n<<3)>>>0,true);
+  dv.setUint32(withPad-4,Math.floor(n/536870912),true);
+  const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const K=new Int32Array(64);
+  for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296)|0;
+  let a0=0x67452301|0,b0=0xefcdab89|0,c0=0x98badcfe|0,d0=0x10325476|0;
+  const M=new Int32Array(16);
+  for(let off=0;off<withPad;off+=64){
+    for(let i=0;i<16;i++)M[i]=dv.getInt32(off+i*4,true);
+    let A=a0,B=b0,C=c0,D=d0;
+    for(let i=0;i<64;i++){
+      let F,g;
+      if(i<16){F=(B&C)|(~B&D);g=i;}
+      else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)%16;}
+      else if(i<48){F=B^C^D;g=(3*i+5)%16;}
+      else{F=C^(B|~D);g=(7*i)%16;}
+      F=(F+A+K[i]+M[g])|0;
+      A=D;D=C;C=B;
+      const s=S[i];
+      B=(B+((F<<s)|(F>>>(32-s))))|0;
+    }
+    a0=(a0+A)|0;b0=(b0+B)|0;c0=(c0+C)|0;d0=(d0+D)|0;
+  }
+  let out='';
+  for(const v of[a0,b0,c0,d0]){
+    for(let i=0;i<4;i++)out+=((v>>>(i*8))&255).toString(16).padStart(2,'0');
+  }
+  return out;
+}
+function b64(bytes){
+  let s='';
+  const CH='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  for(let i=0;i<bytes.length;i+=3){
+    const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0;
+    s+=CH[a>>2]+CH[((a&3)<<4)|(b>>4)]+(i+1<bytes.length?CH[((b&15)<<2)|(c>>6)]:'=')+(i+2<bytes.length?CH[c&63]:'=');
+  }
+  return s;
+}
+function upgDrone(){return drones[+$('upgSel').value||0];}
+$('upgSel').onchange=()=>refreshUpgPanel();
+$('btnUpgInfo').onclick=()=>send(upgDrone(),'UPG,INFO');
+$('upgFile').addEventListener('change',ev=>{
+  const file=ev.target.files&&ev.target.files[0];
+  if(!file)return;
+  if(file.size>256*1024*1024){log('er','文件超过载荷上限 256MB');ev.target.value='';return;}
+  const d=upgDrone();
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const buf=rd.result;
+    const sum=md5(buf);
+    d.upg={bytes:new Uint8Array(buf),size:file.size,md5:sum,name:file.name,chunk:2048,seqTotal:0,acked:0,sending:false,done:false};
+    d.upgFileinfo=file.name+' · '+(file.size/1048576).toFixed(2)+' MB · md5 '+sum.slice(0,8)+'…';
+    log('sy','已计算文件 MD5：'+sum,d);
+    refreshUpgPanel();
+  };
+  rd.readAsArrayBuffer(file);
+  ev.target.value='';
+});
+$('btnUpgStart').onclick=()=>{
+  const d=upgDrone();
+  const u=d.upg;
+  if(!u||u.sending)return;
+  confirmAction('确认上传新程序 · '+d.name,'将把「'+u.name+'」分片上传到该机并替换待启动程序（MD5 校验通过才生效，重启后应用）。',()=>{
+    u.seqTotal=Math.ceil(u.size/u.chunk);u.acked=0;u.sending=true;u.done=false;u.nextSeq=0;u.inflight=0;u.tries={};u.begun=false;u.endSent=false;
+    send(d,'UPG,BEGIN,'+u.size+','+u.md5+','+u.chunk);
+    refreshUpgPanel();
+  });
+};
+$('btnUpgAbort').onclick=()=>{
+  const d=upgDrone();
+  send(d,'UPG,ABORT');
+  upgFinish(d,false);
+};
+function upgFinish(d,ok){
+  const u=d.upg;
+  if(u){u.sending=false;u.done=ok;}
+  refreshUpgPanel();
+}
+function refreshUpgPanel(){
+  const d=upgDrone();
+  $('upgCur').textContent=d.upgCur;
+  $('upgFileinfo').textContent=d.upgFileinfo;
+  $('btnUpgStart').disabled=!d.upg||d.upg.sending||d.upg.done;
+  $('btnUpgAbort').disabled=!d.upg||!d.upg.sending;
+  $('upgProg').style.width=(d.upg&&d.upg.prog?d.upg.prog:0)+'%';
+}
+function upgPump(d){
+  const u=d.upg;
+  if(!u||!u.sending||u.begun!==true)return;
+  const now=Date.now();
+  while(u.inflight<4&&u.nextSeq<u.seqTotal){
+    const seq=u.nextSeq++;
+    upgSendChunk(d,seq);
+    u.inflight++;
+  }
+  if(u.tries){
+    for(const k in u.tries){
+      const t=u.tries[k];
+      if(!t.ack&&now-t.at>3000){
+        if(t.n>=5){log('er','分片 '+k+' 重发超限，上传中止',d);send(d,'UPG,ABORT');upgFinish(d,false);return;}
+        t.n++;upgSendChunk(d,+k);
+      }
+    }
+  }
+  if(u.acked>=u.seqTotal&&!u.endSent){
+    u.endSent=true;
+    log('sy','全部分片已确认（'+u.acked+'/'+u.seqTotal+'），请求 MD5 校验…',d);
+    send(d,'UPG,END');
+  }
+}
+function upgSendChunk(d,seq){
+  const u=d.upg;
+  const off=seq*u.chunk;
+  const slice=u.bytes.subarray(off,Math.min(off+u.chunk,u.size));
+  if(!u.tries[seq])u.tries[seq]={n:0,ack:false,at:0};
+  u.tries[seq].at=Date.now();
+  send(d,'UPG,DATA,'+seq+','+b64(slice));
+}
+function onUpgAck(d,line){
+  const u=d.upg;
+  if(!u||!u.sending)return;
+  const seq=+line.split(',')[2];
+  const t=u.tries[seq];
+  if(t&&!t.ack){t.ack=true;u.acked++;u.inflight=Math.max(0,u.inflight-1);
+    u.prog=Math.round(u.acked/u.seqTotal*100);
+    if(d===upgDrone())$('upgProg').style.width=u.prog+'%';
+  }
+  upgPump(d);
+}
+function onUpg(d,f){
+  const u=d.upg;
+  if(f[1]==='I'&&f[2]==='OK'){
+    d.upgCur='md5 '+f[3].slice(0,8)+'… · '+(+f[4]/1048576).toFixed(2)+' MB';
+    refreshUpgPanel();
+    return;
+  }
+  if(f[1]==='B'&&f[2]==='OK'){
+    if(u){u.begun=true;log('sy','载荷已就绪，开始传输 '+u.seqTotal+' 片',d);upgPump(d);}
+    return;
+  }
+  if(f[1]==='E'){
+    if(f[2]==='OK'){log('sy','校验通过，新程序已落成待应用（重启后生效）',d);if(u)u.prog=100;if(d===upgDrone())$('upgProg').style.width='100%';upgFinish(d,true);}
+    else{log('er','升级失败：'+f.slice(2).join(','),d);upgFinish(d,false);}
+    return;
+  }
+  if(f[1]==='X'&&f[2]==='OK'){log('sy','升级已中止',d);return;}
+  if(f[1]==='ERR'){log('er','升级错误：'+f.slice(2).join(','),d);if(u&&u.sending)upgFinish(d,false);return;}
+}
+setInterval(()=>{drones.forEach(upgPump);},500);
+
+/* SECTION: connection */
+function stopDrone(d){
+  d.wantConn=false;
+  if(d.i===0)showAircraft1FlightStatus(d,false);
+  if(d.retryTimer){clearTimeout(d.retryTimer);d.retryTimer=null;}
+  if(d.ws){try{d.ws.close();}catch(e){}d.ws=null;}
+  if(d.simTimer){clearInterval(d.simTimer);d.simTimer=null;}
+  if(d.statTimer){clearInterval(d.statTimer);d.statTimer=null;}
+  if(d.hbTimer){clearInterval(d.hbTimer);d.hbTimer=null;}
+  d.mode='off';d.mapOn=false;d.visOn=false;d.devOnline=false;d.payloadPresenceAt=0;clearAircraftTelemetry(d);
+  refreshFleet();refreshTargets();if(d.i===sel){refreshTop();refreshPanels();}
+}
+function startPolling(d){
+  if(d.statTimer)clearInterval(d.statTimer);
+  d.statTimer=setInterval(()=>{
+    if(d.mode==='off')return;
+    if(d.mapOn)send(d,'MAP,STAT');
+    send(d,'VIS,STAT');
+    if(d.viaRelay&&d.devOnline&&d.ws?.readyState===1)d.ws.send(ATTITUDE_STAT+'STAT\n');
+  },2000);
+  // 应用层保活: 443 加密转发隧道 120s 无客户端数据会被服务端清理; 浏览器不主动发
+  // WS ping, 后台标签页定时器又被节流 → 隧道被掐、网页频繁掉线、指令静默丢失。
+  // 每 25s 直发一条 VIS,STAT(载荷已知指令, 绕过 send() 日志过滤), 保证隧道有客户端流量。
+  // 不用 HB: 载荷不认识会回 ERROR:unknown 刷屏。
+  if(d.hbTimer)clearInterval(d.hbTimer);
+  d.hbTimer=setInterval(()=>{
+    if(d.mode==='ws'&&d.ws&&d.ws.readyState===1){try{d.ws.send('VIS,STAT\n');}catch(e){}}
+  },25000);
+}
+function connectDrone(d,reconnect){
+  if(!reconnect&&d.mode!=='off'){stopDrone(d);log('sy','已断开',d);return;}
+  let url=d.url.trim();
+  if(!/^wss?:\/\//.test(url)){log('er','地址需以 ws:// 或 wss:// 开头',d);return;}
+  let endpoint;
+  try{endpoint=new URL(url);}catch(e){log('er','WebSocket 地址无效',d);return;}
+  const viaRelay=endpoint.port==='8770'||(endpoint.pathname==='/ws'&&endpoint.searchParams.get('port')==='8770');
+  // 腾讯云中转(8770): 按机号配对 App 桥接。地址未带 role= 时自动补 role=web&drone=N(1基)。
+  if(viaRelay&&!endpoint.searchParams.has('role')){
+    url+=(url.includes('?')?'&':'?')+'role=web&drone='+(d.i+1);
+  }
+  if(location.protocol==='https:')url=secureUrl(url);
+  if(location.protocol==='https:'&&url.startsWith('ws://')){
+    log('er','HTTPS 页面禁止明文 ws://，请把地址改为 wss://（首次需在新标签页打开 https://主机:端口 信任证书）',d);
+    return;
+  }
+  // 访问令牌: 地址自带 ?token= 优先; 否则用全局令牌框(公网中转必填)
+  const gt=($('tokenInp')&&$('tokenInp').value.trim())||'';
+  if(gt&&!url.includes('token=')){
+    url+=(url.includes('?')?'&':'?')+'token='+encodeURIComponent(gt);
+  }
+  d.wantConn=true;
+  if(!reconnect&&d.retryTimer){clearTimeout(d.retryTimer);d.retryTimer=null;}
+  log('sy',(reconnect?'自动重连 ':'连接 ')+url.replace(/token=[^&]+/,'token=***')+' …',d);
+  let ws;
+  try{ws=new WebSocket(url);}catch(e){log('er','无法创建连接：'+e.message,d);scheduleReconnect(d);return;}
+  d.ws=ws;
+  d.viaRelay=viaRelay;
+  ws.onopen=()=>{
+    if(d.ws!==ws)return;
+    d.mode='ws';d.retryMs=1500;
+    log('sy',reconnect?'已自动重连':'已连接',d);
+    startPolling(d);send(d,'VIS,STAT');trkList(d);
+    refreshFleet();refreshTargets();if(d.i===sel){refreshTop();refreshPanels();}
+  };
+  ws.onmessage=ev=>{
+    if(d.ws===ws&&typeof ev.data==='string'){ev.data.split('\n').forEach(l=>onLine(d,l));}
+  };
+  ws.onerror=()=>{log('er','连接出错',d);};
+  ws.onclose=()=>{
+    if(d.ws!==ws)return;               // 已被新连接取代, 旧socket回调忽略
+    const wasOn=d.mode==='ws';
+    d.ws=null;
+    if(d.i===0)showAircraft1FlightStatus(d,false);
+    if(wasOn){
+      log('er','连接已断开',d);
+      // 只清连接态, 不动 wantConn(重连意图) —— stopDrone 会清意图, 这里不能用
+      if(d.statTimer){clearInterval(d.statTimer);d.statTimer=null;}
+      if(d.hbTimer){clearInterval(d.hbTimer);d.hbTimer=null;}
+      d.mode='off';d.mapOn=false;d.visOn=false;d.devOnline=false;d.payloadPresenceAt=0;clearAircraftTelemetry(d);
+      refreshFleet();refreshTargets();if(d.i===sel){refreshTop();refreshPanels();}
+    }
+    if(d.wantConn)scheduleReconnect(d); // 非手动断开 -> 自动重连
+  };
+}
+function scheduleReconnect(d){
+  if(!d.wantConn||d.retryTimer)return;
+  const delay=d.retryMs;
+  d.retryMs=Math.min(Math.round(d.retryMs*1.6),15000);
+  log('sy',Math.round(delay/1000)+'s 后自动重连…',d);
+  d.retryTimer=setTimeout(()=>{
+    d.retryTimer=null;
+    if(d.wantConn&&d.mode==='off')connectDrone(d,true);
+  },delay);
+}
+function simDrone(d){
+  if(d.mode==='sim'){stopDrone(d);log('sy','已退出演示',d);return;}
+  stopDrone(d);
+  d.mode='sim';d.lastHb=Date.now();d.simT=0;
+  if(autoMode){flightTargets.add(d.i);selectDrone(d.i,false);} // 演示机上线即自动勾选(与真实设备一致)
+  d.sim={mapPts:0,mapFrames:0,visRecv:0,visDet:0,sessPts:0,tracks:[{name:'示例航迹'+(d.i+1),pts:5+d.i,ts:0}],run:null,voice:'IDLE',upg:null};
+  log('sy','演示模式：模拟该机回包',d);
+  d.simTimer=setInterval(()=>simTick(d),250);
+  startPolling(d);
+  refreshFleet();refreshTargets();if(d.i===sel){refreshTop();refreshPanels();}
+}
+
+/* SECTION: simulator */
+function simHandle(d,line){
+  const s=d.sim;
+  setTimeout(()=>{
+    if(d.mode!=='sim'||d.sim!==s)return;
+    if(line==='MAP,START'){s.mapPts=0;s.mapFrames=0;onLine(d,'MAP,OK,START');}
+    else if(line==='MAP,STOP'){onLine(d,'MAP,OK,STOP,'+s.mapPts);}
+    else if(line==='MAP,STAT'){onLine(d,'MAP,OK,STAT,'+(d.mapOn?1:0)+','+s.mapFrames+','+s.mapPts);}
+    else if(line.startsWith('MAP,SAVE')){onLine(d,'MAP,OK,SAVE,'+s.mapPts);}
+    else if(line==='VIS,START'){onLine(d,'VIS,OK,START');}
+    else if(line==='VIS,STOP'){onLine(d,'VIS,OK,STOP');}
+    else if(line==='VIS,STAT'){onLine(d,'VIS,OK,STAT,'+(d.visOn?'running':'paused')+','+s.visRecv+','+s.visDet+',0,'+s.visDet+',image,0,0');}
+    else if(line.startsWith('TRK,')){simTrk(d,line);}
+    else if(line.startsWith('UPG,')){simUpg(d,line);}
+    else if(line==='TAKEOFF'){onLine(d,'OK');onLine(d,'FLT,2');onLine(d,'FLTMSG,起飞完成(演示)');}
+    else if(line==='LANDING'){onLine(d,'OK');onLine(d,'FLT,0');onLine(d,'FLTMSG,降落完成(演示)');}
+    else if(line==='GO_HOME'||line==='GO_HOME_RTK'){
+      onLine(d,'OK');onLine(d,'FLT,0');onLine(d,'FLTMSG,返航并降落完成(演示)');
+    }
+    else{onLine(d,'OK');}
+  },50);
+}
+function simTrk(d,line){
+  const f=line.split(',');
+  const rid=f[1],verb=f[2];
+  const s=d.sim;
+  const emit=x=>onLine(d,'TRK,'+rid+','+x);
+  if(verb==='BEGIN'){s.sessPts=0;emit('OK,0');}
+  else if(verb==='PUT'){
+    s.put={name:decName(f[3]||''),total:+f[4]||0,pts:0};
+    emit('OK,'+s.put.total);
+  }
+  else if(verb==='PTP'){
+    if(!s.put||decName(f[3]||'')!==s.put.name){emit('ERROR:noput');return;}
+    s.put.pts++;
+    emit('OK,'+f[4]);
+  }
+  else if(verb==='PTE'){
+    if(!s.put||decName(f[3]||'')!==s.put.name){emit('ERROR:noput');return;}
+    if(s.put.pts!==s.put.total){emit('ERROR:incomplete');return;}
+    const nm=s.put.name;
+    s.tracks=s.tracks.filter(t=>t.name!==nm);
+    s.tracks.push({name:nm,pts:s.put.total,ts:0});
+    s.put=null;
+    emit('OK,IMPORTED');
+  }
+  else if(verb==='CAPTURE'){
+    s.sessPts++;
+    emit('OK,'+(s.sessPts-1)+',32.0'+(100000+s.sessPts)+',118.7'+(200000+s.sessPts)+',30.00,-15.0,4');
+  }
+  else if(verb==='SAVE'){s.tracks.push({name:decName(f[3]||'未命名'),pts:s.sessPts,ts:0});emit('OK,'+s.sessPts);}
+  else if(verb==='LIST'){
+    emit('LISTOK,'+s.tracks.length+',0,'+s.tracks.length);
+    for(const t of s.tracks)emit('ITEM,'+encName(t.name)+','+t.pts+',0');
+    emit('LISTEND');
+  }
+  else if(verb==='DEL'){
+    const nm=decName(f[3]||'');
+    s.tracks=s.tracks.filter(t=>t.name!==nm);
+    emit('OK,1');
+  }
+  else if(verb==='EXEC'){
+    const nm=decName(f[3]||'');
+    const t=s.tracks.find(x=>x.name===nm);
+    if(!t){emit('ERROR:notfound');return;}
+    s.run={name:nm,total:t.pts,cur:0};
+    emit('OK,0,'+t.pts+',3.2');
+  }
+  else if(verb==='ABORT'){
+    if(s.run){s.run=null;emit('OK,0,user');onLine(d,'TRK,EVT,ABORT,0,0,');}
+    else emit('OK,0,idle');
+  }
+  else if(verb==='STAT'){
+    if(s.run)emit('OK,RUN,'+encName(s.run.name)+','+s.run.cur+','+s.run.total+',4');
+    else emit('OK,IDLE,,0,0,4');
+  }
+  else if(verb==='VOICE_LATEST'||verb==='VOICE'){
+    if(f[3]==='STATUS'){emit('OK,VOICE2,'+(s.voice||'IDLE')+',-,演示模式');}
+    else{
+      const map={PREPARE:'PREPARED',ASCEND:'READY',DEPART:'COMPLETE',FORM_FRONT:'COMPLETE',FORM_VERTICAL:'COMPLETE',FORM_ORIGIN:'COMPLETE',STOP:'IDLE'};
+      s.voice=map[f[3]]||s.voice;
+      if(f[3]==='PREPARE'||f[3]==='ASCEND')onLine(d,'FLT,2');
+      emit('OK,VOICE2,'+s.voice+','+(f[4]||'-')+',演示模式'+(f[5]?(' role='+f[5]):''));
+    }
+  }
+  else if(verb==='FOLLOW_DETECT'){
+    s.flwOn=true;s.flwEpoch=s.flwEpoch||String(Date.now());
+    emit('OK,QUEUED');onLine(d,'TRK,FOLLOW_EVT,DETECT_READY,0,'+s.flwEpoch);
+    if(!s.flwTimer){
+      s.flwTimer=setInterval(()=>{
+        if(!s.flwOn)return;
+        const t=Date.now()/1000;
+        const x=(0.35+0.1*Math.sin(t*0.7)).toFixed(4),y=(0.4+0.05*Math.cos(t*0.5)).toFixed(4);
+        onLine(d,'VDET,'+s.flwEpoch+','+(++s.flwFrame)+',30,1920,1080,1,7,0,'+Math.round(x*10000)+','+Math.round(y*10000)+',1200,2800,88');
+      },500);
+    }
+  }
+  else if(verb==='FOLLOW_DETECT_STOP'){s.flwOn=false;emit('OK,QUEUED');onLine(d,'TRK,FOLLOW_EVT,DETECT_STOPPED,0,'+(s.flwEpoch||'0'));}
+  else if(verb==='FOLLOW_START'){s.flwId=f[4];emit('OK,QUEUED,'+f[4]);}
+  else if(verb==='FOLLOW_STOP'){s.flwId=null;emit('OK,QUEUED');}
+  else if(verb==='FOLLOW_PING'){emit('OK');}
+  else if(verb==='FOLLOW_RECON'){emit('OK,QUEUED');}
+  else if(verb==='FOLLOW_STAT'){emit('OK,'+(s.flwEpoch||'0')+','+(s.flwOn?'1':'0')+','+(s.flwOn?'1':'0')+','+(s.flwId?'1':'0')+','+(s.flwId||'0')+',-,'+(s.flwFrame||0));}
+  else{emit('ERROR:unknown');}
+}
+function simUpg(d,line){
+  const f=line.split(',');
+  const verb=f[1];
+  const s=d.sim;
+  if(verb==='INFO'){onLine(d,'UPG,I,OK,d41d8cd98f00b204e9800998ecf8427e,12582912');}
+  else if(verb==='BEGIN'){s.upg={seen:0,total:0};onLine(d,'UPG,B,OK');}
+  else if(verb==='DATA'){
+    const seq=+f[2];
+    if(s.upg){s.upg.seen++;s.upg.total=Math.max(s.upg.total,seq+1);}
+    setTimeout(()=>onLine(d,'UPG,D,'+seq),30);
+  }
+  else if(verb==='END'){
+    if(s.upg&&s.upg.seen>=s.upg.total&&s.upg.total>0){onLine(d,'UPG,E,OK');}
+    else onLine(d,'UPG,E,ERR,incomplete');
+    s.upg=null;
+  }
+  else if(verb==='ABORT'){s.upg=null;onLine(d,'UPG,X,OK');}
+  else onLine(d,'UPG,ERR,verb');
+}
+function simTick(d){
+  d.simT++;
+  const s=d.sim;
+  if(d.simT%20===0)d.lastHb=Date.now();
+  if(d.simT%4===0){
+    onLine(d,'RTK,4,1,'+(28+d.i)+',1');
+    onLine(d,'FLT,'+(d.flight===2?2:0));
+    const t=d.simT*.02+d.i*1.57;
+    const r=.0008+.0004*d.i;
+    const lat=32.05+r*Math.sin(t);
+    const lon=118.78+r*1.4*Math.cos(t*.8);
+    const yaw=(Math.atan2(Math.cos(t*.8)*.8*r*1.4,-Math.sin(t)*r)*180/Math.PI+360)%360;
+    const boxPose=s.boxInspectionPose;
+    if(boxPose)onLine(d,'POS,'+boxPose.lat.toFixed(7)+','+boxPose.lon.toFixed(7)+','+boxPose.alt.toFixed(1)+','+boxPose.yaw.toFixed(0)+',4');
+    else onLine(d,'POS,'+lat.toFixed(7)+','+lon.toFixed(7)+','+(25+5*d.i+2*Math.sin(t*.5)).toFixed(1)+','+yaw.toFixed(0)+',4');
+  }
+  if(d.visOn&&d.simT%2===0){s.visRecv+=2;s.visDet+=2;}
+  if(d.mapOn&&d.simT%4===0){
+    s.mapFrames++;
+    if(s.mapFrames>4)s.mapPts+=Math.floor(Math.random()*40+10);
+  }
+  if(s.run&&d.simT%8===0){
+    s.run.cur++;
+    if(s.run.cur>=s.run.total){
+      onLine(d,'TRK,EVT,DONE,'+s.run.total+','+s.run.total+','+encName(s.run.name));
+      s.run=null;
+    }else{
+      onLine(d,'TRK,EVT,RUN,'+s.run.cur+','+s.run.total+','+encName(s.run.name));
+    }
+  }
+}
+
+/* SECTION: fleet UI */
+const fleetBar=$('fleetBar');
+function buildFleet(){
+  fleetBar.textContent='';
+  for(const d of drones){
+    const card=document.createElement('div');
+    card.className='slot';card.dataset.idx=d.i;
+    const r1=document.createElement('div');r1.className='r1';
+    const dot=document.createElement('span');dot.className='dot';dot.style.background=d.color;
+    const nm=document.createElement('span');nm.className='nm';nm.textContent=d.name;
+    const st=document.createElement('span');st.className='badge';st.dataset.role='conn';
+    r1.appendChild(dot);r1.appendChild(nm);r1.appendChild(st);
+    const r2=document.createElement('div');r2.className='r2';
+    const inp=document.createElement('input');inp.type='text';inp.value=d.url;inp.spellcheck=false;
+    inp.addEventListener('click',e=>e.stopPropagation());
+    inp.addEventListener('change',()=>{d.url=inp.value.trim();saveFleet();});
+    const bc=document.createElement('button');bc.className='mini';bc.dataset.role='connBtn';
+    bc.addEventListener('click',e=>{e.stopPropagation();selectDrone(d.i);connectDrone(d);});
+    const bs=document.createElement('button');bs.className='mini';bs.textContent='演示';
+    bs.addEventListener('click',e=>{e.stopPropagation();selectDrone(d.i);simDrone(d);});
+    r2.appendChild(inp);r2.appendChild(bc);r2.appendChild(bs);
+    const r3=document.createElement('div');r3.className='r3';
+    const fl=document.createElement('span');fl.dataset.role='flt';
+    const sat=document.createElement('span');sat.dataset.role='sat';
+    const hb=document.createElement('span');hb.dataset.role='hb';
+    const ps=document.createElement('span');ps.dataset.role='pos';
+    r3.appendChild(fl);r3.appendChild(sat);r3.appendChild(hb);r3.appendChild(ps);
+    card.appendChild(r1);card.appendChild(r2);card.appendChild(r3);
+    card.addEventListener('click',()=>selectDrone(d.i));
+    fleetBar.appendChild(card);
+    d.ui={card,st,bc,fl,sat,hb,ps,nm};
+  }
+  const ops=document.createElement('div');ops.className='ops';
+  const b1=document.createElement('button');b1.className='mini';b1.textContent='全部连接';
+  b1.onclick=()=>{drones.forEach(d=>{if(d.mode==='off')connectDrone(d);});};
+  const b2=document.createElement('button');b2.className='mini';b2.textContent='全部断开';
+  b2.onclick=()=>{drones.forEach(stopDrone);};
+  const b3=document.createElement('button');b3.className='mini';b3.textContent='演示×4';
+  b3.onclick=()=>{
+    const anySim=drones.some(d=>d.mode==='sim');
+    drones.forEach(d=>{if(anySim){if(d.mode==='sim')simDrone(d);}else if(d.mode==='off')simDrone(d);});
+  };
+  ops.appendChild(b1);ops.appendChild(b2);ops.appendChild(b3);
+  fleetBar.appendChild(ops);
+}
+function refreshFleet(){
+  window.m3AiRefreshTransport?.();
+  const fltNames={0:'地面·停',1:'地面·转',2:'空中'};
+  for(const d of drones){
+    if(!d.ui)continue;
+    d.ui.card.classList.toggle('sel',d.i===sel);
+    d.ui.nm.textContent=d.name;
+    const st=d.ui.st;
+    st.className='badge';
+    st.title='';
+
+    const now=Date.now();
+    const appData=appTelemetryOnline(d,now);
+    const independent=standalonePayloadOnline(d,now);
+    if(d.mode==='ws'){
+      if(appData){
+        st.textContent=d.viaRelay?'设备在线':'载荷直连';
+        st.classList.add('live');
+      }else if(independent){
+        st.textContent=d.devOnline?'机载在线 · 等待遥测':'机载在线 · App 未连';
+        st.title=d.devOnline?'机载程序已上报，等待 App 转发遥测':'机载程序已上报，打开遥控器 App 后才可通过中转控制';
+        st.classList.add('sim');
+      }else if(d.viaRelay&&d.devOnline){
+        st.textContent='App 已连 · 等待机载';
+        st.title='App 已接入中转，正在等待该机的心跳或遥测';
+      }else{
+        st.textContent=d.viaRelay?'App 未连接':'等待机载';
+        st.title=d.viaRelay?'中转已连接，暂无该机 App 或机载回报':'等待载荷实际回报';
+      }
+    }else if(d.mode==='sim'){
+      st.textContent='演示';st.classList.add('sim');
+    }else{
+      st.textContent='未连接';
+    }
+    d.ui.bc.textContent=d.mode==='off'?'连接':'断开';
+    d.ui.fl.textContent='飞行:'+(d.flight>=0?(fltNames[d.flight]||d.flight):'—');
+    d.ui.fl.style.color=d.flight===2?'#2fe7a9':(d.flight===1?'#ffb648':'');
+    const solShort={0:'无解',1:'单点',2:'差分',4:'固定',5:'浮点'};
+    d.ui.sat.textContent='RTK:'+(d.rtk?(solShort[d.rtk.sol]||('解'+d.rtk.sol)):'—')+' '+(d.rtk?d.rtk.sat:'—')+'星';
+    d.ui.sat.style.color=d.rtk&&d.rtk.fix?'#2fe7a9':'';
+
+    const shownHeartbeat=d.mode==='sim'?d.lastHb:Math.max(appData?d.lastHb:0,independent?d.payloadPresenceAt:0);
+    d.ui.hb.textContent='心跳:'+(shownHeartbeat?Math.max(0,Math.floor((now-shownHeartbeat)/1000))+'s':'—');
+    d.ui.hb.style.color=shownHeartbeat?'#2fe7a9':'';
+    const located=hasLivePosition(d,now);
+    d.ui.ps.textContent='位置:'+(located?'正常':(aircraftHasPresence(d,now)?'无有效定位':'—'));
+    d.ui.ps.style.color=located?'#2fe7a9':'';
+
+  }
+}
+setInterval(()=>{refreshFleet();refreshPosReadout();applyFollow();mv.dirty=true;},1000);
+/* SECTION: flight targets UI */
+function buildTargets(){
+  const el=$('flightTargets');
+  el.textContent='';
+  for(const d of drones){
+    const chip=document.createElement('div');
+    chip.className='tchip';
+    chip.style.color=d.color;
+    const dot=document.createElement('span');dot.className='dot';dot.style.background=d.color;
+    const nm=document.createElement('span');nm.textContent=d.name;
+    const st=document.createElement('small');
+    chip.appendChild(dot);chip.appendChild(nm);chip.appendChild(st);
+    chip.onclick=()=>{
+      autoMode=false;
+      if(flightTargets.has(d.i))flightTargets.delete(d.i);
+      else flightTargets.add(d.i);
+      refreshTargets();mv.dirty=true;
+    };
+    el.appendChild(chip);
+    d.chip={el:chip,st};
+  }
+  const all=document.createElement('div');
+  all.className='tchip';all.style.color='#dde6f2';
+  const anm=document.createElement('span');anm.textContent='全选';
+  all.appendChild(anm);
+  all.onclick=()=>{
+    autoMode=false;
+    if(flightTargets.size===4)flightTargets.clear();
+    else for(let i=0;i<4;i++)flightTargets.add(i);
+    refreshTargets();mv.dirty=true;
+  };
+  el.appendChild(all);
+}
+function refreshTargets(){
+  for(const d of drones){
+    if(!d.chip)continue;
+    d.chip.el.classList.toggle('on',flightTargets.has(d.i));
+    d.chip.el.classList.toggle('off',d.mode==='off');
+    d.chip.st.textContent=d.mode==='ws'?(!d.viaRelay?'直连':(d.devOnline?'在线':'无设备')):(d.mode==='sim'?'演示':'离线');
+  }
+  // 目标集合变化 -> 全部多机面板跟着重画
+  refreshMapRows();refreshVisRows();refreshTrkRows();refreshVoiceRows();renderTrkLists();
+}
+function selectDrone(i,manual=true){
+  // 手动点选: 退出自动跟随, 并保证点谁至少能控谁;
+  // 自动跟随/初始化调用传 manual=false, 只切焦点不勾选。
+  if(manual){autoMode=false;flightTargets.add(i);}
+  sel=i;
+  refreshFleet();refreshTargets();refreshTop();refreshPanels();refreshPosReadout();
+  mv.dirty=true;
+}
+// 顶部独立状态条已移除(v10): 四机全状态统一在下方机位卡片排显示, 避免两排重复
+function buildTopFleet(){}
+function refreshTop(){
+  $('selName').textContent=drones[sel].name;
+}
+function refreshPanels(){
+  refreshMapRows();refreshVisRows();refreshTrkRows();refreshVoiceRows();refreshUpgPanel();renderTrkLists();
+  $('armChk').checked=armed;
+  ['btnTakeoff','btnLanding','btnHome','btnHomeRtk','btnFlyTo','btnFwd','btnBack','btnLeft','btnRight'].forEach(id=>{$(id).disabled=!armed;});
+}
+// 建图多机行: 每目标机一行(点数/帧/状态)
+function refreshMapRows(){
+  const el=$('mapRows');
+  el.textContent='';
+  const ts=targetDrones();
+  if(!ts.length){const h=document.createElement('div');h.className='hint';h.textContent='未勾选目标机';el.appendChild(h);return;}
+  for(const d of ts){
+    const row=document.createElement('div');row.className='kv';
+    const left=document.createElement('span');left.textContent=d.name;left.style.color=d.color;
+    const right=document.createElement('b');
+    right.textContent=d.mode==='off'?'离线':(d.mapPts+' 点 · '+d.mapFrames+' 帧 · '+(d.mapOn?'运行中':'停止'));
+    right.style.color=d.mapOn?'#2fe7a9':'';
+    row.appendChild(left);row.appendChild(right);
+    el.appendChild(row);
+  }
+}
+// 检测多机行
+function refreshVisRows(){
+  const el=$('visRows');
+  el.textContent='';
+  const ts=targetDrones();
+  if(!ts.length){const h=document.createElement('div');h.className='hint';h.textContent='未勾选目标机';el.appendChild(h);return;}
+  for(const d of ts){
+    const row=document.createElement('div');row.className='kv';
+    const left=document.createElement('span');left.textContent=d.name;left.style.color=d.color;
+    const right=document.createElement('b');
+    right.textContent=d.mode==='off'?'离线':((d.visOn?'运行':'停止')+' · 收/检 '+d.visFrames+' · 丢/框 '+d.visBoxes+' · '+d.visStream);
+    right.style.color=d.visOn?'#2fe7a9':'';
+    row.appendChild(left);row.appendChild(right);
+    el.appendChild(row);
+  }
+}
+
+/* SECTION: controls */
+$('btnMapOn').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  ts.forEach(d=>send(d,'MAP,START'));
+};
+$('btnMapOff').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  ts.forEach(d=>send(d,'MAP,STOP'));
+};
+$('btnMapSave').onclick=()=>{targetDrones().forEach(d=>send(d,'MAP,SAVE'));};
+$('btnVisOn').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  ts.forEach(d=>send(d,'VIS,START'));
+};
+$('btnVisOff').onclick=()=>{
+  const ts=targetDrones();
+  if(!ts.length){log('er','未勾选目标机');return;}
+  ts.forEach(d=>send(d,'VIS,STOP'));
+};
+$('btnVisStat').onclick=()=>{targetDrones().forEach(d=>send(d,'VIS,STAT'));};
+$('armChk').onchange=e=>{
+  armed=e.target.checked;
+  refreshPanels();
+  log('sy',armed?'飞行指令已解锁（作用于勾选目标）':'飞行指令已锁定');
+};
+/* SECTION: confirm */
+let cfmCb=null;
+function confirmAction(title,text,cb,acceptLabel='确认执行'){
+  $('cfmYes').textContent=acceptLabel;
+  $('cfmTitle').textContent=title;
+  $('cfmText').textContent=text;
+  cfmCb=cb;
+  $('cfm').classList.add('show');
+}
+function confirmFlight(title,text,cmd){
+  confirmAction(title+' → '+targetNames(),text+' 目标：'+targetNames()+'。',()=>{sendTargets(cmd);});
+}
+$('cfmNo').onclick=()=>{$('cfm').classList.remove('show');cfmCb=null;};
+$('cfmYes').onclick=()=>{$('cfm').classList.remove('show');if(cfmCb)cfmCb();cfmCb=null;};
+$('btnTakeoff').onclick=()=>confirmFlight('确认起飞','将向勾选的各机下发起飞指令（TAKEOFF）。请确认现场空域安全、桨叶区域无人。','TAKEOFF');
+$('btnLanding').onclick=()=>confirmFlight('确认降落','将向勾选的各机下发降落指令（LANDING）。载荷已配置自动确认降落保护。','LANDING');
+$('btnHome').onclick=()=>confirmFlight('确认返航','将执行返航并降落（GO_HOME）：各机飞回自己的起飞点后自动降落。','GO_HOME');
+$('btnHomeRtk').onclick=()=>confirmFlight('确认RTK精准返航','将执行 RTK 精准返航（GO_HOME_RTK），需要各机 RTK 固定解。','GO_HOME_RTK');
+$('btnFlyTo').onclick=()=>confirmFlight('确认飞往目标','将飞往各机载荷配置中预设的目标坐标（FLY_TO_TARGET）。','FLY_TO_TARGET');
+$('btnFwd').onclick=()=>sendTargets('MOVE_FORWARD');
+$('btnBack').onclick=()=>sendTargets('MOVE_BACKWARD');
+$('btnLeft').onclick=()=>sendTargets('MOVE_LEFT');
+$('btnRight').onclick=()=>sendTargets('MOVE_RIGHT');
+$('btnPitchUp').onclick=()=>sendGimbalTargets('PITCH_UP');
+$('btnPitchDown').onclick=()=>sendGimbalTargets('PITCH_DOWN');
+$('btnRecenter').onclick=()=>sendGimbalTargets('RECENTER');
+$('btnAllLand').onclick=()=>{
+  const online=drones.filter(d=>d.mode!=='off');
+  if(!online.length){log('er','没有已连接的机位');return;}
+  confirmAction('⛔ 全部降落','将向 '+online.map(d=>d.name).join('、')+' 依次下发降落指令（LANDING）。所有在场飞机都会降落。',()=>{
+    online.forEach(d=>send(d,'LANDING'));
+  });
+};
+
+/* SECTION: safety */
+// 安全监控: 机间三维距离矩阵 + 任务中 RTK 监视 + 自动中止。
+// 触发: ①执行任务(RUN)中该机 RTK 非固定解; ②任意两在线机间距 < 阈值。
+// 动作: 向涉事机发 TRK ABORT(载荷中止航迹并刹停), 停编排链, 红色告警。
+// 局限如实注明: 依赖网页在线; POS 1Hz 有滞后; 悬停由载荷 ABORT 语义保证。
+const safety={cooldown:{},lastAlert:''};
+function safetyThreshold(){return +$('safetyDist').value||2;}
+function dist3d(a,b){
+  const dN=(a.lat-b.lat)*111320;
+  const dE=(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180);
+  const dH=(a.alt||0)-(b.alt||0);
+  return Math.sqrt(dN*dN+dE*dE+dH*dH);
+}
+function taskRunning(d){
+  return d.trkEvt&&d.trkEvt.st==='RUN';
+}
+function safetyAbort(d,reason){
+  const now=Date.now();
+  if(safety.cooldown[d.i]&&now-safety.cooldown[d.i]<8000)return;  // 8s 冷却防重复轰炸
+  safety.cooldown[d.i]=now;
+  log('er','🛡 安全触发['+reason+'] → 自动中止任务',d);
+  if(d.mode!=='off'){
+    trkSend(d,'ABORT','','ABORT');
+  }
+  if(chState.run){chState.run=null;log('er','🛡 顺序编排链已停止');}
+}
+function safetyTick(){
+  const th=safetyThreshold();
+  const en=$('safetyEn').checked;
+  const live=drones.filter(d=>d.mode!=='off'&&d.pos&&Date.now()-d.posTime<5000);
+  const alerts=[];
+  // 0) 执行中数据失联: POS 超3s未更新 → 该机危险, 全场中止(防某台断链闷头飞)
+  for(const d of drones){
+    if(d.mode==='off'||!taskRunning(d))continue;
+    if(!d.pos||Date.now()-d.posTime>3000){
+      alerts.push(d.name+' 执行中位置失联>3s');
+      if(en){for(const x of drones){if(x.mode!=='off')safetyAbort(x,'失联全场停('+d.name+')');}}
+    }else if(d.posTs&&Math.abs(Date.now()-d.posTs)>2000){
+      alerts.push(d.name+' 位置时标滞后>2s(对时或链路异常)');
+    }
+  }
+  // 0b) 执行期 500ms STAT 提频轮询(位置+进度), 非执行期不额外占链路
+  for(const d of live){
+    if(taskRunning(d)&&d.mode==='ws'){
+      const rid=nextRid(d);d.trkPending[rid]='STATQ';send(d,'TRK,'+rid+',STAT');
+    }
+  }
+  // 1) 机间距离矩阵 + 近距触发(不论是否在任务中, 近距一律告警; 自动中止只在有任务时发)
+  let minPair=null;
+  for(let i=0;i<live.length;i++){
+    for(let j=i+1;j<live.length;j++){
+      const a=live[i],b=live[j];
+      const dd=dist3d(a.pos,b.pos);
+      if(!minPair||dd<minPair.d)minPair={a,b,d:dd};
+      if(dd<th){
+        alerts.push(a.name+'↔'+b.name+' 间距 '+dd.toFixed(1)+'m < '+th+'m');
+        if(en){
+          if(taskRunning(a))safetyAbort(a,'近距'+dd.toFixed(1)+'m');
+          if(taskRunning(b))safetyAbort(b,'近距'+dd.toFixed(1)+'m');
+          // 即使无任务也刹停正在平移的机器: ABORT 对 idle 无害
+          if(!taskRunning(a)&&a.flight===2)safetyAbort(a,'近距'+dd.toFixed(1)+'m');
+          if(!taskRunning(b)&&b.flight===2)safetyAbort(b,'近距'+dd.toFixed(1)+'m');
+        }
+      }else if(dd<Math.max(5,th*1.6)&&(taskRunning(a)||taskRunning(b))){
+        alerts.push('⚠ '+a.name+'↔'+b.name+' 预警间距 '+dd.toFixed(1)+'m');
+      }
+    }
+  }
+  // 2) 任务中 RTK 监视
+  for(const d of live){
+    if(taskRunning(d)&&(!d.rtk||!d.rtk.fix)){
+      alerts.push(d.name+' 任务中 RTK 非固定解');
+      if(en)safetyAbort(d,'RTK异常');
+    }
+  }
+  // 告警条
+  const al=$('safetyAlert');
+  const badge=$('safetyBadge');
+  if(alerts.length){
+    al.style.display='';
+    al.textContent='⛔ '+alerts.join('；')+(en?'（已自动中止）':'（自动中止已关闭，仅告警）');
+    badge.textContent='告警';badge.className='badge dead';
+    const key=alerts.join('|');
+    if(key!==safety.lastAlert){safety.lastAlert=key;log('er','🛡 '+alerts.join('；'));}
+  }else{
+    al.style.display='none';
+    safety.lastAlert='';
+    if(live.length>=2&&minPair){
+      badge.textContent='正常 · 最近 '+minPair.d.toFixed(1)+'m';
+      badge.className='badge '+(minPair.d<th*2?'sim':'live');
+    }else{
+      badge.textContent=live.length?'正常':'等待定位';
+      badge.className='badge '+(live.length?'live':'');
+    }
+  }
+  renderDistMatrix(live,th);
+  renderPosDist(th);
+  renderRtkWatch();
+}
+// 定位面板的机间距离条: 全部两两组合按距离升序, 最近一对加粗置顶;
+// 颜色阈值与安全监控一致(红<阈值, 黄<2倍阈值); 定位>5s 的机器不参与。
+
+function renderPosDist(th){
+  const el=$('posDist'),badge=$('fleetNearest');
+  if(!el||!badge)return;
+  const now=Date.now();
+  const real=drones.filter(d=>d.mode==='ws'&&aircraftHasPresence(d,now));
+  const online=real.length?real:drones.filter(d=>d.mode==='sim');
+  const live=online.filter(d=>hasLivePosition(d,now));
+  const pairs=[];
+  for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){
+    pairs.push({a:live[i],b:live[j],d:dist3d(live[i].pos,live[j].pos)});
+  }
+  pairs.sort((x,y)=>x.d-y.d);
+  const nearest=pairs[0];
+  badge.className='badge';
+  badge.textContent='最近间距 '+(online.length===1?'999':nearest?nearest.d.toFixed(1)+' m':'—');
+  badge.title=online.length===1?'单机在线时显示 999':'按最新有效定位计算，含当前上报高差';
+  el.textContent='';
+  if(!nearest){
+    const hint=document.createElement('span');
+    hint.className='hint';
+    hint.textContent=online.length===1?'单机在线':online.length>1?'等待至少 2 架飞机定位':'暂无在线飞机';
+    el.appendChild(hint);
+    return;
+  }
+  for(const [index,p] of pairs.entries()){
+    const chip=document.createElement('span');
+    chip.style.cssText='padding:3px 8px;border:1px solid var(--line);border-radius:6px;font-variant-numeric:tabular-nums';
+    if(p.d<th)chip.style.cssText+=';background:#3a1220;color:#ff5d6c';
+    else if(p.d<th*2)chip.style.cssText+=';background:#33260e;color:#ffb648';
+    if(index===0)chip.style.fontWeight='700';
+    chip.textContent=(index===0?'最近 ':'')+p.a.name+'↔'+p.b.name+' '+p.d.toFixed(1)+' m';
+    el.appendChild(chip);
+  }
+}
+function renderDistMatrix(live,th){
+  const el=$('distMatrix');
+  el.textContent='';
+  if(live.length<2){
+    const h=document.createElement('div');h.className='hint';
+    h.textContent='至少 2 台在线且有定位才计算间距（当前 '+live.length+' 台）';
+    el.appendChild(h);return;
+  }
+  const tb=document.createElement('table');
+  tb.style.cssText='border-collapse:collapse;font-size:12px;width:100%';
+  const hr=document.createElement('tr');
+  const corner=document.createElement('th');corner.style.cssText='padding:4px 6px';
+  hr.appendChild(corner);
+  for(const d of live){
+    const thc=document.createElement('th');
+    thc.style.cssText='padding:4px 6px;color:'+d.color;
+    thc.textContent=d.name;
+    hr.appendChild(thc);
+  }
+  tb.appendChild(hr);
+  for(const a of live){
+    const tr=document.createElement('tr');
+    const rh=document.createElement('th');
+    rh.style.cssText='padding:4px 6px;text-align:left;color:'+a.color;
+    rh.textContent=a.name;
+    tr.appendChild(rh);
+    for(const b of live){
+      const td=document.createElement('td');
+      td.style.cssText='padding:4px 6px;text-align:center;border:1px solid var(--line);font-variant-numeric:tabular-nums';
+      if(a===b){td.textContent='—';td.style.color='#3a4a63';}
+      else{
+        const dd=dist3d(a.pos,b.pos);
+        td.textContent=dd.toFixed(1);
+        if(dd<th){td.style.cssText+=';background:#3a1220;color:#ff5d6c;font-weight:700';}
+        else if(dd<th*2){td.style.cssText+=';background:#33260e;color:#ffb648';}
+        else{td.style.color='#dde6f2';}
+      }
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+  el.appendChild(tb);
+}
+function renderRtkWatch(){
+  const el=$('rtkWatch');
+  el.textContent='';
+  const ts=drones.filter(d=>d.mode!=='off');
+  if(!ts.length){const h=document.createElement('div');h.className='hint';h.textContent='无在线机';el.appendChild(h);return;}
+  for(const d of ts){
+    const row=document.createElement('div');row.className='kv';
+    const left=document.createElement('span');left.textContent=d.name;left.style.color=d.color;
+    const right=document.createElement('b');
+    const run=taskRunning(d);
+    const fix=d.rtk&&d.rtk.fix;
+    right.textContent=(run?'任务中':'待机')+' · '+(fix?'固定解✓':'非固定解')+(run&&!fix?' ⛔':'');
+    right.style.color=run&&!fix?'#ff5d6c':(fix?'#2fe7a9':'#ffb648');
+    row.appendChild(left);row.appendChild(right);
+    el.appendChild(row);
+  }
+}
+setInterval(safetyTick,500);  // 提频: 3m硬停滞后 1s→0.5s(2m/s下约1m位移)
+
+/* SECTION: init */
+try{
+  // 首次打开自动填内置中转令牌(与 App 桥接同一令牌); 用户改过则沿用用户值
+  const tk=localStorage.getItem('m3token')||'4a5ac7399a1b316586f4ac288101b20b';
+  $('tokenInp').value=tk;
+  $('tokenInp').addEventListener('change',()=>{try{localStorage.setItem('m3token',$('tokenInp').value.trim());}catch(e){}});
+}catch(e){}
+buildFleet();
+buildTargets();
+buildChTargets();
+buildTopFleet();
+selectDrone(0,false);
+if(location.protocol==='https:'){
+  log('sy','HTTPS 页面：8770 中转与 18766~18769 直连会自动改走本页 443 的加密转发（wss://本页IP/ws?port=…），无需额外信任端口证书；只有 192.168.137.x:8766 这类局域网明文地址在 HTTPS 下不可用，需要的话用 http 打开本页或改用 frp 端口。');
+}
+log('sy','多机平台就绪。飞行卡片顶部勾选目标机（可多选/全选），飞行/云台/建图/检测/航迹/语音全部作用于勾选机；状态按机逐行显示。地图默认跟随全部并自动缩放。升级面板单独选机。');
+log('sy','打开页面自动接通中转链路并显示各机真实在线状态；控制目标默认不勾选，设备上线后自动选中（手动选过目标后不再自动跟随）。');
+window.addEventListener('resize',()=>{mv.dirty=true;});
+// 不再默认只连 1 号机: 凡地址指向中转(8770)的机位都接通链路, 在线状态按真实设备显示
+setTimeout(()=>{drones.forEach(d=>{if(d.mode==='off'&&/:8770(\/|$|\?)/.test(d.url))connectDrone(d);});},300);
+</script>
+<script>
+(() => {
+  const button=$('pilotPhotoWatch');
+  const status=$('pilotPhotoStatus');
+  const states={
+    ARMING:'正在读取相机状态，等待就绪。',
+    READY:'相机已就绪，请在遥控器上按一次快门。',
+    CAPTURING:'相机正在拍摄。',
+    OBSERVED:'已收到相机拍摄结束回执，照片请在遥控器相册查看。',
+    CAMERA_UNAVAILABLE:'载荷暂时读不到相机状态，请核对相机连接或当前任务。',
+    TIMEOUT:'等待期间未观察到完整的拍摄状态，请在遥控器相册核对。',
+    STOPPED:'载荷已停止等待相机回执。',
+    UNKNOWN:'载荷未找到本次相机回执请求。'
+  };
+  const pending=new Set(['ARMING','READY','CAPTURING']);
+  function online(d) { return d.mode==='ws' && d.ws?.readyState===1 && (!d.viaRelay||d.devOnline); }
+  function selected(d) { const targets=targetDrones(); return targets.length===1 && targets[0]===d; }
+  function stateOf(reply,id) {
+    if(reply?.[2]?.startsWith('ERROR:')){
+      const code=reply[2].slice(6);
+      throw Error(code==='busy' ? '载荷正在执行其他任务或等待另一张照片。' :
+        ['badcmd','unknown','unknownverb','verb'].includes(code) ? '该机载荷尚未接入人工拍照回执。' :
+        '载荷返回错误（'+code+'）。');
+    }
+    if(reply?.[2]!=='OK'||reply[3]!=='PHOTO'||reply[4]!==id||!Object.hasOwn(states,reply[5])){
+      throw Error('未收到本次请求的有效相机回执，请在遥控器相册核对。');
+    }
+    return reply[5];
+  }
+  button.onclick=()=>{
+    const targets=targetDrones();
+    if(targets.length!==1 || !online(targets[0])){
+      status.textContent='请只勾选一架在线真机。';
+      return;
+    }
+    const drone=targets[0], socket=drone.ws;
+    const valid=()=>online(drone)&&drone.ws===socket&&selected(drone);
+    confirmAction('等待相机回执 · '+drone.name, '请在状态显示相机已就绪后，操作遥控器拍照。',
+      async()=>{
+        if(!valid()){status.textContent='目标机或连接已改变，请重新确认。';return;}
+        button.disabled=true;
+        const id=randToken(), deadline=Date.now()+32000;
+        status.textContent=drone.name+' · 正在请求相机状态。';
+        try{
+          let reply=await chReq(drone,'PHOTO_WATCH',id);
+          if(!valid())throw Error('目标机或连接已改变。');
+          if(!reply)reply=await chReq(drone,'PHOTO_RECEIPT',id);
+          while(valid()){
+            const state=stateOf(reply,id);
+            status.textContent=drone.name+' · '+states[state];
+            if(!pending.has(state))return;
+            if(Date.now()>=deadline)throw Error('等待相机回执超时，请在遥控器相册核对。');
+            await new Promise(resolve=>setTimeout(resolve,400));
+            if(!valid())break;
+            reply=await chReq(drone,'PHOTO_RECEIPT',id);
+          }
+          throw Error('目标机或连接已改变。');
+        }catch(error){status.textContent=drone.name+' · '+error.message;}
+        finally{button.disabled=false;}
+      },'确认机号');
+  };
+})();
+</script>
+<script src="/box-inspection.js"></script>
+<script src="/ai-planner.js"></script>
+</body>
+</html>
