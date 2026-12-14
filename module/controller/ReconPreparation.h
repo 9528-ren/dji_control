@@ -25,7 +25,7 @@ class ReconTargetSelector {
     const VisualBox*best=nullptr;float score=-1;
     for(const auto&b:s.boxes){
       if(b.klass!=0||!std::isfinite(b.x)||!std::isfinite(b.y)||!std::isfinite(b.w)||!std::isfinite(b.h)||
-         b.w<=0||b.h<=0||b.confidence<0.25f||std::abs(b.x-0.5f)>0.4f||std::abs(b.y-0.5f)>0.4f)continue;
+         b.w<=0||b.h<=0||b.confidence<kMinBoxConfidence||std::abs(b.x-0.5f)>0.4f||std::abs(b.y-0.5f)>0.4f)continue;
       const float rank=0.70f*(1-std::min(1.f,std::hypot(b.x-0.5f,b.y-0.5f)/0.57f))+
                        0.30f*std::min(1.f,std::sqrt(b.w*b.h)/0.5f);
       if(rank>score){score=rank;best=&b;}

@@ -5,6 +5,7 @@
 
 #include <condition_variable>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <string>
 
@@ -12,6 +13,7 @@
 #include "mop/SelfUpgrade.h"
 #include "pipeline/Pipeline_M3Gimbal.h"
 #include "version.h"
+#include "vision/ObservationPreview.h"
 
 using namespace maicro;
 
@@ -65,6 +67,10 @@ static void initLog(const std::string &logFile) {
 
 // 用法: m3_widget_gimbal [配置文件] [日志文件]
 int main(int argc, char *argv[]) {
+  if (argc > 1 && std::strcmp(argv[1], "--preview-observation") == 0) {
+    return observation_preview::Run(argc, argv);
+  }
+
   std::string cfgPath = argc > 1 ? argv[1] : "cfg/m3_gimbal.cfg";
   std::string logFile = argc > 2 ? argv[2] : "log/m3_widget_gimbal.log";
 

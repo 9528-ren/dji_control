@@ -44,6 +44,7 @@ public:
   int64_t FlightControlConfirmLanding(void);
   int64_t FlightControlGoHome(void);
   int64_t EmergencyBrake(void) override;
+  int64_t CancelEmergencyBrake(void) override;
   int64_t FlyToPosition(const S_MaicroPosition &target,
                         float32_t minEnrouteHeight, uint8_t speed);
   uint8_t QueryFlyToMissionState(void) { return s_flyToMissionState; }
@@ -136,6 +137,7 @@ private:
  public:
   int64_t StartTrackPhoto() override;
   int TrackPhotoState() override;
+  CameraTargetRange ReadCameraTargetRange() override;
   int64_t CancelAutoLanding() override;
  private:
   bool fcSubscriptionReady_ = false;
@@ -144,6 +146,10 @@ private:
   bool gimbalNoCameraWarned_ = false;
   /** 上次探测本身失败(如相机管理模块初始化失败), 结果不可信, 不能当成"无相机" */
   bool gimbalProbeInconclusive_ = false;
+
+  /** PSDK 急停已下发但尚未取消。飞控在此状态下禁止水平摇杆动作, 因此任何
+   * 恢复飞行的路径都要先 CancelEmergencyBrake。 */
+  std::atomic<bool> emergencyBrakeLatched_{false};
 
   static std::atomic<uint8_t> s_flyToMissionState;
   static std::atomic<float32_t> s_flyToRemainDistance;

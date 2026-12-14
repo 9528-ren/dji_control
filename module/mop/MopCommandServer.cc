@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <cmath>
@@ -21,6 +22,31 @@ namespace maicro {
 thread_local NetBridge *tl_netRoute = nullptr;
 thread_local uint64_t tl_netRouteGen = 0;
 namespace {
+std::string AttitudeFields(const VehicleTelemetry &frame) {
+  if (!frame.attitudeValid) return {};
+  char out[80];
+  snprintf(out, sizeof(out), ",ATT,%.2f,%.2f,%.2f,%u",
+           (double)frame.yawDeg, (double)frame.pitchDeg, (double)frame.rollDeg, frame.attitudeAgeMs);
+  return out;
+}
+
+std::string FleetNavigation(const VehicleTelemetry &frame, bool relativeValid, float relativeHeight) {
+  const unsigned solution = frame.rtkSolutionFresh ? frame.rtkSolution : 0;
+  char out[160];
+  if (!frame.rtkPositionFresh || !relativeValid || !std::isfinite(relativeHeight)) {
+    snprintf(out, sizeof(out), "NAV3,,,,,%u,0", solution);
+    return out;
+  }
+  const auto captured = std::chrono::system_clock::now().time_since_epoch();
+  const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(captured).count() -
+      std::max(frame.rtkPositionAgeMs, frame.rtkAgeMs);
+  const auto &position = frame.rtkPosition;
+  snprintf(out, sizeof(out), "NAV3,%.9f,%.9f,%.3f,%.3f,%u,%lld",
+           position.latitude, position.longitude, (double)position.altitude,
+           (double)relativeHeight, solution, (long long)timestamp);
+  return out;
+}
+
 // 心跳周期。App 侧判死阈值 RX_DEAD_MS = SERVER_HB_MS*2+5000 = 35s
 // (M3WidgetController.kt:81)。15s 改 5s 后留 7 倍余量: 即使个别心跳
 // 被单条 SendData(实测 20~76ms) 或队列调度推迟, 也远够不到判死线。
@@ -153,6 +179,8 @@ void MopCommandServer::DeInit(void) {
   }
   std::unique_lock<std::mutex>drain(clientDrainMutex_);
   clientDrain_.wait(drain,[this]{return activeClients_.load()==0;});
+  manualPhotoReceipt_.Stop();
+  cameraRangeProbe_.Stop();
 }
 
 /**
@@ -742,6 +770,55 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
   const std::string &verb = f[2];
+  if (verb == "PHOTO_WATCH" || verb == "PHOTO_RECEIPT") {
+    if (f.size() != 4 || f[3].size() != 32 ||
+        f[3].find_first_not_of("0123456789abcdef") != std::string::npos) {
+      emitErr("badrequest");
+      return;
+    }
+    if (!vehicle_) { emitErr("camera_unavailable"); return; }
+    const char *state = nullptr;
+    if (verb == "PHOTO_WATCH") {
+      if (flight_ && flight_->IsTrackRunning()) { emitErr("busy"); return; }
+      state = manualPhotoReceipt_.Start(f[3], [this] {
+        if (flight_ && flight_->IsTrackRunning()) return -1;
+        return vehicle_->TrackPhotoState();
+      });
+      if (!state) { emitErr("busy"); return; }
+    } else {
+      state = manualPhotoReceipt_.Status(f[3]);
+    }
+    emit("OK,PHOTO," + f[3] + "," + state);
+    return;
+  }
+  if(verb=="RANGE_READ" || verb=="RANGE_STAT") {
+    if(f.size()!=4||f[3].empty()||f[3].size()>48||f[3].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=std::string::npos){emitErr("range_args");return;}
+    if(!vehicle_){emitErr("camera_unavailable");return;}
+    if(verb=="RANGE_READ") {
+      const std::string result=cameraRangeProbe_.Start(f[3],[this]{return vehicle_->ReadCameraTargetRange();});
+      if(result!="OK"){emitErr(result.c_str());return;}
+    }
+    emit("OK,"+cameraRangeProbe_.Status(f[3]));return;
+  }
+  if(verb=="OBSERVE_CLASSES" || verb=="OBSERVE_START" || verb=="OBSERVE_STAT" || verb=="OBSERVE_STOP") {
+    auto *bridge=followBridge_.load();
+    if(!bridge){emitErr("vision_unavailable");return;}
+    if(verb=="OBSERVE_START") {
+      if(f.size()!=4){emitErr("observation_args");return;}
+      int klass=-1;
+      if(f[3]!="ALL") {
+        if(f[3].empty()||f[3].size()>2||f[3].find_first_not_of("0123456789")!=std::string::npos){emitErr("observation_class");return;}
+        klass=std::stoi(f[3]);
+        if(!DetectionCatalog::Valid(klass)){emitErr("observation_class");return;}
+      }
+      if(const char *error=bridge->Observe(klass)){emitErr(error);return;}
+      emit("OK,QUEUED");return;
+    }
+    if(f.size()!=3){emitErr("observation_args");return;}
+    if(verb=="OBSERVE_CLASSES"){emit("OK,"+DetectionCatalog::Describe());return;}
+    if(verb=="OBSERVE_STOP"){bridge->StopObservation();emit("OK,QUEUED");return;}
+    emit("OK,"+bridge->ObservationStatus());return;
+  }
   if(verb=="FOLLOW_RECON" || verb=="FOLLOW_DETECT" || verb=="FOLLOW_DETECT_STOP" || verb=="FOLLOW_START" || verb=="FOLLOW_STOP" || verb=="FOLLOW_STAT" || verb=="FOLLOW_PING"){
     auto*bridge=followBridge_.load();
     if(!bridge){emitErr("follow_unavailable");return;}
@@ -911,7 +988,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
-  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1"); return; }
+  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1"); return; }
   if (verb == "LOAD_SESSION") {
     if(f.size()!=4){emitErr("badcmd");return;}
     if(flight_->IsTrackRunning()){emitErr("busy");return;}
@@ -1002,6 +1079,15 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
   // 与机上采集会话完全独立, 不影响 BEGIN/CAPTURE/SAVE。
   // 状态只在命令处理线程读写; MOP 与网络两路并发时由静态互斥保护。
   if (verb == "PUT" || verb == "PTP" || verb == "PTE") {
+    const auto nav = flight_->ReadTrackNavigation();
+    const auto uploadName = f.size() >= 4 ? TrackStore::DecodeName(f[3]) : std::string{};
+    if (!nav.fixed || (uploadName.compare(0, 3, "ud_") == 0 && !nav.frame.rtkPositionFresh)) {
+      MAICRO_WARN("TRACK_UPLOAD_BLOCKED verb=%s rtk=%u fresh=%d fleet_height=%d",
+                  verb.c_str(), nav.frame.rtkSolution,
+                  nav.frame.rtkSolutionFresh, nav.frame.rtkPositionFresh);
+      emitErr("rtk_not_fixed_or_height_unavailable");
+      return;
+    }
     static std::mutex s_putMutex;
     static std::string s_putName;
     static int s_putTotal = 0;
@@ -1280,7 +1366,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       (double)settings.up,(double)settings.down,(double)settings.rtkTolerance,(double)settings.gpsTolerance,
       m.targetValid?1:0,m.targetLat,m.targetLon,m.targetRelativeHeight,m.distance,m.heightError,
       m.controlReleased?1:0,v.velocityFresh?1:0,(double)v.groundSpeed,(double)v.verticalSpeed);
-    emit(std::string(buf)+more);
+    emit(std::string(buf)+more+AttitudeFields(v)+","+FleetNavigation(v,nav.relativeHeightValid,nav.relativeHeight));
     static std::atomic<int64_t> lastDiagnostic{0};
     const auto now=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     auto previous=lastDiagnostic.load();
@@ -1696,7 +1782,8 @@ int MopCommandServer::StartNetBridge(uint16_t port,
 
 /**
  * 网络主动推送: HB 每 5s、RTK/POS 每 1s, 广播全部网页客户端。
- * POS,<lat>,<lon>,<relH>,<yawDeg>,<rtkSol> —— 数据全部来自现有订阅,
+ * POS 保留原字段，姿态有效时追加 ATT,<yaw>,<pitch>,<roll>,<ageMs>。
+ * 数据全部来自现有订阅，
  * 无效定位(0,0)不推, 网页保持"等待定位"而不是跳到几内亚湾。
  */
 void MopCommandServer::NetPushLoop() {
@@ -1730,18 +1817,23 @@ void MopCommandServer::NetPushLoop() {
       if (vehicle_) {
         S_MaicroPosition pos;
         float32_t relH = 0, yaw = 0;
-        if (vehicle_->QueryDronePosition(pos) == 0 &&
+        const bool relativeValid = vehicle_->QueryDroneRelativeHeight(relH) == 0 && std::isfinite(relH);
+        VehicleTelemetry sample;
+        vehicle_->ReadTelemetry(sample);
+        net_->Broadcast(FleetNavigation(sample,relativeValid,relH)+"\n");
+        if (relativeValid && vehicle_->QueryDronePosition(pos) == 0 &&
             (fabs(pos.latitude) > 1e-6 || fabs(pos.longitude) > 1e-6)) {
-          vehicle_->QueryDroneRelativeHeight(relH);
           vehicle_->QueryDroneYaw(yaw);
           const long long posMs =
               std::chrono::duration_cast<std::chrono::milliseconds>(
                   std::chrono::system_clock::now().time_since_epoch())
                   .count();
-          snprintf(buf, sizeof(buf), "POS,%.7f,%.7f,%.1f,%.0f,%u,%lld\n",
+          if (sample.attitudeValid) yaw=sample.yawDeg;
+          if (yaw < 0) yaw+=360;
+          snprintf(buf, sizeof(buf), "POS,%.7f,%.7f,%.1f,%.0f,%u,%lld",
                    pos.latitude, pos.longitude, (double)relH, (double)yaw,
                    (unsigned)sol, posMs);
-          net_->Broadcast(buf);
+          net_->Broadcast(std::string(buf)+AttitudeFields(sample)+"\n");
         }
       }
     }

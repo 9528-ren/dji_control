@@ -25,7 +25,9 @@ struct VisualSnapshot {
 // target identity; the stream epoch rejects dialogs from a previous stream.
 class VisualTrackStore {
  public:
-  void Reset(uint64_t epoch){std::lock_guard<std::mutex> l(m_);epoch_=epoch;next_=1;selected_=0;tracks_.clear();latest_={};latest_.epoch=epoch;}
+  // Legacy following keeps class 0. The independent observation store may
+  // accept another COCO class or -1 for all; it never supplies flight targets.
+  void Reset(uint64_t epoch,int targetClass=0){std::lock_guard<std::mutex> l(m_);epoch_=epoch;targetClass_=targetClass;next_=1;selected_=0;tracks_.clear();latest_={};latest_.epoch=epoch;}
   bool Select(uint64_t epoch,uint64_t id,uint64_t now){
     std::lock_guard<std::mutex> l(m_);
     if(epoch!=epoch_)return false;
@@ -56,7 +58,7 @@ class VisualTrackStore {
     for(const auto&d:frame.detections){
       if(observations.size()>=32)break;
       if(!std::isfinite(d.cx)||!std::isfinite(d.cy)||!std::isfinite(d.width)||!std::isfinite(d.height)||
-         !std::isfinite(d.confidence)||d.width<=1||d.height<=1||d.confidence<0.25f||d.classId!=0)continue;
+         !std::isfinite(d.confidence)||d.width<=1||d.height<=1||d.confidence<kMinBoxConfidence||d.confidence>1||d.classId<0||d.classId>=80||(targetClass_>=0&&d.classId!=targetClass_))continue;
       VisualBox b;b.klass=d.classId;b.x=d.cx/frame.imageWidth;b.y=d.cy/frame.imageHeight;
       b.w=d.width/frame.imageWidth;b.h=d.height/frame.imageHeight;b.confidence=d.confidence;b.feature=d.feature;b.seen=now;
       if(b.x<0||b.x>1||b.y<0||b.y>1||b.w>1.05f||b.h>1.05f)continue;
@@ -94,7 +96,7 @@ class VisualTrackStore {
     latest_.boxes=std::move(observations);return latest_;
   }
  private:
-  mutable std::mutex m_;uint64_t epoch_=0,next_=1,selected_=0;
+  mutable std::mutex m_;uint64_t epoch_=0,next_=1,selected_=0;int targetClass_=0;
   std::vector<VisualBox> tracks_;VisualSnapshot latest_;
 };
 } // namespace maicro

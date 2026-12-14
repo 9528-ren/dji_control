@@ -7,6 +7,7 @@
 #include "controller/FlightController.h"
 #include "vision/VisionService.h"
 #include "vision/VisualTrackStore.h"
+#include "vision/TargetObservation.h"
 namespace maicro {
 // Owns GPU/stream transitions on a separate worker. MOP receive/voice threads
 // only enqueue commands and read atomic or short-lock snapshots.
@@ -15,10 +16,11 @@ class VisionFollowBridge {
   using Send=std::function<void(const std::string&)>;
   void Configure(VisionService*v,FlightController*f,Send event,Send boxes){
     vision_=v;flight_=f;event_=std::move(event);boxes_=std::move(boxes);epoch_=FollowNowMs()*1000+(getpid()%1000);
-    tracks_.Reset(epoch_);flight_->SetVisualTracker(&tracks_);
+    tracks_.Reset(epoch_);observationEpoch_=epoch_.load()|(uint64_t(1)<<63);flight_->SetVisualTracker(&tracks_);
     flight_->SetFollowEvents([this](const std::string&s){if(event_)event_(s);});
     vision_->SetFollowResultCallback([this](const VisionFrameResult&r){
-      if(!desired_)return;const auto now=FollowNowMs();const auto stamp=r.captureMs?r.captureMs:now;
+      const auto now=FollowNowMs();observation_.Update(r,now);
+      if(!desired_)return;const auto stamp=r.captureMs?r.captureMs:now;
       if(now<stamp||now-stamp>500)return;
       const auto frame=tracks_.Update(r,stamp);
       std::string line="VDET,"+std::to_string(frame.epoch)+","+std::to_string(frame.frame)+","+std::to_string(now-stamp)+","+std::to_string(frame.width)+","+std::to_string(frame.height)+","+std::to_string(frame.boxes.size());
@@ -31,12 +33,12 @@ class VisionFollowBridge {
         if(vision_->IsRunning()&&vision_->HasInference()){Publish("DETECT_READY");return;}
         tracks_.Reset(++epoch_);Publish("DETECT_STARTING");
         const int rc=vision_->Start(vision_->DefaultPosition(),DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT);
-        if(token!=generation_||!desired_){vision_->Pause();return;}
+        if(token!=generation_||(!desired_&&!observation_.Active())){vision_->Pause();return;}
         Publish(rc?"DETECT_ERROR":"DETECT_READY");
       }else if(cmd==3){
         vision_->Pause();tracks_.Reset(++epoch_);Publish("DETECT_STARTING");
         const int rc=vision_->Start(vision_->DefaultPosition(),DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT);
-        if(token!=generation_||!desired_){vision_->Pause();return;}
+        if(token!=generation_||(!desired_&&!observation_.Active())){vision_->Pause();return;}
         reconState_=rc?-1:1;Publish(rc?"DETECT_ERROR":"DETECT_READY");
       }else {vision_->Pause();tracks_.Reset(++epoch_);Publish("DETECT_STOPPED");}
     });
@@ -44,9 +46,23 @@ class VisionFollowBridge {
   void Enable(bool enabled){
     desired_=enabled;reconState_=-1;
     if(flight_&&(!enabled||!(vision_->IsRunning()&&vision_->HasInference())))flight_->RequestVisualFollowStop();
-    const auto token=++generation_;control_.Post(enabled?1:2,token);
+    const auto token=++generation_;control_.Post(enabled||observation_.Active()?1:2,token);
   }
-  void Stop(){desired_=false;++generation_;if(flight_)flight_->RequestVisualFollowStop();control_.Stop();}
+  void Stop(){observation_.Stop();desired_=false;++generation_;if(flight_)flight_->RequestVisualFollowStop();control_.Stop();}
+  const char *Observe(int klass) {
+    if(!vision_||!flight_)return "vision_unavailable";
+    if(flight_->IsTrackRunning()||flight_->IsVisualFollowing())return "busy";
+    const uint64_t epoch=++observationEpoch_;
+    if(!observation_.Start(klass,epoch))return "observation_class";
+    const auto token=++generation_;control_.Post(1,token);return nullptr;
+  }
+  void StopObservation() {
+    observation_.Stop();
+    if(!desired_){const auto token=++generation_;control_.Post(2,token);}
+  }
+  std::string ObservationStatus() const {
+    return observation_.Status(FollowNowMs(),vision_&&vision_->IsRunning(),vision_&&vision_->HasInference());
+  }
   uint64_t Epoch()const{return epoch_;}
   const char*Start(uint64_t epoch,uint64_t id,const FollowSettings&s){
     if(!vision_||!vision_->IsRunning()||!vision_->HasInference())return "follow_not_ready";
@@ -68,5 +84,6 @@ class VisionFollowBridge {
   VisionService*vision_=nullptr;FlightController*flight_=nullptr;Send event_,boxes_;TaskWorker control_;VisualTrackStore tracks_;
   std::atomic<bool>desired_{false};std::atomic<uint64_t>generation_{0},epoch_{0};
   std::atomic<int>reconState_{-1};
+  TargetObservation observation_;std::atomic<uint64_t>observationEpoch_{0};
 };
 } // namespace maicro

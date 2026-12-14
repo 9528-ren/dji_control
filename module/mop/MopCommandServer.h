@@ -5,6 +5,8 @@
 #include "vision/VisionService.h"
 #include "recon/ReconService.h"
 #include "mop/NetBridge.h"
+#include "mop/ManualPhotoReceipt.h"
+#include "mop/CameraRangeProbe.h"
 #include "dji_mop_channel.h"
 #include <atomic>
 #include <chrono>
@@ -116,6 +118,8 @@ private:
   ReconService *recon_ = nullptr;
   /// 硬件层(POS 上报取数), 可为 nullptr。生命周期由 Pipeline 持有。
   VehicleBase *vehicle_ = nullptr;
+  ManualPhotoReceipt manualPhotoReceipt_;
+  CameraRangeProbe cameraRangeProbe_;
   /// 网页直连网络口。未启动时为空。
   std::unique_ptr<NetBridge> net_;
   std::thread netPushThread_;

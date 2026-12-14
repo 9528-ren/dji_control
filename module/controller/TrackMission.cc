@@ -77,6 +77,10 @@ const char *TrackMission::Sample(VehicleTelemetry &sample) {
       !std::isfinite(sample.position.longitude) || !std::isfinite(sample.position.altitude) ||
       !ctx_->IsPositionSane(sample.position) ||
       !std::isfinite(sample.altitude) || !std::isfinite(sample.yawDeg)) return "telemetry";
+  if (!conf_.simMode && requireTrackFix_ && (!sample.rtkSolutionFresh || sample.rtkSolution != 50))
+    return "rtk_not_fixed";
+  if (!conf_.simMode && requireFleetHeight_ && !sample.rtkPositionFresh)
+    return "rtk_height_unavailable";
   if (sample.status!=MAICRO_FLIGHT_STATUS_IN_AIR || sample.landingCount!=landings_) return "landed";
   if (acquired_ && ctx_->Vehicle()->ControlLossCount()!=loss_) return "authority";
   std::string phase;int target;
@@ -322,6 +326,9 @@ bool TrackMission::Run(const S_Track &track, int startIndex, float speed) {
 }
 bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSettings &settings) {
   if(!settings.Valid() || !ctx_ || track.pts.empty() || startIndex<1 || startIndex>static_cast<int>(track.pts.size()))return false;
+  requireTrackFix_ = true;
+  requireFleetHeight_ = track.name.compare(0, 3, "ud_") == 0;
+  if (requireFleetHeight_ && startIndex != 1) return false;
   const auto previous=Status();
   const auto fingerprint=TrackStore::Fingerprint(track);
   const bool retryConfirmed=previous.state=="ERR" && previous.name==track.name &&
@@ -349,6 +356,14 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
   { std::lock_guard<std::mutex> lock(mutex_); origin_=first; originValid_=true; }
   float32_t initialRelative=0;
   if (ctx_->Vehicle()->QueryDroneRelativeHeight(initialRelative) || !std::isfinite(initialRelative)) return Finish("height");
+  if (requireFleetHeight_) {
+    const auto &start = track.pts.front();
+    S_MaicroPosition target=first.position;
+    target.latitude=start.lat; target.longitude=start.lon;
+    double north,east; Offset(first.position,target,north,east);
+    if (std::hypot(north,east)>1.0 || std::abs(initialRelative-start.relH)>1.0)
+      return Finish("formation_start_changed");
+  }
   trace_.Begin(track,first,initialRelative);traceOwned_=true;
   const auto follow=ctx_->Vehicle()->SetGimbalMode(ctx_->Vehicle()->QueryGimbalMountPos(),MAICRO_GIMBAL_MODE_YAW_FOLLOW);
   MAICRO_INFO("TRACK_PHOTO_SIMPLE_V1 action=yaw_follow sdk_rc=0x%llx angle_gate=0",(unsigned long long)follow);
@@ -399,6 +414,7 @@ bool TrackMission::ReturnToStart(const TrackHomeReturn &request) {
   if(request.aircraftId<1 || request.aircraftId>3 || !request.settings.Valid() ||
      !request.home.valid || !std::isfinite(request.baseAltitude) ||
      !std::isfinite(request.baseRelativeHeight)) return false;
+  requireTrackFix_ = requireFleetHeight_ = false;
   settings_=request.settings;
   acquired_=false;landing_=false;traceOwned_=false;landings_=request.home.landingCount;
   {std::lock_guard<std::mutex> lock(mutex_);status_.state="RETURN";status_.detail="acquiring";status_.settings=settings_;status_.controlReleased=false;status_.targetValid=false;}

@@ -53,6 +53,7 @@ TelemetrySlot<T_DjiFcSubscriptionPositionFused> slotPosition;
 TelemetrySlot<T_DjiFcSubscriptionAltitudeFused> slotAltitude;
 TelemetrySlot<T_DjiFcSubscriptionQuaternion> slotAttitude;
 TelemetrySlot<T_DjiFcSubscriptionRtkPositionInfo> slotRtkSolution;
+TelemetrySlot<T_DjiFcSubscriptionRtkPosition> slotFleetRtkPosition;
 TelemetrySlot<T_DjiFcSubscriptionGimbalAngles> slotTrackGimbalAngles;
 // Optional, observational only: unsupported diagnostics never alter flight admission.
 TelemetrySlot<T_DjiFcSubscriptionControlDevice> slotDiagControl;
@@ -422,7 +423,26 @@ int64_t VehicleDjiPsdk::FlightControlConfirmLanding(void) {
 }
 
 int64_t VehicleDjiPsdk::EmergencyBrake(void) {
-  return static_cast<int64_t>(DjiFlightController_ExecuteEmergencyBrakeAction());
+  const auto rc = DjiFlightController_ExecuteEmergencyBrakeAction();
+  if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    // 官方 dji_flight_controller.h: 调用急停后必须用 Cancel 才能让飞机再次
+    // 执行动作, 否则水平摇杆通道被锁死。
+    emergencyBrakeLatched_.store(true);
+  }
+  return static_cast<int64_t>(rc);
+}
+
+int64_t VehicleDjiPsdk::CancelEmergencyBrake(void) {
+  if (!emergencyBrakeLatched_.load()) return 0;
+  const auto rc = DjiFlightController_CancelEmergencyBrakeAction();
+  if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    emergencyBrakeLatched_.store(false);
+    MAICRO_INFO("emergency brake cancelled, horizontal control restored");
+    return 0;
+  }
+  MAICRO_ERROR("Cancel emergency brake failed, error code: 0x%08llX",
+               (unsigned long long)rc);
+  return static_cast<int64_t>(rc);
 }
 
 int64_t VehicleDjiPsdk::FlightControlGoHome(void) {
@@ -537,6 +557,12 @@ int64_t VehicleDjiPsdk::FeedVelocity(const VelocityVector &v,
   }
 
   T_DjiFlightControllerJoystickCommand command = {x, y, z, yaw};
+  // 急停闩锁解除前的任何非零动作都会被飞控拒绝(水平通道被锁)。在真正下发
+  // 运动指令前先解锁, 避免"接手后只能升降"。
+  if (emergencyBrakeLatched_.load() &&
+      (x != 0.0f || y != 0.0f || z != 0.0f || yaw != 0.0f)) {
+    if (CancelEmergencyBrake() != 0) return -1;
+  }
   const T_DjiReturnCode rc = DjiFlightController_ExecuteJoystickAction(command);
   LogJoystickExecution(x,y,z,yaw,rc);
   if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
@@ -658,6 +684,7 @@ bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
   out.rtkAgeMs=slotRtkSolution.AgeMs(now);
   // Individual ages are diagnostic, never permission to fly a stale frame.
 
+  out.attitudeValid = false;
   const auto q = slotAttitude.data;
   const double norm = q.q0 * q.q0 + q.q1 * q.q1 + q.q2 * q.q2 + q.q3 * q.q3;
   if (!std::isfinite(norm) || norm < 0.8 || norm > 1.2)
@@ -665,6 +692,12 @@ bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
   const double x = 1.0 - 2.0 * (q.q2 * q.q2 + q.q3 * q.q3);
   const double y = 2.0 * (q.q1 * q.q2 + q.q0 * q.q3);
   out.yawDeg = static_cast<float32_t>(RAD2DEG(atan2(y, x)));
+  const double sinPitch = 2.0 * (q.q0 * q.q2 - q.q3 * q.q1) / norm;
+  out.pitchDeg = static_cast<float32_t>(RAD2DEG(asin(std::max(-1.0, std::min(1.0, sinPitch)))));
+  const double rollY = 2.0 * (q.q0 * q.q1 + q.q2 * q.q3);
+  const double rollX = norm - 2.0 * (q.q1 * q.q1 + q.q2 * q.q2);
+  out.rollDeg = static_cast<float32_t>(RAD2DEG(atan2(rollY, rollX)));
+  out.attitudeValid = slotAttitude.Fresh(now);
   out.status = static_cast<E_MaicroFlightStatus>(slotFlightStatus.data);
   out.displayMode = slotDisplayMode.data;
   const auto pos = slotPosition.data;
@@ -674,6 +707,16 @@ bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
   out.landingCount = landingCount;
   out.rtkSolutionFresh = slotRtkSolution.Fresh(now);
   out.rtkSolution = slotRtkSolution.data;
+  out.rtkPositionAgeMs = slotFleetRtkPosition.AgeMs(now);
+  const auto raw = slotFleetRtkPosition.data;
+  out.rtkPositionFresh = out.rtkSolutionFresh && out.rtkSolution == 50 &&
+      slotFleetRtkPosition.Fresh(now) &&
+      std::isfinite(raw.latitude) && std::abs(raw.latitude) <= 90 &&
+      std::isfinite(raw.longitude) && std::abs(raw.longitude) <= 180 &&
+      (std::abs(raw.latitude) > 1e-6 || std::abs(raw.longitude) > 1e-6) &&
+      std::isfinite(raw.hfsl);
+  if (out.rtkPositionFresh)
+    out.rtkPosition = {raw.longitude, raw.latitude, raw.hfsl, 0};
   const auto velocity=slotDiagVelocity.data;
   out.velocityFresh=slotDiagVelocity.Fresh(now) && velocity.health &&
     std::isfinite(velocity.data.x) && std::isfinite(velocity.data.y) && std::isfinite(velocity.data.z);
@@ -884,7 +927,7 @@ int64_t VehicleDjiPsdk::InitVehicleModule(void) {
 }
 
 int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
-  MAICRO_INFO("FLEET_FUSED_NAV_V2 source=POSITION_FUSED raw_rtk_position_subscription=off rtk_quality=warning_only");
+  MAICRO_INFO("Flight navigation uses POSITION_FUSED. Raw RTK is optional fleet height telemetry.");
   // required: 飞行控制依赖的话题, 订阅失败则禁用飞控
   struct {
     E_DjiFcSubscriptionTopic topic;
@@ -966,6 +1009,15 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
     } else {
       MAICRO_INFO("Subscribe topic %s success", t.name);
     }
+  }
+  // Keep the flight navigation subscriptions unchanged. A model or firmware
+  // without this optional feed cannot provide a common fleet altitude.
+  const auto rtkPositionCode = DjiFcSubscription_SubscribeTopic(
+      DJI_FC_SUBSCRIPTION_TOPIC_RTK_POSITION, DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ,
+      OnTelemetryTopic<T_DjiFcSubscriptionRtkPosition, &slotFleetRtkPosition>);
+  if (rtkPositionCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    MAICRO_WARN("Fleet RTK height subscription unavailable: 0x%llX",
+                (unsigned long long)rtkPositionCode);
   }
   return ret;
 }
@@ -1163,9 +1215,33 @@ int64_t VehicleDjiPsdk::StartTrackPhoto() {
   MAICRO_INFO("TRACK_PHOTO_RETURN_V1 shutter result=0x%llX mount=%d",(unsigned long long)rc,(int)port);
   return rc==DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS ? 0 : -1;
 }
+CameraTargetRange VehicleDjiPsdk::ReadCameraTargetRange() {
+  std::lock_guard<std::mutex> lock(trackCameraMutex_);
+  CameraTargetRange out;
+  if(!gimbalAvailable_)return out;
+  if(!trackCameraReady_) {
+    const auto rc=DjiCameraManager_Init();
+    if(rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS){out.sdkResult=static_cast<int64_t>(rc);return out;}
+    trackCameraReady_=true;
+  }
+  T_DjiCameraManagerLaserRangingInfo info{};
+  const auto rc=DjiCameraManager_GetLaserRangingInfo(MountPositionConvert(mainCameraMountPos_),&info);
+  out.sdkResult=static_cast<int64_t>(rc);
+  out.receivedMs=std::chrono::duration_cast<std::chrono::milliseconds>(TelemetryClock::now().time_since_epoch()).count();
+  if(rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)return out;
+  out.enabled=info.enable_lidar;out.exception=info.exception;
+  out.latitude=info.latitude;out.longitude=info.longitude;
+  out.altitude=info.altitude*0.1;out.distance=info.distance*0.1;
+  out.screenX=info.screenX*0.001;out.screenY=info.screenY*0.001;
+  return out;
+}
 int VehicleDjiPsdk::TrackPhotoState() {
   std::lock_guard<std::mutex> lock(trackCameraMutex_);
-  if (!trackCameraReady_) return -1;
+  if (!gimbalAvailable_) return -1;
+  if (!trackCameraReady_) {
+    if (DjiCameraManager_Init() != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) return -1;
+    trackCameraReady_ = true;
+  }
   E_DjiCameraManagerCapturingState state;
   const auto rc=DjiCameraManager_GetCapturingState(MountPositionConvert(mainCameraMountPos_),&state);
   if (rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) return -1;

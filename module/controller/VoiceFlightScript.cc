@@ -689,7 +689,16 @@ const char *VoiceFlightScript::RunStop() {
   auto *vehicle=ctx_->Vehicle();
   if (!vehicle || !vehicle->IsFlightCtrlReady()) return "flightctrl";
   MAICRO_WARN("VOICE_FORMATION_V1 EMERGENCY_STOP: cancel old task; request flight-controller brake");
-  return vehicle->EmergencyBrake() == 0 ? nullptr : "brake_failed";
+  if (vehicle->EmergencyBrake() != 0) return "brake_failed";
+  // 急停是闩锁态: 官方要求必须再调 CancelEmergencyBrakeAction, 否则飞控会持续
+  // 禁止水平摇杆动作(现场表现为"只能升降、不能前后左右")。先给制动留出约 1 秒
+  // 让飞机真正停住, 有更新的命令时提前结束等待, 但无论如何都要解锁。
+  for (int i = 0; i < 20; ++i) {
+    if (ctx_->Worker().HasPending()) break;
+    ctx_->Worker().SleepMs(50);
+  }
+  if (vehicle->CancelEmergencyBrake() != 0) return "brake_cancel_failed";
+  return nullptr;
 }
 
 const char *VoiceFlightScript::FormationHealth(const VehicleTelemetry &sample) const {

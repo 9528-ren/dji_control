@@ -1222,9 +1222,13 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "corrupt";
     return -6;
   }
-  // TRACK_GPS_PREPARE_POLICY_V1: use the PREPARE position policy, without
-  // requiring RTK fixed, network-RTK transfer or fixed-quality recorded points.
-  if (!nav.telemetryFresh && !conf_.simMode) {if(errToken)*errToken="telemetry";return -8;}
+  if (!conf_.simMode && (!nav.fixed ||
+      (name.compare(0, 3, "ud_") == 0 && !nav.frame.rtkPositionFresh))) {
+    MAICRO_WARN("TRACK_START_BLOCKED rtk=%u fresh=%d fleet_height=%d",
+                nav.frame.rtkSolution, nav.frame.rtkSolutionFresh, nav.frame.rtkPositionFresh);
+    if (errToken) *errToken = "rtk_not_fixed_or_height_unavailable";
+    return -8;
+  }
   if (!nav.positionValid) {if(errToken)*errToken="pos";return -10;}
   if (!IsHomePositionSane(nav.frame.position)) {if(errToken)*errToken="satellites";return -10;}
   const auto cur=nav.frame.position;
@@ -1248,6 +1252,15 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
   }
 
   int start = (reqStartIdx > 0) ? reqStartIdx - 1 : argmin;
+  if (name.compare(0, 3, "ud_") == 0) {
+    const auto &first = t.pts.front();
+    if (!nav.relativeHeightValid || std::abs(nav.relativeHeight - first.relH) > 1.0 ||
+        HorizontalDistance(cur.latitude, cur.longitude, first.lat, first.lon) > 1.0) {
+      if (errToken) *errToken = "formation_start_changed";
+      return -10;
+    }
+    start = 0;
+  }
   if (start < 0 || start >= (int)t.pts.size()) {
     if (errToken) *errToken = "badidx";
     return -12;

@@ -72,6 +72,8 @@ class TrackMission {
   bool originValid_ = false;
   uint32_t loss_ = 0, externalLoss_ = 0, landings_ = 0;
   bool acquired_ = false, landing_ = false;
+  bool requireTrackFix_ = false;
+  bool requireFleetHeight_ = false;
   TrackTrace trace_;
   mutable std::chrono::steady_clock::time_point linkDownSince_{};
   bool traceOwned_=false;

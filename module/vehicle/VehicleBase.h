@@ -3,6 +3,7 @@
 
 #include "MaicroTypedef.h"
 #include "vehicle/VehicleTypes.h"
+#include "vehicle/CameraTargetRange.h"
 
 namespace maicro {
 class ConfM3Gimbal;
@@ -56,6 +57,10 @@ public:
   virtual int64_t FlightControlGoHome(void) = 0;
   // Explicit emergency hover; implementations must report unsupported/failure.
   virtual int64_t EmergencyBrake(void) { return -1; }
+  // PSDK 急停是"闩锁态": 只调 EmergencyBrake 而不调本接口, 飞控会一直禁止
+  // 水平摇杆动作(表现为"只能升降、不能前后左右")。任何恢复飞行的路径都必须
+  // 先解锁。
+  virtual int64_t CancelEmergencyBrake(void) { return -1; }
   virtual int64_t CancelAutoLanding() { return -1; }
   // Latched from fresh ground telemetry at this flight's takeoff; never an
   // execution-start position or a previous flight's origin.
@@ -64,6 +69,7 @@ public:
   virtual int64_t StartTrackPhoto() { return -1; }
   // 0=空闲/拍摄流程结束，1=拍摄中，-1=无法核实。
   virtual int TrackPhotoState() { return -1; }
+  virtual CameraTargetRange ReadCameraTargetRange() { return {}; }
   // 飞往指定点(飞控自主规划航线), target 经纬度单位为度, 高度为椭球高
   virtual int64_t FlyToPosition(const S_MaicroPosition &target,
                                 float32_t minEnrouteHeight, uint8_t speed) = 0;
