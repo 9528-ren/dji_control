@@ -75,4 +75,14 @@ struct VisionLabels {
   static constexpr uint8_t TYPE_BICYCLE = 4;
 };
 
+/**
+ * 目标框进入跟踪/选人流程的最低置信度。
+ *
+ * 现场日志(2026-12-10)显示 YOLOv5s 检出置信度大量集中在 26%~47%, 旧值 0.25
+ * 导致"整秒无框"; 调低到 0.15 后仍高于背景误检的常见水平。必须在与
+ * cfg "[Vision Info] conf_threshold" 联动的前提下改这个值: 后端 create() 的
+ * 阈值更高时, 低分框在推理层就被丢掉, 这里再低也没用。
+ */
+constexpr float kMinBoxConfidence = 0.15f;
+
 }  // namespace maicro

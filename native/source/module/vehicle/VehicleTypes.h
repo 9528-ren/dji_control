@@ -1,5 +1,4 @@
 #pragma once
-#include <cstdint>
 #include "MaicroTypedef.h"
 
 namespace maicro {
@@ -38,6 +37,9 @@ struct VehicleTelemetry {
   uint32_t rtkAgeMs = UINT32_MAX;
   bool velocityFresh = false;
   float groundSpeed = 0, verticalSpeed = 0;
+  bool attitudeValid = false;
+  float32_t pitchDeg = 0.0f;
+  float32_t rollDeg = 0.0f;
 };
 
 struct GroundTakeoffPoint {

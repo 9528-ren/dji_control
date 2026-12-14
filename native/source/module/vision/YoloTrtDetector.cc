@@ -1,5 +1,7 @@
 #include "vision/YoloTrtDetector.h"
 #include "vision/FollowBackendApi.h"
+#include "vision/DetectionCatalog.h"
+#include <cmath>
 #include "MaicroLogger.inl"
 #include "dji_liveview.h"
 #include <dlfcn.h>
@@ -28,8 +30,7 @@ void YoloTrtDetector::SetNmsThreshold(float v){nms_=v;}
 int YoloTrtDetector::Init(const std::string&engine,const std::string&labels){
   Shutdown();
   if(registerLabels_){
-    static const char* names[]={"car","truck","bus","person","bicycle"};
-    const auto rc=DjiLiveview_RegUserAiTargetLableList(5,names);
+    const auto rc=DjiLiveview_RegUserAiTargetLableList(DetectionCatalog::Count,DetectionCatalog::PilotNames());
     if(rc)MAICRO_WARN("FOLLOW_BACKEND_V1 optional Pilot label registration failed=0x%llx",(unsigned long long)rc);
   }
   char resolved[PATH_MAX];
@@ -61,9 +62,12 @@ namespace {
 VisionFrameResult Convert(const M3FollowFrame&in,uint32_t id){
   VisionFrameResult out;out.frameId=id;out.imageWidth=in.width;out.imageHeight=in.height;out.captureMs=in.capture_ms;
   for(int i=0;i<in.count&&i<M3_FOLLOW_MAX_BOXES;++i){
-    const auto&b=in.boxes[i];VisionDetection d;d.cx=b.cx;d.cy=b.cy;d.width=b.width;d.height=b.height;
+    const auto&b=in.boxes[i];
+    if(!DetectionCatalog::Valid(b.class_id)||!std::isfinite(b.confidence)||b.confidence<0||b.confidence>1)continue;
+    VisionDetection d;d.cx=b.cx;d.cy=b.cy;d.width=b.width;d.height=b.height;
     d.confidence=b.confidence;d.classId=b.class_id;d.imageWidth=in.width;d.imageHeight=in.height;
-    d.djiType=b.class_id==0?VisionLabels::TYPE_PERSON:b.class_id==2?VisionLabels::TYPE_CAR:b.class_id==5?VisionLabels::TYPE_BUS:b.class_id==7?VisionLabels::TYPE_TRUCK:VisionLabels::TYPE_BICYCLE;
+    d.djiType=static_cast<uint8_t>(DetectionCatalog::PilotType(b.class_id));
+    d.label=DetectionCatalog::Name(b.class_id);
     d.feature.assign(b.feature,b.feature+M3_FOLLOW_FEATURES);out.detections.push_back(std::move(d));
   }
   return out;

@@ -1,4 +1,5 @@
 #pragma once
+#include <mutex>
 #include <atomic>
 #include <string>
 
@@ -37,25 +38,21 @@ public:
   bool IsFlightCtrlReady(void) { return flightCtrlReady_; }
   int64_t StartFlightControl(void);
   int64_t StopFlightControl(void);
+  FlightControlOwner ControlOwnerSnapshot() const override;
   int64_t FlightControlTakeoff(void);
   int64_t FlightControlLanding(void);
-  uint64_t LastFlightControlError() const override { return lastFlightControlError_; }
-  std::atomic<uint64_t> lastFlightControlError_{0};
-  int64_t FlightControlStartGroundMotors() override;
-  int64_t FlightControlStopGroundMotors() override;
   int64_t FlightControlConfirmLanding(void);
   int64_t FlightControlGoHome(void);
+  int64_t EmergencyBrake(void) override;
+  int64_t CancelEmergencyBrake(void) override;
   int64_t FlyToPosition(const S_MaicroPosition &target,
                         float32_t minEnrouteHeight, uint8_t speed);
   uint8_t QueryFlyToMissionState(void) { return s_flyToMissionState; }
   float32_t QueryFlyToRemainDistance(void) { return s_flyToRemainDistance; }
   int64_t SetVelocityControlBody(void);
   int64_t SetVelocityControlGround(void);
-  int64_t FeedVelocityVector(float32_t x, float32_t y, float32_t z,
-                             float32_t yaw);
-
-  int64_t FeedVoiceFlightVelocityVector(float32_t x, float32_t y,
-                                         float32_t z, float32_t yaw) override;
+  int64_t FeedVelocity(const VelocityVector &v,
+                       const VelocityLimits &limits) override;
 
   /*******************************************************
    * 状态查询
@@ -66,11 +63,13 @@ public:
   int64_t QueryDroneRelativeHeight(float32_t &height);
   int64_t QueryDroneHeightFusion(float32_t &height);
   int64_t QueryGimbalAngles(S_MaicroGimbalAngles &angles);
-  int64_t QueryDroneYaw(float32_t &yawDeg);
-  bool ReadVoiceFlightTelemetry(VoiceFlightTelemetry &out) override;
-  uint32_t VoiceControlLossCount() const override;
-  FlightControlOwner ControlOwnerSnapshot() const override;
   int64_t QueryTrackGimbalAngles(S_MaicroGimbalAngles &angles) override;
+  uint64_t TrackGimbalSampleSequence() const override;
+  int64_t QueryDroneYaw(float32_t &yawDeg);
+  bool ReadTelemetry(VehicleTelemetry &out) override;
+  bool ReadGroundTakeoffPoint(GroundTakeoffPoint &out) override;
+  uint32_t ControlLossCount() const override;
+  uint32_t ExternalControlLossCount() const override;
   int64_t QueryRtkSolution(uint8_t &solution);
 
   /**
@@ -133,12 +132,24 @@ private:
 
 private:
   bool gimbalReady_ = false;
+  std::mutex trackCameraMutex_;
+  bool trackCameraReady_ = false;
+ public:
+  int64_t StartTrackPhoto() override;
+  int TrackPhotoState() override;
+  CameraTargetRange ReadCameraTargetRange() override;
+  int64_t CancelAutoLanding() override;
+ private:
   bool fcSubscriptionReady_ = false;
   bool flightCtrlReady_ = false;
   /** 无相机云台时的提示已发过, 后续同类失败降级为 DEBUG 不刷错误日志 */
   bool gimbalNoCameraWarned_ = false;
   /** 上次探测本身失败(如相机管理模块初始化失败), 结果不可信, 不能当成"无相机" */
   bool gimbalProbeInconclusive_ = false;
+
+  /** PSDK 急停已下发但尚未取消。飞控在此状态下禁止水平摇杆动作, 因此任何
+   * 恢复飞行的路径都要先 CancelEmergencyBrake。 */
+  std::atomic<bool> emergencyBrakeLatched_{false};
 
   static std::atomic<uint8_t> s_flyToMissionState;
   static std::atomic<float32_t> s_flyToRemainDistance;

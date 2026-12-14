@@ -29,14 +29,6 @@ int VisionService::Start(E_DjiLiveViewCameraPosition pos,E_DjiLiveViewCameraSour
  if(run_&&pos==pos_&&source==source_)return 0;
  if(run_||worker_.joinable())StopLocked();
  Error("");pos_=pos;source_=source;
- if(!liveviewInitialized_){
-   const auto init=DjiLiveview_Init();
-   if(init!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS){
-     MAICRO_ERROR("FOLLOW_VIDEO_V1 liveview init failed=0x%llx",(unsigned long long)init);
-     Error("liveview_init");return -3;
-   }
-   liveviewInitialized_=true;
- }
  if(!inference_){
    detector_->SetConfThreshold(conf_.confThreshold);detector_->SetNmsThreshold(conf_.nmsThreshold);
    if(detector_->Init(conf_.enginePath,conf_.labelsPath)){Error("backend_or_engine");return -1;}
@@ -56,7 +48,7 @@ int VisionService::Start(E_DjiLiveViewCameraPosition pos,E_DjiLiveViewCameraSour
 }
 int VisionService::Pause(){std::lock_guard<std::mutex>l(stateMutex_);StopLocked();state_=VisionState::PAUSED;return 0;}
 int VisionService::Resume(){return Start(pos_,source_);}
-void VisionService::Shutdown(){std::lock_guard<std::mutex>l(stateMutex_);StopLocked();if(detector_)detector_->Shutdown();if(liveviewInitialized_){DjiLiveview_Deinit();liveviewInitialized_=false;}inference_=false;state_=VisionState::STOPPED;}
+void VisionService::Shutdown(){std::lock_guard<std::mutex>l(stateMutex_);StopLocked();if(detector_)detector_->Shutdown();inference_=false;state_=VisionState::STOPPED;}
 void VisionService::OnImageFrame(E_DjiLiveViewCameraPosition,const uint8_t*data,uint32_t size,T_DjiLiveviewImageInfo info){
  auto*self=instance_.load();if(!self||!self->run_||!data)return;
  const int w=info.width,h=info.height;if(info.pixFmt!=PIXFMT_RGB_PACKED||w<=0||h<=0||w>4096||h>2160||size<(size_t)w*h*3)return;

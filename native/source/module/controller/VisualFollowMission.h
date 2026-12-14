@@ -5,18 +5,14 @@
 #include <mutex>
 #include <string>
 #include "controller/ControlHandover.h"
-#include "controller/VisualFlightContext.h"
+#include "controller/FlightContext.h"
 #include "controller/ReconPreparation.h"
 #include "vision/VisualTrackStore.h"
 namespace maicro {
-inline bool FollowFlightMode(const VehicleTelemetry &t) {
-  return t.displayMode==MAICRO_DISPLAY_MODE_P_GPS || t.displayMode==MAICRO_DISPLAY_MODE_NAVI_SDK_CTRL;
-}
 inline uint64_t FollowNowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 struct FollowSettings {
   float speed=1.0f,heightFraction=0.35f;
   unsigned lossMs=3000;
-  std::function<bool()> executionGuard;
   bool Valid()const{return std::isfinite(speed)&&std::isfinite(heightFraction)&&speed>=0.2f&&speed<=2.f&&heightFraction>=0.15f&&heightFraction<=0.65f&&lossMs<=3000;}
 };
 struct FollowMotion {
@@ -42,25 +38,6 @@ inline FollowMotion FollowControl(const VisualBox&box,uint64_t now,const FollowS
   }
   const float rad=bearing*3.14159265358979323846f/180.f;
   out.velocity.x=speed*std::cos(rad);out.velocity.y=speed*std::sin(rad);out.velocity.z=0;
-  return out;
-}
-
-// Forward-facing FPV: use aircraft heading and image error, hold altitude, and
-// do not issue gimbal commands or coast blindly after losing a fresh target.
-inline FollowMotion FpvFollowControl(const VisualBox &box,uint64_t now,const FollowSettings &s,float bodyYaw) {
-  FollowMotion out;
-  if(now<box.seen || now-box.seen>=s.lossMs){out.expired=true;return out;}
-  if(now-box.seen>300){out.hold=true;return out;}
-  const float error=box.x-.5f;
-  out.velocity.yaw=std::max(-12.f,std::min(12.f,error*24.f));
-  const float scale=std::max(box.h/s.heightFraction,box.w/.70f);
-  const bool clipped=box.y+box.h/2>=.95f || box.y-box.h/2<=.02f;
-  out.hold=scale>=1.f || std::abs(error)>.12f || clipped;
-  if(!out.hold){
-    const float speed=s.speed*std::min(1.f,std::max(0.f,(1.f-scale)*1.6f));
-    const float radians=bodyYaw*3.14159265358979323846f/180.f;
-    out.velocity.x=speed*std::cos(radians);out.velocity.y=speed*std::sin(radians);
-  }
   return out;
 }
 // Stateful per selected target. Image size alone is not a stopping condition
@@ -95,25 +72,21 @@ class FollowOverheadGuard {
 class VisualFollowMission {
  public:
   using Event=std::function<void(const std::string&)>;
-  void Configure(VisualFlightContext*ctx,VisualTrackStore*tracks){ctx_=ctx;tracks_=tracks;}
+  void Configure(FlightContext*ctx,VisualTrackStore*tracks){ctx_=ctx;tracks_=tracks;}
   void SetEvent(Event event){event_=std::move(event);}
   const char* Reserve(uint64_t epoch,uint64_t id,const FollowSettings&s){
     if(!ctx_||!tracks_||!s.Valid())return "follow_args";
-    if(s.executionGuard&&!s.executionGuard())return "execution_mode_unavailable";
     VehicleTelemetry t{};
     if(!ctx_->Vehicle()->ReadTelemetry(t))return "telemetry";
     if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
-    if(!FollowFlightMode(t))return "flight_mode";
     if(!tracks_->Select(epoch,id,FollowNowMs()))return "target_stale";
     {std::lock_guard<std::mutex> l(m_);id_=id;epoch_=epoch;settings_=s;recon_=false;}
     ++request_;lease_=FollowNowMs()+3500;active_=true;return nullptr;
   }
   const char* ReserveRecon(const ReconRequest&r,const FollowSettings&s){
     if(!ctx_||!tracks_||!r.Valid()||!s.Valid())return "follow_args";
-    if(s.executionGuard&&!s.executionGuard())return "execution_mode_unavailable";
     VehicleTelemetry t{};if(!ctx_->Vehicle()->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return "telemetry";
     if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
-    if(!FollowFlightMode(t))return "flight_mode";
     tracks_->ClearSelection();
     {std::lock_guard<std::mutex>l(m_);id_=epoch_=0;settings_=s;recon_=true;reconRequest_=r;}
     ++request_;lease_=FollowNowMs()+3500;active_=true;return nullptr;
@@ -134,7 +107,6 @@ class VisualFollowMission {
       if(token==request_.load()){active_=false;tracks_->ClearSelection();}publish(reason);return false;
     };
     VehicleTelemetry first{};
-    if(settings.executionGuard&&!settings.executionGuard())return done("execution_mode_unavailable",false);
     if(!v->ReadTelemetry(first)||first.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return done("telemetry",false);
     const auto loss=v->ControlLossCount();
     if(v->StartFlightControl())return done("authority",false);
@@ -144,10 +116,8 @@ class VisualFollowMission {
       auto check=[&]()->const char*{
         if(!active_||request_.load()!=token||ctx_->Worker().HasPending())return "STOPPED";
         if(FollowNowMs()>lease_.load())return "link_lost";
-        if(settings.executionGuard&&!settings.executionGuard())return "execution_mode_unavailable";
         VehicleTelemetry t{};if(!v->ReadTelemetry(t))return "telemetry";
         if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return "landed";
-        if(!FollowFlightMode(t))return "flight_mode";
         if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return "authority";
         return nullptr;
       };
@@ -165,22 +135,15 @@ class VisualFollowMission {
     while(active_&&request_.load()==token&&!ctx_->Worker().HasPending()){
       const uint64_t now=FollowNowMs();VehicleTelemetry t{};VisualBox target;
       if(now>lease_.load())return done("link_lost",true);
-      if(settings.executionGuard&&!settings.executionGuard())return done("execution_mode_unavailable",true);
       if(!v->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return done("telemetry",true);
       if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return done("landed",true);
-      if(!FollowFlightMode(t))return done("flight_mode",true);
       if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return done("authority",false);
       if(tracks_->Epoch()!=epoch)return done("stream_changed",true);
       if(!tracks_->Target(id,target))return done("target_lost",true);
-      const bool fpv=!v->IsGimbalAvailable();
       S_MaicroGimbalAngles angle{};
-      FollowMotion motion;
-      if(fpv){angle.yaw=t.yawDeg;motion=FpvFollowControl(target,now,settings,t.yawDeg);}
-      else {
-        if(v->QueryTrackGimbalAngles(angle)||!std::isfinite(angle.yaw)||!std::isfinite(angle.pitch))return done("gimbal_telemetry",true);
-        motion=FollowControl(target,now,settings,angle.yaw,t.yawDeg,previousSpeed,lastBearing);
-        overhead.Apply(motion,target,now,angle.pitch);
-      }
+      if(v->QueryTrackGimbalAngles(angle)||!std::isfinite(angle.yaw)||!std::isfinite(angle.pitch))return done("gimbal_telemetry",true);
+      auto motion=FollowControl(target,now,settings,angle.yaw,t.yawDeg,previousSpeed,lastBearing);
+      overhead.Apply(motion,target,now,angle.pitch);
       if(overhead.Held()!=loggedOverhead){
         loggedOverhead=overhead.Held();
         MAICRO_WARN("FOLLOW_OVERHEAD_HOLD_V2 action=%s id=%llu pitch=%.2f cx=%.4f cy=%.4f height_fraction=%.4f age=%llu",
@@ -190,7 +153,7 @@ class VisualFollowMission {
       if(v->FeedVelocity(motion.velocity,ScriptVelocityLimits()))return done("joystick",true);
       if(!motion.coast){previousSpeed=std::hypot(motion.velocity.x,motion.velocity.y);lastBearing=angle.yaw+(target.x-0.5f)*65.f;}
       publish(motion.coast?"COAST":motion.hold?"HOLD":"TRACKING");
-      if(!fpv && !motion.coast && now-lastGimbal>=150 && (std::abs(motion.pitchStep)>0.08f||std::abs(motion.yawStep)>0.08f)){
+      if(!motion.coast && now-lastGimbal>=150 && (std::abs(motion.pitchStep)>0.08f||std::abs(motion.yawStep)>0.08f)){
         const auto rc=v->RotateGimbal(v->QueryGimbalMountPos(),motion.pitchStep,0,motion.yawStep,0.15f,true);lastGimbal=now;
         if(rc){++rejected;if(now-lastLog>=1000)MAICRO_WARN("VISUAL_FOLLOW_V1 gimbal rejected=0x%llx",(unsigned long long)rc);}
         else rejected=0;
@@ -202,7 +165,7 @@ class VisualFollowMission {
     return done("STOPPED",true);
   }
  private:
-  VisualFlightContext*ctx_=nullptr;VisualTrackStore*tracks_=nullptr;Event event_;std::atomic<bool>active_{false};
+  FlightContext*ctx_=nullptr;VisualTrackStore*tracks_=nullptr;Event event_;std::atomic<bool>active_{false};
   mutable std::mutex m_;uint64_t id_=0,epoch_=0;FollowSettings settings_;
   bool recon_=false;ReconRequest reconRequest_;
   std::atomic<uint64_t>request_{0},lease_{0};

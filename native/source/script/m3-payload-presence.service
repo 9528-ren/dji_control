@@ -1,0 +1,14 @@
+[Unit]
+Description=M3 payload service presence reporter
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/lib/m3/m3_payload_presence.py --config %h/.config/m3-payload-presence.json
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

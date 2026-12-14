@@ -15,7 +15,7 @@ cmake .. \
   -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
   -DCMAKE_C_COMPILER=${TC_BIN}/aarch64-buildroot-linux-gnu-gcc \
   -DCMAKE_CXX_COMPILER=${TC_BIN}/aarch64-buildroot-linux-gnu-g++ \
-  -DPSDK_ROOT=${PSDK}
+  -DPSDK_ROOT="${PSDK}"
 
 make -j"$(nproc)"
 file "${BUILD_DIR}/m3_widget_gimbal"

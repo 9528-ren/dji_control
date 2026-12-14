@@ -10,6 +10,7 @@
 #include "cfg_parser.h"
 
 #include <assert.h>
+#include <cctype>
 #include <errno.h>
 #include <memory.h>
 #include <stdio.h>
@@ -18,19 +19,19 @@
 
 
 namespace maicro {
-static inline bool istab(int c) { return (c == '\t'); }
 static inline char* strltrim(char* str) {
-  while (isspace(*str) || istab(*str)) {
+  while (std::isspace(static_cast<unsigned char>(*str))) {
     ++str;
   }
   return str;
 }
 
 static inline char* strrtrim(char* str) {
-  int len = strlen(str) - 1;
-  while (isspace(str[len]) || istab(str[len])) {
-    str[len--] = '\0';
+  size_t len = strlen(str);
+  while (len > 0 && std::isspace(static_cast<unsigned char>(str[len - 1]))) {
+    --len;
   }
+  str[len] = '\0';
   return str;
 }
 
@@ -40,8 +41,8 @@ int TCfgFileParser::parseFile(const char* lpszFilename) {
   if (!in.is_open()) {
     return errno;
   }
-  char line[1024];
-  char* pline;
+  string line;
+  char emptyLine[] = "";
   bool bInSection = false;
   SECTION_CONTENT* pSC = NULL;
   string strSection;
@@ -49,11 +50,9 @@ int TCfgFileParser::parseFile(const char* lpszFilename) {
 
   m_error_line = 0;
   m_content.clear();
-  while (!in.eof()) {
-    in.getline(line, sizeof(line));
-    pline = line;
+  while (std::getline(in, line)) {
     ++m_error_line;
-    pline = strltrim(pline);
+    char* pline = strltrim(line.empty() ? emptyLine : &line[0]);
     if (pline[0] == '\0') continue;             // white   line,   skip
     if (pline[0] == m_chCommentMark) continue;  // comment   line,   skip
     if (bInSection) {
@@ -80,8 +79,7 @@ int TCfgFileParser::parseFile(const char* lpszFilename) {
     }
   }
 
-  in.close();
-  return 0;
+  return in.bad() ? EIO : 0;
 }
 
 std::string TCfgFileParser::getValue(const std::string& strSection,
