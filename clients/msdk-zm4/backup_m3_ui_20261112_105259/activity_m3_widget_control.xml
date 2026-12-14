@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#1A1A2E"
+    android:padding="12dp">
+
+    <TextView
+        android:id="@+id/tv_m3_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="妙算3 控件控制"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:paddingBottom="8dp" />
+
+    <TextView
+        android:id="@+id/tv_m3_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Payload: 检测中..."
+        android:textColor="#00FF00"
+        android:textSize="14sp"
+        android:paddingBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:paddingBottom="12dp">
+
+        <Button
+            android:id="@+id/btn_m3_heartbeat"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="启动心跳"
+            android:textSize="13sp"
+            android:layout_marginEnd="16dp" />
+
+        <Button
+            android:id="@+id/btn_m3_back"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="返回"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <GridLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:columnCount="3"
+            android:rowCount="4"
+            android:useDefaultMargins="true">
+
+            <Button
+                android:id="@+id/btn_takeoff"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="起飞"
+                android:textSize="16sp"
+                android:backgroundTint="#4CAF50" />
+
+            <Button
+                android:id="@+id/btn_landing"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="降落"
+                android:textSize="16sp"
+                android:backgroundTint="#F44336" />
+
+            <Button
+                android:id="@+id/btn_fly_to_target"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="飞往目标"
+                android:textSize="15sp"
+                android:backgroundTint="#2196F3" />
+
+            <Button
+                android:id="@+id/btn_pitch_up"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="云台上仰"
+                android:textSize="15sp"
+                android:backgroundTint="#FF9800" />
+
+            <Button
+                android:id="@+id/btn_recenter"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="云台回中"
+                android:textSize="15sp"
+                android:backgroundTint="#FF9800" />
+
+            <Button
+                android:id="@+id/btn_pitch_down"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="云台下俯"
+                android:textSize="15sp"
+                android:backgroundTint="#FF9800" />
+
+            <Button
+                android:id="@+id/btn_move_forward"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="前进"
+                android:textSize="16sp"
+                android:backgroundTint="#607D8B" />
+
+            <Button
+                android:id="@+id/btn_go_home"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="返航"
+                android:textSize="16sp"
+                android:backgroundTint="#9C27B0" />
+
+            <Button
+                android:id="@+id/btn_move_backward"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="后退"
+                android:textSize="16sp"
+                android:backgroundTint="#607D8B" />
+
+            <Button
+                android:id="@+id/btn_move_left"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="左移"
+                android:textSize="16sp"
+                android:backgroundTint="#607D8B" />
+
+            <Button
+                android:id="@+id/btn_go_home_rtk"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="RTK返航"
+                android:textSize="15sp"
+                android:backgroundTint="#9C27B0" />
+
+            <Button
+                android:id="@+id/btn_move_right"
+                android:layout_width="0dp"
+                android:layout_height="80dp"
+                android:layout_columnWeight="1"
+                android:text="右移"
+                android:textSize="16sp"
+                android:backgroundTint="#607D8B" />
+
+        </GridLayout>
+    </ScrollView>
+</LinearLayout>

@@ -12,3 +12,7 @@ voice_fast_backup_*/
 voice_*_build_*.log
 .cxx/
 asr.zip
+
+# 超大模型权重不入库（GitHub 100MB 限制），编译前从构建机/设备拷贝
+app_m30/src/main/assets/ai/model/DN_20251120.dlc.maic
+app_m30/src/main/assets/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/model.int8.onnx

@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  妙算3 控件控制页 (重构版)
+  结构: 顶部 MOP 状态横幅(显著) / 中部左图传右控件 / 底部日志 + 操作条
+  图传使用 UXSDK FPVWidget; FPVWidgetModel 以 putCameraStreamSurface 按 Surface 注册,
+  与主界面的图传控件互不抢占码流。
+-->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0E1116"
+    android:padding="10dp">
+
+    <!-- ==================== 顶部: 标题 + MOP 状态横幅 ==================== -->
+    <TextView
+        android:id="@+id/tv_m3_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="妙算3 控件控制"
+        android:textColor="#E8EAED"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/layout_mop_status"
+        app:layout_constraintBottom_toBottomOf="@id/layout_mop_status" />
+
+    <!-- MOP 状态横幅: 背景色随状态整体切换, 本页最醒目元素 -->
+    <LinearLayout
+        android:id="@+id/layout_mop_status"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="14dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:background="@drawable/bg_mop_status"
+        android:backgroundTint="#C5221F"
+        app:layout_constraintStart_toEndOf="@id/tv_m3_title"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <View
+            android:id="@+id/view_mop_dot"
+            android:layout_width="11dp"
+            android:layout_height="11dp"
+            android:background="@drawable/bg_mop_dot"
+            android:backgroundTint="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/tv_m3_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="MOP 未连接"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_m3_status_detail"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:gravity="end"
+            android:text="通道 8888 · 等待连接"
+            android:textColor="#EEFFFFFF"
+            android:textSize="12sp"
+            android:singleLine="true"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <!-- ==================== 中部左: 无人机图传 ==================== -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/layout_fpv"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_m3_panel"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/layout_controls"
+        app:layout_constraintTop_toBottomOf="@id/layout_mop_status"
+        app:layout_constraintBottom_toTopOf="@id/layout_log"
+        app:layout_constraintHorizontal_weight="7">
+
+        <dji.v5.ux.core.widget.fpv.FPVWidget
+            android:id="@+id/widget_m3_fpv"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:uxsdk_centerPointType="frameAndCross"
+            app:uxsdk_sourceCameraNameVisibility="true"
+            app:uxsdk_sourceCameraSideVisibility="false"
+            app:uxsdk_videoChannelType="primaryStreamChannel" />
+
+        <TextView
+            android:id="@+id/tv_fpv_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="6dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:background="@drawable/bg_m3_tag"
+            android:text="无人机图传"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- ==================== 中部右: 12 个控件按钮 ==================== -->
+    <LinearLayout
+        android:id="@+id/layout_controls"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        app:layout_constraintStart_toEndOf="@id/layout_fpv"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layout_mop_status"
+        app:layout_constraintBottom_toTopOf="@id/layout_log"
+        app:layout_constraintHorizontal_weight="3">
+
+        <GridLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:columnCount="3"
+            android:rowCount="4">
+
+            <Button android:id="@+id/btn_takeoff"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="起飞" />
+
+            <Button android:id="@+id/btn_landing"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="降落" />
+
+            <Button android:id="@+id/btn_fly_to_target"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="飞往目标" />
+
+            <Button android:id="@+id/btn_pitch_up"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="云台上仰" />
+
+            <Button android:id="@+id/btn_pitch_down"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="云台下俯" />
+
+            <Button android:id="@+id/btn_recenter"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="云台回中" />
+
+            <Button android:id="@+id/btn_move_forward"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="前进" />
+
+            <Button android:id="@+id/btn_move_backward"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="后退" />
+
+            <Button android:id="@+id/btn_move_left"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="左移" />
+
+            <Button android:id="@+id/btn_move_right"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="右移" />
+
+            <Button android:id="@+id/btn_go_home"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="返航" />
+
+            <Button android:id="@+id/btn_go_home_rtk"
+                style="@style/M3GridButton"
+                android:layout_width="0dp" android:layout_height="0dp"
+                android:layout_columnWeight="1" android:layout_rowWeight="1"
+                android:layout_margin="3dp"
+                android:text="RTK返航" />
+        </GridLayout>
+
+        <!-- 颜色图例 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:orientation="horizontal"
+            android:gravity="center">
+
+            <View android:id="@+id/legend_flight"
+                android:layout_width="9dp" android:layout_height="9dp"
+                android:background="@drawable/bg_m3_legend_dot" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="3dp" android:layout_marginEnd="9dp"
+                android:text="飞行" android:textColor="#9AA0A6" android:textSize="10sp" />
+
+            <View android:id="@+id/legend_gimbal"
+                android:layout_width="9dp" android:layout_height="9dp"
+                android:background="@drawable/bg_m3_legend_dot" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="3dp" android:layout_marginEnd="9dp"
+                android:text="云台" android:textColor="#9AA0A6" android:textSize="10sp" />
+
+            <View android:id="@+id/legend_move"
+                android:layout_width="9dp" android:layout_height="9dp"
+                android:background="@drawable/bg_m3_legend_dot" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="3dp" android:layout_marginEnd="9dp"
+                android:text="位移" android:textColor="#9AA0A6" android:textSize="10sp" />
+
+            <View android:id="@+id/legend_home"
+                android:layout_width="9dp" android:layout_height="9dp"
+                android:background="@drawable/bg_m3_legend_dot" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:text="返航" android:textColor="#9AA0A6" android:textSize="10sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- ==================== 底部: 指令与链路日志 ==================== -->
+    <LinearLayout
+        android:id="@+id/layout_log"
+        android:layout_width="0dp"
+        android:layout_height="92dp"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_m3_panel"
+        android:padding="6dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/layout_actions">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="指令 / 链路日志"
+            android:textColor="#9AA0A6"
+            android:textSize="10sp" />
+
+        <ScrollView
+            android:id="@+id/scroll_m3_log"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scrollbars="vertical">
+
+            <TextView
+                android:id="@+id/tv_m3_log"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#B9C0C7"
+                android:textSize="11sp"
+                android:typeface="monospace"
+                android:lineSpacingExtra="1dp" />
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- ==================== 底部操作条 ==================== -->
+    <LinearLayout
+        android:id="@+id/layout_actions"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <Button
+            android:id="@+id/btn_m3_connect"
+            style="@style/M3ActionButton"
+            android:backgroundTint="#1A73E8"
+            android:text="连接 MOP" />
+
+        <Button
+            android:id="@+id/btn_m3_disconnect"
+            style="@style/M3ActionButton"
+            android:backgroundTint="#5F6368"
+            android:layout_marginStart="8dp"
+            android:text="断开" />
+
+        <Button
+            android:id="@+id/btn_m3_heartbeat"
+            style="@style/M3ActionButton"
+            android:backgroundTint="#5F6368"
+            android:layout_marginStart="8dp"
+            android:text="停止心跳" />
+
+        <Button
+            android:id="@+id/btn_m3_clear_log"
+            style="@style/M3ActionButton"
+            android:backgroundTint="#5F6368"
+            android:layout_marginStart="8dp"
+            android:text="清空日志" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btn_m3_float"
+            style="@style/M3ActionButton"
+            android:backgroundTint="#3C4043"
+            android:text="浮窗模式" />
+
+        <Button
+            android:id="@+id/btn_m3_back"
+            style="@style/M3ActionButton"
+            android:backgroundTint="#3C4043"
+            android:layout_marginStart="8dp"
+            android:text="返回" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>
