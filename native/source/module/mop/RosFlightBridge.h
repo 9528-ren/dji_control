@@ -5,16 +5,16 @@
 #include <thread>
 
 #include "controller/FlightController.h"
-#include "mop/RosPsdkData.h"
 #include "vehicle/VehicleBase.h"
 
 namespace maicro {
-class VisionConsole;
 
+// M400 控制台 ROS 桥的载荷侧服务端: 经 unix socket 接受
+// STATUS / TAKEOFF / LANDING 行请求, 回 JSON 回执。
+// 与 MOP 并存(网页/App 链路不受影响), 只服务同 uid 的本机客户端。
 class RosFlightBridge {
  public:
-  RosFlightBridge(FlightController &flight, VehicleBase &vehicle, bool readOnly,
-                  bool allowRootPeer = false, VisionConsole *vision = nullptr);
+  RosFlightBridge(FlightController &flight, VehicleBase &vehicle, bool readOnly);
   ~RosFlightBridge();
 
   bool Start(const char *path);
@@ -27,12 +27,10 @@ class RosFlightBridge {
   FlightController &flight_;
   VehicleBase &vehicle_;
   bool readOnly_;
-  bool allowRootPeer_;
-  VisionConsole *vision_;
+  int listener_ = -1;
   std::string path_;
   std::atomic<bool> running_{false};
   std::thread thread_;
-  std::unique_ptr<RosPsdkData> data_;
 };
 
 }  // namespace maicro

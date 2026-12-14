@@ -29,13 +29,25 @@ struct S_TrackPoint {
   uint16_t satNum;    // 采集时可见卫星数
   uint8_t rtkSol;     // 采集时 RTK 解状态(50 = NARROW_INT 固定解)
   int64_t tsMs;       // 采集时刻, epoch 毫秒
+  // ---- 到位动作(v14 扩展, 旧文件缺字段按默认值, 向后兼容) ----
+  float dwellS = 0;   // 到位后停留秒数 [0,600], 0=不停留
+  uint8_t yawAct = 0; // 1=到位后把机头转到 dYaw(绝对角, 北0顺时针)
+  uint8_t photo = 0;  // 1=到位后单拍一张(失败只告警不中止)
+  // ---- 飞行规格(v16 扩展, 同样向后兼容) ----
+  float speed = 0;    // 飞往该点的速度 m/s (0=用 cfg 全局速度; 限 1~15]
+  uint8_t gYawAct = 0;  // 1=到位后云台偏航转到 gYaw(相对机头, 经相对角换算)
+  uint8_t gRollAct = 0; // 1=到位后云台横滚转到 gRoll(相对角)
+  // gPitch 一直执行(采集/导入默认 -15), 无需标志
+  // ---- 合并(徐希文 v2): 回放拍照标记。与 photo 语义等价, 读写时双向同步 ----
+  bool takePhoto = false; // 回放到位后拍照；记录/勾选时不触发相机
 };
 
 /** 一条航迹: 名称 + 创建时间 + 有序航点 */
 struct S_Track {
   std::string name;
-  int64_t createdAt;  // epoch 秒
+  int64_t createdAt = 0;  // epoch 秒
   std::vector<S_TrackPoint> pts;
+  bool imported = false;  // 网页/CLI 导入航迹(豁免采集椭球高交叉校验)
 };
 
 /** 航迹列表条目(供 LIST 分页回传, 不加载航点以免读大文件) */
@@ -100,13 +112,21 @@ class TrackStore {
    * @return >=1 新航点的 1-based 序号;
    *         -1 会话已满(kMaxPoints);
    *         -2 位置无效(经纬度全零或超范围);
-   *         -3 RTK 非固定解(采到的点本身不准, 无回放价值, 拒绝记录);
    *         -4 相对高度超出 [1,500] 合理区间。
    */
   int AddPoint(const S_TrackPoint &pt);
 
   /** 当前会话已采集的航点数 */
   int SessionPointCount();
+  std::vector<S_TrackPoint> SessionPoints();
+  // 时间戳同时匹配，避免迟到的标记请求修改清空后新采集的同序号点。
+  int SetSessionPhoto(uint16_t idx, int64_t expectedTimestamp, bool enabled);
+  int LoadSession(const std::string &name);
+  std::string SessionFingerprint();
+  std::string SessionName();
+  bool SessionDirty();
+  static std::string Fingerprint(const S_Track &track);
+  const std::string &Directory() const { return dir_; }
 
   // ==================== 文件操作 ====================
 
@@ -137,6 +157,10 @@ class TrackStore {
    */
   int DeleteTrack(const std::string &name);
 
+  int WriteTrackLocked(const S_Track &t, bool force);
+  int ImportTrack(const std::string &name, const std::vector<S_TrackPoint> &pts,
+                  bool force);
+
   /** 航迹是否存在 */
   bool Exists(const std::string &name);
 
@@ -159,8 +183,8 @@ class TrackStore {
   static std::string DecodeName(const std::string &enc);
 
   /**
-   * 航迹中是否存在非固定解采集的航点。
-   * 回放前调用: 历史点若不是固定解采的, 坐标本身就不可信, 应拒绝执行整条航迹。
+   * 航迹中是否存在非固定解采集的航点（仅质量信息，不作为航迹准入门槛）。
+   * 仅供质量统计；回放不以历史RTK状态作为执行门槛。
    */
   static bool HasNonFixedRtkPoint(const S_Track &t);
 
@@ -185,6 +209,8 @@ class TrackStore {
 
   std::mutex sessionMutex_;              // 保护 session_
   std::vector<S_TrackPoint> session_;    // 采集会话缓冲(仅内存)
+  std::string sessionName_;
+  bool sessionDirty_=false;
 
   std::mutex fileMutex_;                 // 保护目录读写与文件增删
 };

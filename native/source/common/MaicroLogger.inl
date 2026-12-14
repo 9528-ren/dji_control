@@ -5,7 +5,13 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/sinks/basic_file_sink.h>
 #include "spdlog/sinks/rotating_file_sink.h"
+// [patch] RECON 启用时 spdlog 走外部 fmt8(SPDLOG_FMT_EXTERNAL), 不能再混入
+// bundled fmt7 的 printf.h(两套 fmt 同命名空间会重定义)。按开关选 printf 来源。
+#ifdef MAICRO_HAS_RECON
+#include <fmt/printf.h>
+#else
 #include <spdlog/fmt/bundled/printf.h>
+#endif
 
 
 #include <iostream>

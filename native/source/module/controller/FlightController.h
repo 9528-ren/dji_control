@@ -6,12 +6,13 @@
 #include <mutex>
 #include <string>
 
+#include "FlightContext.h"
 #include "TaskWorker.h"
+#include "VoiceFlightScript.h"
 #include "TrackStore.h"
-#include "mop/RosMotion.h"
+#include "TrackMission.h"
+#include "VisualFollowMission.h"
 #include "vehicle/VehicleBase.h"
-#include "controller/VisualFlightContext.h"
-#include "controller/VisualFollowMission.h"
 
 namespace maicro {
 enum class FlightCmd {
@@ -29,36 +30,14 @@ enum class FlightCmd {
   VOICE_PREPARE,
   VOICE_ASCEND,
   VOICE_DEPART,
-  BENCH_MOTOR_PULSE,
-  BENCH_MOTOR_START,
-  ROS_GO_HOME,
-  ROS_MOTION,
-  SIMULATION_TAKEOFF,
-  BASIC_TAKEOFF,
+  VOICE_FORM_FRONT,
+  VOICE_FORM_VERTICAL,
+  VOICE_FORM_ORIGIN,
+  VOICE_STOP,
+  TRACK_RETURN, // 航迹专用：按机号+10/20/30m，返回地面起飞点
+  TRACK_STOP,   // 航迹普通停止，与语音STOP独立
   VISUAL_FOLLOW,
-};
-
-enum class BenchPulseState {
-  IDLE, QUEUED, STARTING, TIMING, STOPPING, STOPPED, START_UNKNOWN,
-  STOP_UNKNOWN, AIRBORNE, REJECTED, RC_NOT_P_MODE, AUTHORITY_REJECTED,
-  RUNNING, TIMEOUT_STOPPED, CANCELLED,
-};
-
-enum class VoiceFlightStage {
-  IDLE,
-  PREPARING,
-  PREPARED,
-  ASCENDING,
-  READY,
-  DEPARTING,
-  COMPLETE,
-  FAILED,
-};
-
-struct VoiceFlightStatus {
-  VoiceFlightStage stage = VoiceFlightStage::IDLE;
-  std::string request;
-  const char *detail = "-";
+  VISUAL_FOLLOW_STOP,
 };
 
 /** 航迹执行状态机(供 App 轮询 STAT 与 EVT 推送) */
@@ -68,6 +47,8 @@ enum class TrackState {
   DONE,      // 全部航点飞完
   ABORTED,   // 被中止(用户 ABORT / RTK 掉解 / 偏差过大 / 卡死)
   FAILED,    // 执行出错(飞控拒飞等)
+  RETURNING,
+  LANDED,
 };
 
 // 飞行配置
@@ -91,6 +72,8 @@ typedef struct {
   float32_t trackAltCrossCheckM = 10.0f; // 椭球高交叉校验容差(m)
   bool trackRequireNetworkRtk = false;   // 是否额外要求负载网络RTK处于传输态
   bool trackStopOnRtkLoss = false;       // 掉解时是否用最后可信坐标强制停住
+  bool simMode = false;                  // 模拟模式: 豁免RTK/新鲜度门槛(仅模拟器)
+  bool trackLinklossAbort = true;        // 失联保护: 控制链路全断5s自动中止
 } S_FlightConf;
 
 /** 一次航迹执行的计划(预检产物, 不含航点数据) */
@@ -101,6 +84,14 @@ typedef struct {
   double nearestDist = 0.0;  // 当前位置到最近航点的水平距离, m
 } S_TrackRunPlan;
 
+struct S_TrackNavigation {
+  VehicleTelemetry frame{};
+  bool telemetryFresh=false, fixed=false, positionValid=false;
+  bool relativeHeightValid=false;
+  float relativeHeight=0;
+  uint8_t networkState=255;
+};
+
 /** 航迹执行的实时状态(供 STAT 查询与 EVT 推送) */
 typedef struct {
   TrackState state = TrackState::IDLE;
@@ -108,12 +99,18 @@ typedef struct {
   int curIdx = 0;   // 1-based, 正在飞/已完成的航点
   int total = 0;
   uint8_t rtkSol = 0;
+  std::string detail = "-";
+  bool returnReady = false;
+  float replaySpeed=0.3f;
+  std::string runId="-";
+  TrackMissionStatus mission;
+  S_TrackNavigation navigation;
 } S_TrackRunStatus;
 
 // 飞行控制: 起飞/降落/飞往目标点/返航/航迹执行.
 // 每个动作在工作线程中执行并监控完成状态; 收到新的飞行命令时,
 // 当前动作的监控会被中断, 立即执行新命令(例如飞行途中按"降落"或"返航").
-class FlightController : public VisualFlightContext {
+class FlightController : public FlightContext {
  public:
   typedef std::function<void(const std::string &msg)> Notifier;
   /** 航迹事件输出(由 MopCommandServer 接线为向 App 推送 TRK,EVT 行) */
@@ -125,40 +122,52 @@ class FlightController : public VisualFlightContext {
   int64_t Init(VehicleBase *vehicle, const S_FlightConf &conf);
   void DeInit(void);
 
-  // 投递命令(线程安全, 非阻塞)
-  void PostCmd(FlightCmd cmd);
+  // 投递命令(线程安全, 非阻塞)。已在空中的重复起飞不投递、不抢占。
+  // ignored 回填这种已处理的无动作请求, 供MOP如实回报。
+  bool PostCmd(FlightCmd cmd, bool *ignored = nullptr);
+
+  // ROS 桥(控制台)投递起飞/降落: 只在 worker 空闲时接受, 不抢占既有任务。
   bool PostRosCommand(FlightCmd cmd);
-  uint64_t PostSimulationTakeoff(bool simulated = true);
-  std::string SimulationTakeoffStatus(uint64_t generation);
-  RosMotion &Motion() { return motion_; }
-  TaskWorker &Worker() override { return worker_; }
-  VehicleBase *Vehicle() override { return vehicle_; }
-  void SetVisualTracker(VisualTrackStore *tracks) { follow_.Configure(this,tracks); }
-  void SetFollowEvents(VisualFollowMission::Event event) { follow_.SetEvent(std::move(event)); }
-  const char *RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings &settings);
-  const char *RequestVisualRecon(const ReconRequest &request,const FollowSettings &settings);
-  bool RequestVisualFollowStop();
-  void KeepVisualFollowAlive() { follow_.KeepAlive(); }
-  bool IsVisualFollowing() const { return followBusy_.load(); }
-  bool RequestBenchMotorStop();
-  void CancelRosFlightMonitor() { rosFlightInterrupted_ = true; }
-  const char *GetBenchPulseState() const;
 
   // 状态提示(显示到 Pilot 浮窗)
   void SetNotifier(Notifier notifier) { notifier_ = notifier; }
 
   static const char *CmdName(FlightCmd cmd);
 
+  // ==================== 语音脚本(业务已移出, 此处仅转发) ====================
+  // 实现见 VoiceFlightScript。本类只负责: 分配 generation 令牌、
+  // 提供共享执行上下文(FlightContext)、把事件接到 MOP 输出。
   const char *RequestVoiceFlight(FlightCmd cmd, const std::string &request,
-                                 VoiceFlightStatus &out, bool latest = false);
+                                 VoiceFlightStatus &out, bool latest = false,
+                                 int aircraftId = 0);
   VoiceFlightStatus GetVoiceFlightStatus();
   static const char *VoiceStageName(VoiceFlightStage stage);
+
+  // ==================== FlightContext 实现(供业务模块复用) ====================
+  TaskWorker &Worker() override { return worker_; }
+  VehicleBase *Vehicle() override { return vehicle_; }
+  bool Takeoff(bool *controlObtained, bool climbToTargetHeight) override {
+    return DoTakeoff(controlObtained, climbToTargetHeight);
+  }
+  bool IsPositionSane(const S_MaicroPosition &pos) override {
+    return IsHomePositionSane(pos);
+  }
+  E_MaicroFlightStatus Status() override { return GetStatus(); }
+  uint8_t DisplayMode() override { return GetDisplayMode(); }
+  void Notify(const std::string &msg) override;
 
   // ==================== 航迹功能 ====================
 
   /** 注入航迹存储(由 Pipeline 在 Init 之后调用, 生命周期长于本对象) */
+  bool ControlLinkAlive() override;
+  /// 注入 MOP 服务端(失联保护查询控制链路)。Pipeline 在双方创建后接线。
+  void SetLinkSource(class MopCommandServer *m) { linkSource_ = m; }
+
   void SetTrackStore(TrackStore *store) { track_ = store; }
   TrackStore *GetTrackStore(void) const { return track_; }
+  S_TrackNavigation ReadTrackNavigation(bool diagnose=false);
+  TrackTracePage ReadTrackTrace(const std::string &id,uint32_t offset,uint32_t count) { return trackMission_.TracePage(id,offset,count); }
+  void PersistTrackTrace() { if(track_)trackMission_.PersistTrace(track_->Directory()); }
 
   /**
    * 注入主云台挂载位置(由 Pipeline 从配置传入, 与 GimbalController 同一来源)。
@@ -168,7 +177,10 @@ class FlightController : public VisualFlightContext {
   void SetGimbalMountPos(E_MaicroMountPosition pos) { gimbalMountPos_ = pos; }
 
   /** 注入航迹事件输出通道 */
-  void SetEventSink(EventSink sink) { eventSink_ = sink; }
+  void SetEventSink(EventSink sink) {
+    eventSink_ = sink;
+    voiceScript_.SetEventSink(sink);
+  }
 
   /**
    * 采集当前位姿为一个航点, 写入存储的会话缓冲。
@@ -194,10 +206,27 @@ class FlightController : public VisualFlightContext {
                        S_TrackRunPlan &plan, const char **errToken);
 
   /** 记录执行计划并投递 TRACK_RUN 到工作线程 */
-  void RequestTrackRun(const std::string &name, int startIdx);
+  bool RequestTrackRun(const std::string &name, int startIdx, float speed=0.3f);
+  bool RequestTrackRun(const std::string &name,int startIdx,const TrackFlightSettings &settings);
+  const char *RequestTrackReturn(int aircraftId,const TrackFlightSettings &settings);
+  bool RequestTrackStop();
+  bool ReadGroundHome(GroundTakeoffPoint &out) override;
+  bool RunTrackHomeReturn(const TrackHomeReturn &request,const TrackHomeObserver &observer,const char **error) override {
+    return DoGoHome(&request,observer,error);
+  }
 
   /** 是否正在执行航迹(用于挡住重复 EXEC, 避免航迹被反复重启) */
   bool IsTrackRunning(void) const { return trackRunning_.load(); }
+  uint64_t TrackGimbalEpoch() const { return trackGimbalEpoch_.load(); }
+  void SetVisualTracker(VisualTrackStore*t){std::lock_guard<std::mutex>l(voiceMutex_);follow_.Configure(this,t);}
+  void SetFollowEvents(VisualFollowMission::Event e){follow_.SetEvent(std::move(e));}
+  const char *RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings&settings);
+  const char *RequestVisualRecon(const ReconRequest&,const FollowSettings&);
+  bool RequestVisualFollowStop();
+  void KeepVisualFollowAlive(){follow_.KeepAlive();}
+  bool IsVisualFollowing()const{return followBusy_.load();}
+  bool IsGimbalTaskRunning()const{return IsTrackRunning()||IsVisualFollowing();}
+
 
   /** 读取航迹执行状态(线程安全) */
   void GetTrackStatus(S_TrackRunStatus &out);
@@ -217,17 +246,11 @@ class FlightController : public VisualFlightContext {
  private:
   void Execute(int cmd);
   bool DoTakeoff(bool *controlObtained = nullptr, bool climbToTargetHeight = true);
-  void ExecuteVoiceFlight(FlightCmd cmd);
-  const char *DoVoiceFlight(FlightCmd cmd, uint32_t landings);
-  const char *MoveVoiceFlight(const VoiceFlightTelemetry &origin, double north,
-                              double east, double up, float32_t speed,
-                              uint32_t controlLossCount, bool passThrough = false);
-  void PublishVoiceStatus(const VoiceFlightStatus &status);
   bool DoLanding(void);
   bool DoFlyToTarget(void);
   // 返航: 按起飞时记录的起飞点坐标, 用地面坐标系(NEU)速度闭环飞回, **确认水平到位后**
   // 才降落。不区分 RTK/GPS —— 两者都执行, 仅按当前定位解质量放宽到位判据。
-  bool DoGoHome(void);
+  bool DoGoHome(const TrackHomeReturn *track=nullptr, const TrackHomeObserver &observer={}, const char **error=nullptr);
   // 原生返航回退路径: 仅当起飞点未记录(如程序启动时飞机已在空中)时使用,
   // 交由飞控自主返航降落, 本函数只监控到落地为止, 不自行宣告"已到达"。
   bool DoGoHomeNative(void);
@@ -242,58 +265,53 @@ class FlightController : public VisualFlightContext {
   bool IsHomePositionSane(const S_MaicroPosition &pos);
   // 查询 RTK 定位解状态, 返回 false 表示非固定解(RTK 异常)
   bool QueryRtkFixed(uint8_t &solution);
-  // 连续 times 次、间隔 intervalMs 全为固定解且卫星数达标才返回 true
-  bool WaitRtkStable(int times, uint32_t intervalMs, uint8_t &lastSol);
   // 推送一行航迹事件给 App
   void PublishTrackEvent(const char *stateName);
 
   // 等待进入指定飞行模式
   bool WaitDisplayMode(uint8_t mode, uint8_t altMode, uint32_t timeoutMs);
   // 等待降落完成, 按配置在降落保护时自动确认降落
-  bool WaitLanded(uint32_t timeoutS);
+  bool WaitLanded(uint32_t timeoutS, const std::function<bool()> &observer={});
+  void MarkTrackInterrupted();
   // 当前位置到目标点的水平距离, m
   static double HorizontalDistance(double lat1, double lon1, double lat2,
                                    double lon2);
 
-  void ExecuteBenchMotorPulse(bool voice);
-  std::atomic<BenchPulseState> benchPulse_{BenchPulseState::IDLE};
-  std::atomic<bool> benchStopRequested_{false};
-  std::atomic<bool> rosFlightInterrupted_{false};
-  RosMotion motion_;
-  void ExecuteSimulationTakeoff(bool simulated = true);
-  std::mutex simulationMutex_;
-  uint64_t simulationGeneration_ = 0;
-  std::string simulationPhase_ = "idle";
-  uint64_t simulationCode_ = 0;
-  std::string simulationReason_ = "idle";
   E_MaicroFlightStatus GetStatus(void);
   uint8_t GetDisplayMode(void);
   void Notify(const char *fmt, ...);
 
  private:
   VehicleBase *vehicle_ = nullptr;
+  class MopCommandServer *linkSource_ = nullptr;  // 失联保护链路查询
   S_FlightConf conf_;
   TaskWorker worker_;
-  VisualFollowMission follow_;
-  std::atomic<bool> followBusy_{false};
   Notifier notifier_ = nullptr;
   EventSink eventSink_ = nullptr;
   // 起飞成功时记录的位置(RTK融合坐标), RTK返航的目的地
-  S_MaicroPosition homePos_;
+  S_MaicroPosition homePos_{};
   bool homePosValid_ = false;
+  uint32_t homeLandingCount_=0;
+  bool homeEpochKnown_=false;
+  std::mutex homeMutex_;
 
+  // 语音脚本业务对象(状态/参数/流程都在它内部)。
+  // generation 仍由本类持有: 按键 PostCmd 与脚本 Request 必须共用同一个
+  // 递增计数, 否则抢占令牌会错位。voiceMutex_ 只保护 generation_ 本身。
+  VoiceFlightScript voiceScript_;
+  TrackMission trackMission_;
+  VisualFollowMission follow_;
+  std::atomic<bool>followBusy_{false};
   std::mutex voiceMutex_;
-  VoiceFlightStatus voiceStatus_;
-  FlightCmd voiceCommand_ = FlightCmd::NONE;
-  uint32_t voiceRoundLandings_ = 0;
   uint64_t voiceGeneration_ = 0;
-  std::deque<std::string> voiceRecentRequests_;
+  bool safetyStopPending_ = false;
 
   // ---- 航迹执行状态 ----
   TrackStore *track_ = nullptr;
   // 主云台挂载位置(航迹回放转云台用), 由 Pipeline 注入
   E_MaicroMountPosition gimbalMountPos_ = MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1;
   std::atomic<bool> abortTrack_{false};    // 中止请求(MOP 线程置位, 执行线程轮询)
+  std::atomic<uint64_t> trackGimbalEpoch_{0};
   std::atomic<bool> trackRunning_{false};  // 正在执行航迹
   std::atomic<int> trackState_{(int)TrackState::IDLE};
   std::atomic<int> trackIdx_{0};
@@ -301,7 +319,13 @@ class FlightController : public VisualFlightContext {
 
   mutable std::mutex trackMutex_;  // 保护下面的字符串与计划字段
   std::string trackName_;          // 当前/最近一次执行的航迹名
+  TrackFlightSettings pendingTrackSettings_;
+  TrackHomeReturn pendingTrackReturn_;
+  float pendingReplaySpeed_=0.3f;
+  float trackReplaySpeed_=0.3f;
   std::string pendingName_;        // 待执行的航迹名(RequestTrackRun 设置)
   int pendingStartIdx_ = 0;
+  std::string trackDetail_ = "-";
+  std::atomic<bool> trackReturnQueued_{false};
 };
 }  // namespace maicro

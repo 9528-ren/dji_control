@@ -45,7 +45,6 @@ class VisionService {
  void WorkerLoop();void StopLocked();void Error(const std::string&);
  static std::atomic<VisionService*> instance_;
  std::unique_ptr<VisionDetectorBase>detector_;VisionConfig conf_;
- bool liveviewInitialized_=false;
  std::atomic<VisionState>state_{VisionState::UNINITIALIZED};
  E_DjiLiveViewCameraPosition pos_=DJI_LIVEVIEW_CAMERA_POSITION_NO_1;
  E_DjiLiveViewCameraSource source_=DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT;

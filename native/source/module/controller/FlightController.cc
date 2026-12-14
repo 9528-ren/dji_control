@@ -1,4 +1,6 @@
 #include "FlightController.h"
+#include "mop/MopCommandServer.h"
+#include <algorithm>
 
 #include <math.h>
 #include <stdarg.h>
@@ -36,8 +38,11 @@ FlightController::FlightController() {}
 
 FlightController::~FlightController() { DeInit(); }
 
+/// 飞行命令的可读名, 用于日志与 MOP 协议回显。
 const char *FlightController::CmdName(FlightCmd cmd) {
   switch (cmd) {
+    case FlightCmd::VISUAL_FOLLOW:return "VISUAL_FOLLOW";
+    case FlightCmd::VISUAL_FOLLOW_STOP:return "VISUAL_FOLLOW_STOP";
     case FlightCmd::TAKEOFF:
       return "TAKEOFF";
     case FlightCmd::LANDING:
@@ -58,34 +63,62 @@ const char *FlightController::CmdName(FlightCmd cmd) {
       return "GO_HOME_RTK";
     case FlightCmd::TRACK_RUN:
       return "TRACK_RUN";
+    case FlightCmd::TRACK_RETURN:
+      return "TRACK_RETURN";
+    case FlightCmd::TRACK_STOP:
+      return "TRACK_STOP";
     case FlightCmd::VOICE_PREPARE:
       return "VOICE_PREPARE";
     case FlightCmd::VOICE_ASCEND:
       return "VOICE_ASCEND";
     case FlightCmd::VOICE_DEPART:
       return "VOICE_DEPART";
-    case FlightCmd::BENCH_MOTOR_PULSE:
-      return "BENCH_MOTOR_PULSE";
-    case FlightCmd::BENCH_MOTOR_START:
-      return "BENCH_MOTOR_START";
-    case FlightCmd::ROS_GO_HOME:
-      return "ROS_GO_HOME";
-    case FlightCmd::ROS_MOTION:
-      return "ROS_MOTION";
-    case FlightCmd::BASIC_TAKEOFF:
-      return "BASIC_TAKEOFF";
-    case FlightCmd::SIMULATION_TAKEOFF:
-      return "SIMULATION_TAKEOFF";
-    case FlightCmd::VISUAL_FOLLOW:
-      return "VISUAL_FOLLOW";
+    case FlightCmd::VOICE_FORM_FRONT:
+      return "VOICE_FORM_FRONT";
+    case FlightCmd::VOICE_FORM_VERTICAL:
+      return "VOICE_FORM_VERTICAL";
+    case FlightCmd::VOICE_FORM_ORIGIN:
+      return "VOICE_FORM_ORIGIN";
+    case FlightCmd::VOICE_STOP:
+      return "VOICE_STOP";
     default:
       return "NONE";
   }
 }
 
+/**
+ * 初始化飞控: 接线语音脚本的共享上下文、保存配置、启动飞行执行线程。
+ * 所有飞行动作(含语音脚本)都串行在这一个 TaskWorker 上, 这是抢占
+ * 语义成立的前提。配置全部打印到日志, 便于事后核对当时生效的参数。
+ */
 int64_t FlightController::Init(VehicleBase *vehicle, const S_FlightConf &conf) {
+  voiceScript_.Init(this);
   vehicle_ = vehicle;
   conf_ = conf;
+  TrackMissionConfig trackConfig;
+  MAICRO_INFO("TRACK_GPS_PREPARE_POLICY_V1 enabled satellites=%u RTK_fixed_required=0 network_RTK_required=0",conf_.trackMinSatellites);
+  trackConfig.maxDistance=conf_.maxDistance;
+  trackConfig.altitudeCrossCheck=conf_.trackAltCrossCheckM;
+  trackConfig.autoConfirmLanding=conf_.autoConfirmLanding;
+  trackConfig.gimbalSettleMs=conf_.trackGimbalSettleMs;
+  trackConfig.simMode=conf_.simMode;
+  trackConfig.linklossAbort=conf_.trackLinklossAbort;
+  trackMission_.Init(this,trackConfig,[this](const TrackMissionStatus &s) {
+    // Older cleanup cannot overwrite the next queued command's status.
+    if (worker_.HasPending()) return;
+    TrackState state=TrackState::FAILED;
+    if (s.state=="IDLE") state=TrackState::IDLE;
+    else if (s.state=="RUN") state=TrackState::RUNNING;
+    else if (s.state=="RETURN") state=TrackState::RETURNING;
+    else if (s.state=="DONE") state=TrackState::DONE;
+    else if (s.state=="LANDED") state=TrackState::LANDED;
+    else if (s.state=="ABORT") state=TrackState::ABORTED;
+    trackState_.store(static_cast<int>(state));
+    trackRunning_.store(s.state=="RUN" || s.state=="RETURN");
+    trackIdx_.store(s.index); trackTotal_.store(s.total);
+    { std::lock_guard<std::mutex> lock(trackMutex_); trackName_=s.name; trackDetail_=s.detail; }
+    PublishTrackEvent(s.state.c_str());
+  });
   worker_.Start("flight", [this](int cmd) { Execute(cmd); });
   MAICRO_INFO("flight controller init ok, target: lat %.8f, lon %.8f, "
               "height %.1f m, mea %.1f m, speed %u m/s, max distance %.0f m, "
@@ -103,48 +136,67 @@ int64_t FlightController::Init(VehicleBase *vehicle, const S_FlightConf &conf) {
   return 0;
 }
 
-void FlightController::DeInit(void) {
-  follow_.Cancel();worker_.Stop();followBusy_=false;
-  follow_.Configure(nullptr,nullptr);follow_.SetEvent({});
-}
+/// 停止飞行执行线程。析构与 Pipeline 释放阶段都会调用。
+void FlightController::DeInit(void) { follow_.Cancel(); worker_.Stop(); }
 
-void FlightController::PostCmd(FlightCmd cmd) {
+/**
+ * 投递飞行命令(线程安全, 非阻塞), 并**抢占**正在执行的语音脚本。
+ *
+ * 递增 generation 令牌 -> 通知脚本标记为中断 -> 投递命令(单槽覆盖)。
+ * 令牌是抢占的核心: 执行中的脚本每轮比对 ExecutingToken(), 不等即收尾,
+ * 避免"按键已下发新动作, 旧脚本还在发速度矢量"。
+ * 被覆盖的旧命令会打 WARN, 便于排查连点导致的动作丢失。
+ */
+bool FlightController::PostCmd(FlightCmd cmd, bool *ignored) {
   std::lock_guard<std::mutex> lock(voiceMutex_);
-  follow_.Cancel();
+  if (ignored) *ignored = false;
+  if (safetyStopPending_) {
+    MAICRO_WARN("flight command blocked until pending emergency stop is executed");
+    return false;
+  }
+  // Validate this no-op BEFORE invalidating the voice round or publishing a
+  // new generation. DoTakeoff already ignores an airborne aircraft, but doing
+  // that only on the worker was too late: MarkInterrupted had cleared its
+  // prepared flags and permanently locked formation first.
+  if (cmd == FlightCmd::TAKEOFF && vehicle_) {
+    VehicleTelemetry sample{};
+    if (vehicle_->ReadTelemetry(sample) &&
+        sample.status == MAICRO_FLIGHT_STATUS_IN_AIR) {
+      if (ignored) *ignored = true;
+      MAICRO_INFO("VOICE_FORMATION_STATE_V2 ignored TAKEOFF: already airborne; "
+                  "voice generation and formation reference unchanged");
+      Notify("飞机已在空中，忽略重复起飞");
+      return true;
+    }
+  }
+  if(cmd!=FlightCmd::VISUAL_FOLLOW)follow_.Cancel();
+  trackMission_.Abort();
+  if (cmd!=FlightCmd::TRACK_RUN && cmd!=FlightCmd::TRACK_RETURN) MarkTrackInterrupted();
   ++voiceGeneration_;
-  if (voiceStatus_.stage != VoiceFlightStage::IDLE &&
-      voiceStatus_.stage != VoiceFlightStage::COMPLETE &&
-      voiceStatus_.stage != VoiceFlightStage::FAILED) {
-    voiceStatus_.stage = VoiceFlightStage::FAILED;
-    voiceStatus_.detail = "interrupted";
-    voiceCommand_ = FlightCmd::NONE;
-    PublishVoiceStatus(voiceStatus_);
-  }
-  if (benchPulse_ == BenchPulseState::QUEUED) {
-    benchPulse_ = BenchPulseState::CANCELLED;
-  }
+  voiceScript_.MarkInterrupted(CmdName(cmd));
   int oldCmd = worker_.Post((int)cmd, voiceGeneration_);
   if (oldCmd) {
     MAICRO_WARN("flight cmd %s not executed yet, replaced by %s",
                 CmdName((FlightCmd)oldCmd), CmdName(cmd));
   }
+  return true;
 }
 
+/**
+ * 飞行命令执行入口(运行在飞行执行线程)。
+ *
+ * 先校验令牌: 若本命令已被更新的命令取代则直接丢弃, 不执行任何动作。
+ * 语音脚本命令转交 VoiceFlightScript; 其余按键命令在此分派到各 Do* 实现。
+ * 执行前后各打一条日志, 形成 "start / end, result" 配对, 便于判断动作
+ * 是正常结束还是被中断。
+ */
 bool FlightController::PostRosCommand(FlightCmd cmd) {
-  if (cmd != FlightCmd::TAKEOFF && cmd != FlightCmd::LANDING &&
-      cmd != FlightCmd::BENCH_MOTOR_PULSE && cmd != FlightCmd::BENCH_MOTOR_START &&
-      cmd != FlightCmd::ROS_GO_HOME && cmd != FlightCmd::ROS_MOTION) return false;
+  if (cmd != FlightCmd::TAKEOFF && cmd != FlightCmd::LANDING) return false;
   std::lock_guard<std::mutex> lock(voiceMutex_);
-  const auto stage = voiceStatus_.stage;
-  if (stage != VoiceFlightStage::IDLE && stage != VoiceFlightStage::COMPLETE &&
-      stage != VoiceFlightStage::FAILED) return false;
+  if (safetyStopPending_) return false;
   const auto generation = voiceGeneration_ + 1;
   if (!worker_.PostIfIdle(static_cast<int>(cmd), generation)) return false;
   voiceGeneration_ = generation;
-  if (cmd == FlightCmd::BENCH_MOTOR_PULSE || cmd == FlightCmd::BENCH_MOTOR_START) {
-    benchStopRequested_ = false;
-    benchPulse_ = BenchPulseState::QUEUED;
-  }
   return true;
 }
 
@@ -155,39 +207,27 @@ void FlightController::Execute(int cmd) {
   }
   MAICRO_INFO("flight cmd %s start", CmdName((FlightCmd)cmd));
   const auto flightCmd = static_cast<FlightCmd>(cmd);
-  if (flightCmd!=FlightCmd::VISUAL_FOLLOW) followBusy_=false;
-  rosFlightInterrupted_ = false;
-  if (flightCmd==FlightCmd::VISUAL_FOLLOW) {
-    follow_.Run(); followBusy_=false;
-    return;
-  }
-  if (flightCmd == FlightCmd::BASIC_TAKEOFF) {
-    ExecuteSimulationTakeoff(false);
-    return;
-  }
-  if (flightCmd == FlightCmd::SIMULATION_TAKEOFF) {
-    ExecuteSimulationTakeoff();
-    return;
-  }
-  if (flightCmd == FlightCmd::ROS_MOTION) {
-    motion_.Run(*vehicle_, worker_);
-    return;
-  }
-  if (flightCmd == FlightCmd::ROS_GO_HOME) {
-    DoGoHomeNative();
-    return;
-  }
-  if (flightCmd == FlightCmd::BENCH_MOTOR_PULSE || flightCmd == FlightCmd::BENCH_MOTOR_START) {
-    ExecuteBenchMotorPulse(flightCmd == FlightCmd::BENCH_MOTOR_START);
-    return;
-  }
+  if(flightCmd!=FlightCmd::VISUAL_FOLLOW && followBusy_.exchange(false)){follow_.Cancel();follow_.ReportStopped();}
   if (flightCmd == FlightCmd::VOICE_PREPARE || flightCmd == FlightCmd::VOICE_ASCEND ||
-      flightCmd == FlightCmd::VOICE_DEPART) {
-    ExecuteVoiceFlight(flightCmd);
+      flightCmd == FlightCmd::VOICE_DEPART || flightCmd == FlightCmd::VOICE_FORM_FRONT ||
+      flightCmd == FlightCmd::VOICE_FORM_VERTICAL || flightCmd == FlightCmd::VOICE_FORM_ORIGIN ||
+      flightCmd == FlightCmd::VOICE_STOP) {
+    voiceScript_.Execute(static_cast<int>(flightCmd));
+    if (flightCmd == FlightCmd::VOICE_STOP) {
+      std::lock_guard<std::mutex> lock(voiceMutex_);
+      if (worker_.ExecutingToken() == voiceGeneration_) safetyStopPending_ = false;
+    }
     return;
   }
   if (!vehicle_->IsFlightCtrlReady()) {
     Notify("飞控模块未初始化, 无法执行");
+    if(flightCmd==FlightCmd::VISUAL_FOLLOW){follow_.Cancel();followBusy_=false;follow_.ReportStopped();}
+    if (flightCmd==FlightCmd::TRACK_RUN || flightCmd==FlightCmd::TRACK_RETURN) {
+      trackReturnQueued_.store(false); trackRunning_.store(false);
+      trackState_.store((int)TrackState::FAILED);
+      { std::lock_guard<std::mutex> lock(trackMutex_); trackDetail_="flightctrl"; }
+      PublishTrackEvent("ERR");
+    }
     return;
   }
 
@@ -215,7 +255,24 @@ void FlightController::Execute(int cmd) {
       ok = DoGoHomeRtk();
       break;
     case FlightCmd::TRACK_RUN:
+      trackMission_.Arm();
       ok = DoRunTrack();
+      break;
+    case FlightCmd::TRACK_RETURN:
+      trackMission_.Arm();
+      if (!abortTrack_.load()) {TrackHomeReturn request;{std::lock_guard<std::mutex> lock(trackMutex_);request=pendingTrackReturn_;}ok=trackMission_.ReturnToStart(request);}
+      else { trackState_.store((int)TrackState::ABORTED); trackRunning_.store(false); PublishTrackEvent("ABORT"); }
+      trackReturnQueued_.store(false);
+      break;
+    case FlightCmd::VISUAL_FOLLOW:
+      ok=follow_.Run();
+      {std::lock_guard<std::mutex>l(voiceMutex_);if(worker_.ExecutingToken()==voiceGeneration_)followBusy_=false;}
+      break;
+    case FlightCmd::VISUAL_FOLLOW_STOP:
+      ok=true;
+      break;
+    case FlightCmd::TRACK_STOP:
+      ok=trackMission_.Stop();
       break;
     default:
       return;
@@ -224,6 +281,17 @@ void FlightController::Execute(int cmd) {
               ok ? "ok" : "failed/interrupted");
 }
 
+/**
+ * 自动起飞, 并可选续爬升到配置高度。
+ *
+ * 起飞前记录起飞点坐标作为返航目标 —— 这是返航能否落回原地的唯一依据,
+ * 故必须过 IsHomePositionSane 校验(无定位时飞控会给出近零垃圾坐标)。
+ * 非 RTK 固定解时仍允许起飞, 但会提示返航将按 GPS 精度执行。
+ *
+ * SDK 自动起飞只到约 1.2m; climbToTargetHeight=true 时用速度闭环续爬到
+ * kTakeoffHeightM。续爬失败不改变"起飞成功"的结论 —— 飞机已在空中悬停。
+ * controlObtained 回填是否已取控制权, 供调用方决定是否需释放。
+ */
 bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight) {
   if (GetStatus() == MAICRO_FLIGHT_STATUS_IN_AIR) {
     Notify("飞机已在空中, 忽略起飞");
@@ -234,12 +302,15 @@ bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight
   // **必须零初始化**: 下面失败分支会读 pos.satelliteNum 打日志, 而
   // QueryDronePosition 失败时不保证填充该结构体, 未初始化即读取属于未定义行为。
   S_MaicroPosition pos = {0};
-  homePosValid_ = false;
+  {std::lock_guard<std::mutex> lock(homeMutex_);homePosValid_=false;homeEpochKnown_=false;}
   uint8_t rtk = 0;
   vehicle_->QueryRtkSolution(rtk);
   if (vehicle_->QueryDronePosition(pos) == 0 && IsHomePositionSane(pos)) {
-    homePos_ = pos;
-    homePosValid_ = true;
+    {std::lock_guard<std::mutex> lock(homeMutex_);
+      homePos_=pos;homePosValid_=true;
+      VehicleTelemetry ground{};homeEpochKnown_=vehicle_->ReadTelemetry(ground);
+      if(homeEpochKnown_)homeLandingCount_=ground.landingCount;
+    }
     MAICRO_INFO("home position recorded: lat %.8f, lon %.8f, alt %.2f, "
                 "satellites %u, rtk solution %u",
                 pos.latitude, pos.longitude, pos.altitude,
@@ -323,22 +394,25 @@ bool FlightController::DoTakeoff(bool *controlObtained, bool climbToTargetHeight
         float32_t vz = err * 3.0f;
         if (vz > kTakeoffClimbSpeedMps) vz = kTakeoffClimbSpeedMps;
         else if (vz < -kTakeoffClimbSpeedMps) vz = -kTakeoffClimbSpeedMps;
-        if (vehicle_->FeedVoiceFlightVelocityVector(0, 0, vz, 0) != 0) break;
+        if (vehicle_->FeedVelocity(VelocityVector{0, 0, vz, 0},
+                                   ScriptVelocityLimits()) != 0) break;
         if (!worker_.SleepMs(100)) break;
       }
-      vehicle_->FeedVoiceFlightVelocityVector(0, 0, 0, 0);
+      vehicle_->FeedVelocity(VelocityVector{}, ScriptVelocityLimits());
       vehicle_->QueryDroneRelativeHeight(height);
     } else {
       MAICRO_WARN("takeoff climb skipped: velocity control unavailable");
     }
   }
-  if (vehicle_->QueryDroneRelativeHeight(height)==0 && std::isfinite(height))
-    Notify("自动起飞完成, 相对高度 %.1f m", height);
-  else
-    Notify("自动起飞完成, 相对高度暂不可读");
+  Notify("起飞完成, 相对高度 %.1f m", height);
   return true;
 }
 
+/**
+ * 原地降落。要求飞机在空中, 否则忽略(地面下发降落无意义)。
+ * 取得控制权 -> 请求降落 -> 等进入自动降落模式 -> 监控到落地 -> 释放控制权。
+ * 降落保护触发时按配置决定自动确认还是提示飞手在遥控器上确认。
+ */
 bool FlightController::DoLanding(void) {
   if (GetStatus() != MAICRO_FLIGHT_STATUS_IN_AIR) {
     Notify("飞机不在空中, 忽略降落");
@@ -357,13 +431,18 @@ bool FlightController::DoLanding(void) {
   }
   Notify("降落中...");
 
-  const bool landed = WaitLanded(300);
+  if (!WaitLanded(300)) return false;
   vehicle_->StopFlightControl();
-  if (!landed) return false;
   Notify("降落完成");
   return true;
 }
 
+/**
+ * 飞往配置中的固定目标点(由飞控自主规划航线)。
+ *
+ * 要求先手动起飞: 地面直接下发会让飞机自动起飞, 行为不可控。
+ * 目标点未配置(经纬度双零)或超出 maxDistance 时拒绝, 避免飞向错误坐标。
+ */
 bool FlightController::DoFlyToTarget(void) {
   if (GetStatus() != MAICRO_FLIGHT_STATUS_IN_AIR) {
     // 地面下发会让飞机自动起飞, 这里要求先手动起飞, 行为更可控
@@ -440,22 +519,42 @@ bool FlightController::DoFlyToTarget(void) {
   return true;
 }
 
-bool FlightController::DoGoHome(void) {
+/**
+ * 返航: 飞回起飞时记录的坐标并降落。**不区分 RTK/GPS**。
+ *
+ * 用地面坐标系(NEU)速度闭环飞回, 到位容差随定位质量自适应:
+ * RTK 固定解 1m, 否则 3m。途中保持高度, 不在半路下降。
+ *
+ * 安全约束: 每条退出路径都先零速度再释放控制权; **未复核到位绝不降落**,
+ * 宁可悬停并上报剩余距离, 也不在错误位置落地。
+ * 起飞点不可用或距离超限时转 DoGoHomeNative 交由飞控自主返航。
+ */
+bool FlightController::DoGoHome(const TrackHomeReturn *track,const TrackHomeObserver &observer,const char **error) {
+  auto fail=[&](const char *why){if(error && !*error)*error=why;return false;};
+  auto release=[&](){if(!track)vehicle_->StopFlightControl();};
+  auto check=[&](const char *phase,bool landing=false)->bool {
+    if(!observer)return true;
+    if(const char *why=observer(phase,landing)){if(error)*error=why;return false;}
+    return true;
+  };
+  S_MaicroPosition home{};bool valid=false;
+  if(track){home=track->home.position;valid=track->home.valid;}
+  else {std::lock_guard<std::mutex> lock(homeMutex_);home=homePos_;valid=homePosValid_;}
   if (GetStatus() != MAICRO_FLIGHT_STATUS_IN_AIR) {
     Notify("飞机不在空中, 忽略返航");
-    return false;
+    return fail("return_failed");
   }
 
   // ---- 起飞点不可用时退回飞控原生返航(而不是拒绝执行, 否则飞机会滞留在空中) ----
-  if (!homePosValid_) {
+  if (!valid) {
     Notify("本次未记录起飞点, 改用飞控原生返航");
-    return DoGoHomeNative();
+    return track ? fail("return_no_home") : DoGoHomeNative();
   }
   S_MaicroPosition currPos;
   if (vehicle_->QueryDronePosition(currPos) != 0 ||
       (currPos.latitude == 0 && currPos.longitude == 0)) {
     Notify("无法获取当前位置, 改用飞控原生返航");
-    return DoGoHomeNative();
+    return track ? fail("return_no_home") : DoGoHomeNative();
   }
 
   // ---- 定位质量只决定"到位判据松紧", 不作为返航前置门槛 ----
@@ -465,17 +564,17 @@ bool FlightController::DoGoHome(void) {
   uint8_t sol = 0;
   const bool rtkFixed = QueryRtkFixed(sol);
   // 定位质量只决定"到位判据松紧": RTK 0.35m, 仅 GPS 1.2m。
-  const double arriveTol2D = rtkFixed ? kHomeArriveTolRtkM : kHomeArriveTolGpsM;
+  const double arriveTol2D = track ? (rtkFixed ? track->settings.rtkTolerance:track->settings.gpsTolerance) : (rtkFixed ? kHomeArriveTolRtkM:kHomeArriveTolGpsM);
   if (!rtkFixed) {
     Notify("RTK 非固定解(状态 %u), 按 GPS 精度返航, 落点误差可能数米", sol);
   }
 
   double dist = HorizontalDistance(currPos.latitude, currPos.longitude,
-                                   homePos_.latitude, homePos_.longitude);
+                                   home.latitude, home.longitude);
   MAICRO_INFO("go home: current lat %.8f lon %.8f alt %.2f, home lat %.8f "
               "lon %.8f alt %.2f, distance %.1f m, rtkFixed %d, tol %.1f m",
               currPos.latitude, currPos.longitude, currPos.altitude,
-              homePos_.latitude, homePos_.longitude, homePos_.altitude, dist,
+              home.latitude, home.longitude, home.altitude, dist,
               rtkFixed ? 1 : 0, arriveTol2D);
 
   // 距离远超配置上限说明定位很可能已漂移, 闭环飞回去不安全 → 交给飞控原生返航
@@ -483,15 +582,16 @@ bool FlightController::DoGoHome(void) {
   if (dist > conf_.maxDistance) {
     Notify("距起飞点 %.0f m 超过限制 %.0f m, 定位可能漂移, 改用飞控原生返航",
            dist, conf_.maxDistance);
-    return DoGoHomeNative();
+    return track ? fail("return_no_home") : DoGoHomeNative();
   }
 
-  if (vehicle_->StartFlightControl()) {
+  if (!track && vehicle_->StartFlightControl()) {
     Notify("返航失败: 获取控制权失败");
-    return false;
+    return fail("return_failed");
   }
   // 地面坐标系 NEU(x 北正, y 东正), 与下方 dNorth/dEast 的分量顺序配套
-  vehicle_->SetVelocityControlGround();
+  const auto groundMode=vehicle_->SetVelocityControlGround();
+  if(track && groundMode)return fail("mode");
   Notify("返航中, 距起飞点 %.1f m...", dist);
 
   bool ctrlFailed = false;
@@ -501,15 +601,17 @@ bool FlightController::DoGoHome(void) {
   // ---- 阶段 1: 原地把机头转向起飞点(只转航向, 不平移) ----
   // 旧实现全程不下发航向指令, 飞机保持离场时的机头朝向横着/倒着飞回来,
   // 看起来就不是"沿原路返回"。这里先对准起飞点再走直线。
+  if(!check("turn_to_home"))return false;
   if (dist > arriveTol2D) {
     const double R = 6378137.0;
-    const double dNorth = (homePos_.latitude - currPos.latitude) * R * M_PI / 180.0;
-    const double dEast = (homePos_.longitude - currPos.longitude) * R * M_PI / 180.0 *
+    const double dNorth = (home.latitude - currPos.latitude) * R * M_PI / 180.0;
+    const double dEast = (home.longitude - currPos.longitude) * R * M_PI / 180.0 *
                          cos(currPos.latitude * M_PI / 180.0);
     const double bearing = atan2(dEast, dNorth) * 180.0 / M_PI;  // 0=正北, 90=正东
     MAICRO_INFO("go home: bearing to home %.1f deg, yawing nose to home",
                 bearing);
     for (int i = 0; i < kHomeYawCycles; ++i) {
+      if(!check("turn_to_home"))return false;
       if (worker_.HasPending()) {
         interrupted = true;
         break;
@@ -541,19 +643,26 @@ bool FlightController::DoGoHome(void) {
   // ---- 阶段 2: 平飞回起飞点上方, 速度随距离收敛 ----
   // 旧实现 5m 内把速度从 3m/s 阶跃到 1m/s, 冲过起飞点再刹停, 落点因此偏出 1m 以上。
   // 现在速度 = 距离 x 0.5 (0.3~3m/s), 接近时自然减速; 进入容差后还要稳定 1s。
+  if(!check("level_to_home"))return false;
   int settled = 0;
   int cycles = 0;
   const int maxCycles = 3600;  // 100ms x 3600 = 6min 上限
   while (!ctrlFailed && !interrupted && cycles++ < maxCycles) {
+    if(!check("level_to_home"))return false;
     if (vehicle_->QueryDronePosition(currPos)) break;
 
     const double R = 6378137.0;
-    const double dNorth = (homePos_.latitude - currPos.latitude) * R * M_PI / 180.0;
-    const double dEast = (homePos_.longitude - currPos.longitude) * R * M_PI / 180.0 *
+    const double dNorth = (home.latitude - currPos.latitude) * R * M_PI / 180.0;
+    const double dEast = (home.longitude - currPos.longitude) * R * M_PI / 180.0 *
                          cos(currPos.latitude * M_PI / 180.0);
     dist = sqrt(dNorth * dNorth + dEast * dEast);
 
-    if (dist <= arriveTol2D) {
+    double verticalError=0;float vz=0;
+    if(track){VehicleTelemetry now{};if(!vehicle_->ReadTelemetry(now))return fail("telemetry");
+      verticalError=track->CruiseAltitude()-now.altitude;
+      if(std::abs(verticalError)>track->settings.heightTolerance)
+        vz=std::max(-track->settings.down,std::min(track->settings.up,static_cast<float>(verticalError*0.7)));}
+    if (dist <= arriveTol2D && (!track || std::abs(verticalError)<=track->settings.heightTolerance)) {
       vehicle_->FeedVelocityVector(0, 0, 0, 0);
       if (++settled >= kHomeSettleCycles) {
         arrived = true;
@@ -570,11 +679,17 @@ bool FlightController::DoGoHome(void) {
     double speed = dist * kHomeApproachGain;
     if (speed < kHomeMinApproachSpeedMps) speed = kHomeMinApproachSpeedMps;
     if (speed > kHomeMaxSpeedMps) speed = kHomeMaxSpeedMps;
-    const float32_t vN = (float32_t)(dNorth / dist * speed);
-    const float32_t vE = (float32_t)(dEast / dist * speed);
+    float32_t vN=dist>arriveTol2D ? static_cast<float>(dNorth/std::max(dist,0.001)*speed):0;
+    float32_t vE=dist>arriveTol2D ? static_cast<float>(dEast/std::max(dist,0.001)*speed):0;
+    float yawRate=0;
+    if(track && dist>arriveTol2D){float yaw=0;if(vehicle_->QueryDroneYaw(yaw))return fail("telemetry");
+      const auto yawError=std::remainder(std::atan2(dEast,dNorth)*180/M_PI-yaw,360.0);
+      yawRate=std::max(-25.0,std::min(25.0,yawError*0.8));
+      if(std::abs(yawError)>10){vN=0;vE=0;}}
+    const auto feed=[&](){return track ? vehicle_->FeedVelocity(VelocityVector{vN,vE,vz,yawRate},ScriptVelocityLimits()) : vehicle_->FeedVelocityVector(vN,vE,0,0);};
     // 垂直方向保持当前高度: 不在返航途中下降, 避免撞上起飞点与飞机之间的障碍;
     // 降落交给到位之后的 FlightControlLanding 垂直下降。
-    if (vehicle_->FeedVelocityVector(vN, vE, 0, 0)) {
+    if (feed()) {
       ctrlFailed = true;
       MAICRO_ERROR("go home: joystick command rejected");
       break;
@@ -590,27 +705,28 @@ bool FlightController::DoGoHome(void) {
   }
 
   // 无论何种退出路径, 先连发零速刹停, 否则飞机会带着最后一条速度指令继续飞
-  for (int i = 0; i < 10; ++i) {
+  for (int i = 0; !track && i < 10; ++i) {
     vehicle_->FeedVelocityVector(0, 0, 0, 0);
     worker_.SleepMs(50);
   }
 
   if (interrupted) {
-    vehicle_->StopFlightControl();
+    release();
     Notify("返航已中止(收到新指令), 飞机悬停在当前位置");
-    return false;
+    return fail("return_failed");
   }
   if (ctrlFailed) {
-    vehicle_->StopFlightControl();
+    release();
     Notify("返航失败: 飞控拒绝摇杆指令, 已悬停");
-    return false;
+    return fail("return_failed");
   }
   if (!arrived) {
+    if(track)return fail("return_timeout");
     // **不降落**: 没回到起飞点就降落 = 降落在未知地面, 比悬停危险得多
-    vehicle_->StopFlightControl();
+    release();
     Notify("返航未完成(超时或定位丢失), 距起飞点仍 %.1f m, 已悬停请手动处理",
            dist);
-    return false;
+    return fail("return_failed");
   }
 
   // ---- 降落前复核确实已在起飞点上空 ----
@@ -618,31 +734,42 @@ bool FlightController::DoGoHome(void) {
   // "到达返航点, 降落中..."并原地降落(日志表现为"返航中"与"降落中"同一毫秒)。
   if (vehicle_->QueryDronePosition(currPos) == 0) {
     double dev = HorizontalDistance(currPos.latitude, currPos.longitude,
-                                    homePos_.latitude, homePos_.longitude);
-    if (dev > arriveTol2D * 2) {
-      vehicle_->StopFlightControl();
+                                    home.latitude, home.longitude);
+    if (dev > arriveTol2D * (track ? 1 : 2)) {
+      release();
       Notify("返航异常: 距起飞点仍 %.1f m, 已悬停不降落", dev);
-      return false;
+      return fail("return_failed");
     }
     Notify("已回到起飞点上空(偏差 %.1f m), 降落中...", dev);
   } else {
+    if(track)return fail("telemetry");
     Notify("已回到起飞点上空, 降落中...");
   }
 
+  if(!check("level_to_home"))return false;
+  if(track){VehicleTelemetry now{};if(!vehicle_->ReadTelemetry(now))return fail("telemetry");
+    if(std::abs(track->CruiseAltitude()-now.altitude)>track->settings.heightTolerance)return fail("return_not_arrived");}
   if (vehicle_->FlightControlLanding()) {
-    vehicle_->StopFlightControl();
+    release();
     Notify("返航: 降落指令被拒, 已悬停在起飞点上方, 请手动降落");
-    return false;
+    return fail("return_failed");
   }
-  if (!WaitLanded(300)) {
-    vehicle_->StopFlightControl();
-    return false;
+  if(track && !check("landing",true))return false;
+  if (!WaitLanded(300,track ? std::function<bool()>([&](){return check("landing",true);}) : std::function<bool()>{})) {
+    release();
+    return fail("return_failed");
   }
-  vehicle_->StopFlightControl();
+  release();
   Notify("返航完成, 已在起飞点降落");
   return true;
 }
 
+/**
+ * 原生返航回退路径: 起飞点未记录时(如程序启动时飞机已在空中)使用。
+ * 交由飞控自主返航降落, 本函数只监控到落地为止。
+ * **仅以 IN_AIR -> 落地 判定结束, 不从 displayMode 推断"已到达"** ——
+ * 那正是早期版本的缺陷: 模式一变就宣告到位并降落, 结果落在半路。
+ */
 bool FlightController::DoGoHomeNative(void) {
   if (GetStatus() != MAICRO_FLIGHT_STATUS_IN_AIR) {
     Notify("飞机不在空中, 忽略返航");
@@ -664,8 +791,8 @@ bool FlightController::DoGoHomeNative(void) {
   // 且循环条件只认 GO_HOME 模式, 于是 0 次循环即退出并原地降落。
   int cycles = 0;
   while (GetStatus() == MAICRO_FLIGHT_STATUS_IN_AIR) {
-    if (rosFlightInterrupted_ || !worker_.SleepMs(1000)) {
-      MAICRO_WARN("native go home monitor interrupted");
+    if (!worker_.SleepMs(1000)) {
+      MAICRO_WARN("native go home monitor interrupted by new cmd");
       vehicle_->StopFlightControl();
       return false;
     }
@@ -680,6 +807,13 @@ bool FlightController::DoGoHomeNative(void) {
   return true;
 }
 
+/**
+ * 沿机头前/后/左/右平移 moveDistance 米, 保持当前高度。
+ *
+ * 用机体坐标系(FRU: x 前正 / y 右正 / z 上正)速度闭环。
+ * **符号必须与 SetVelocityControlBody() 配套**: 左移 y=-1, 右移 y=+1。
+ * 若改用地面坐标系(NEU, y 正为东), 符号含义完全不同, 不可沿用。
+ */
 bool FlightController::DoMove(FlightCmd cmd) {
   if (GetStatus() != MAICRO_FLIGHT_STATUS_IN_AIR) {
     Notify("请先起飞, 再使用方向按键");
@@ -784,6 +918,10 @@ bool FlightController::DoMove(FlightCmd cmd) {
   return false;
 }
 
+/**
+ * 查询 RTK 是否为固定解。solution 回填原始解状态供回显。
+ * 50 = NARROW_INT(窄区固定解, 厘米级)才算 RTK 正常; 其余一律视为非固定解。
+ */
 bool FlightController::QueryRtkFixed(uint8_t &solution) {
   if (vehicle_->QueryRtkSolution(solution)) {
     return false;
@@ -792,6 +930,14 @@ bool FlightController::QueryRtkFixed(uint8_t &solution) {
   return solution == 50;
 }
 
+/**
+ * 校验一个位置能否作为返航起飞点。三道门槛:
+ *   1) 经纬度绝对值 >= 1e-4 度(约 11m): 无定位时融合位置会收敛到 (0,0)
+ *      附近的极小值, 旧判据 "!= 0" 会放行 0.00000015 这类垃圾值
+ *   2) 纬度 [-90,90] / 经度 [-180,180]
+ *   3) 可见卫星数达配置阈值
+ * 记错起飞点意味着让飞机飞向数千公里外或不该降落的地方, 故校验从严。
+ */
 bool FlightController::IsHomePositionSane(const S_MaicroPosition &pos) {
   // 返航起飞点是"飞回去降落"的目标, 一旦记错就是让飞机飞向数千公里外的
   // 错误坐标或在不该降落的地方降落, 因此校验必须严格。
@@ -816,6 +962,10 @@ bool FlightController::IsHomePositionSane(const S_MaicroPosition &pos) {
   return true;
 }
 
+/**
+ * RTK 返航按键入口。**行为与 DoGoHome 完全一致**(不区分定位源),
+ * 保留独立命令仅为兼容既有按钮与 App 协议。
+ */
 bool FlightController::DoGoHomeRtk(void) {
   // 按使用者要求: 返航**不区分 RTK 与 GPS**, 两个按钮行为完全一致 ——
   // 都是飞回起飞时记录的起飞点, 确认水平到位后再降落。
@@ -829,6 +979,11 @@ bool FlightController::DoGoHomeRtk(void) {
   return DoGoHome();
 }
 
+/**
+ * 等待进入指定飞行模式, 每 100ms 轮询一次。
+ * mode 与 altMode 任一命中即成功(如自动降落有普通与强制两种模式码)。
+ * 超时或被新命令打断均返回 false。
+ */
 bool FlightController::WaitDisplayMode(uint8_t mode, uint8_t altMode,
                                        uint32_t timeoutMs) {
   uint32_t waited = 0;
@@ -840,12 +995,20 @@ bool FlightController::WaitDisplayMode(uint8_t mode, uint8_t altMode,
   }
 }
 
-bool FlightController::WaitLanded(uint32_t timeoutS) {
+/**
+ * 监控降落直到落地。每秒查一次融合离地高度:
+ * 低于 LANDING_CONFIRM_HEIGHT 时按配置自动确认降落(每 5s 重试一次),
+ * 或提示飞手在遥控器上确认(只提示一次, 避免刷屏)。
+ * 超时或被新命令打断返回 false —— 此时飞机可能仍在下降, 调用方不应
+ * 宣告"降落完成"。
+ */
+bool FlightController::WaitLanded(uint32_t timeoutS,const std::function<bool()> &observer) {
   uint32_t lastConfirmS = 0;
   uint32_t waitedS = 0;
   bool protectNotified = false;
 
   while (GetStatus() == MAICRO_FLIGHT_STATUS_IN_AIR) {
+    if(observer && !observer())return false;
     float32_t heightFusion = 100;
     vehicle_->QueryDroneHeightFusion(heightFusion);
     if (heightFusion <= LANDING_CONFIRM_HEIGHT) {
@@ -861,8 +1024,8 @@ bool FlightController::WaitLanded(uint32_t timeoutS) {
       }
     }
 
-    if (rosFlightInterrupted_ || !worker_.SleepMs(1000)) {
-      MAICRO_WARN("landing monitor interrupted");
+    if (!worker_.SleepMs(1000)) {
+      MAICRO_WARN("landing monitor interrupted by new cmd");
       return false;
     }
     if (++waitedS > timeoutS) {
@@ -873,6 +1036,10 @@ bool FlightController::WaitLanded(uint32_t timeoutS) {
   return true;
 }
 
+/**
+ * 两点间水平大圆距离(米), Haversine 公式, 地球半径取 6378137m。
+ * 入参为度。用于返航到位判定与航迹最近点搜索。
+ */
 double FlightController::HorizontalDistance(double lat1, double lon1,
                                             double lat2, double lon2) {
   const double R = 6378137.0;
@@ -885,18 +1052,37 @@ double FlightController::HorizontalDistance(double lat1, double lon1,
   return 2 * R * atan2(sqrt(a), sqrt(1 - a));
 }
 
+/// 查询当前飞行状态(地面未启动/地面已启动/空中)。查询失败时按地面处理。
 E_MaicroFlightStatus FlightController::GetStatus(void) {
   E_MaicroFlightStatus status = MAICRO_FLIGHT_STATUS_STOPED;
   vehicle_->QueryDroneStatus(status);
   return status;
 }
 
+bool FlightController::ControlLinkAlive() {
+  return linkSource_ ? linkSource_->HasControlLink() : true;
+}
+
+/// 查询当前飞行模式码(见 E_MaicroDisplayMode)。
 uint8_t FlightController::GetDisplayMode(void) {
   uint8_t mode = 0;
   vehicle_->QueryDroneDisplayMode(mode);
   return mode;
 }
 
+/**
+ * 向 Pilot 浮窗推送提示并记入日志(printf 风格)。
+ * 所有面向飞手的状态提示都经此出口, 便于统一加 [FLIGHT] 前缀。
+ */
+void FlightController::Notify(const std::string &msg) {
+  MAICRO_INFO("[FLIGHT] %s", msg.c_str());
+  if (notifier_) notifier_(msg.c_str());
+}
+
+/**
+ * Notify 的 std::string 重载, 供业务模块经 FlightContext 调用 ——
+ * 业务层不必为拼一个字符串而引入 varargs。
+ */
 void FlightController::Notify(const char *fmt, ...) {
   char buf[256];
   va_list args;
@@ -909,37 +1095,42 @@ void FlightController::Notify(const char *fmt, ...) {
 
 // ==================== 航迹功能 ====================
 
+S_TrackNavigation FlightController::ReadTrackNavigation(bool diagnose) {
+  S_TrackNavigation nav;
+  nav.telemetryFresh=vehicle_->ReadTelemetry(nav.frame);
+  const auto &pos=nav.frame.position;
+  nav.positionValid=nav.telemetryFresh && std::isfinite(pos.latitude) &&
+    std::isfinite(pos.longitude) && std::isfinite(pos.altitude) &&
+    std::abs(pos.latitude)<=90 && std::abs(pos.longitude)<=180 &&
+    !(std::abs(pos.latitude)<1e-6 && std::abs(pos.longitude)<1e-6);
+  nav.fixed=nav.telemetryFresh && nav.frame.rtkSolutionFresh && nav.frame.rtkSolution==50;
+  nav.relativeHeightValid=vehicle_->QueryDroneRelativeHeight(nav.relativeHeight)==0 &&
+    std::isfinite(nav.relativeHeight);
+  vehicle_->QueryNetworkRtkState(nav.networkState);
+  if (diagnose) {
+    uint8_t raw=0;const auto rawResult=vehicle_->QueryRtkSolution(raw);
+    MAICRO_INFO("TRACK_NAV_DIAG source=formation_snapshot frame=%d rtk_fresh=%d solution=%u raw_result=%lld raw_solution=%u satellites=%u position=%d rel_height=%d rtk_age_ms=%u position_age_ms=%u attitude_age_ms=%u mode=%u flight=%u network=%u",
+      nav.telemetryFresh?1:0,nav.frame.rtkSolutionFresh?1:0,nav.frame.rtkSolution,
+      (long long)rawResult,raw,pos.satelliteNum,nav.positionValid?1:0,
+      nav.relativeHeightValid?1:0,nav.frame.rtkAgeMs,nav.frame.positionAgeMs,
+      nav.frame.attitudeAgeMs,nav.frame.displayMode,(unsigned)nav.frame.status,nav.networkState);
+  }
+  return nav;
+}
+
 void FlightController::QueryRtkStatus(uint8_t &solution, bool &fixed,
                                       uint16_t &satellites,
                                       uint8_t &networkState) {
-  solution = 0;
-  fixed = false;
-  satellites = 0;
-  networkState = 0;
-
-  fixed = QueryRtkFixed(solution);
-  S_MaicroPosition pos;
-  if (vehicle_->QueryDronePosition(pos) == 0) satellites = pos.satelliteNum;
-  uint8_t ns = 0;
-  if (vehicle_->QueryNetworkRtkState(ns) == 0) networkState = ns;
+  const auto nav=ReadTrackNavigation();
+  solution=nav.frame.rtkSolution;fixed=nav.fixed;
+  satellites=nav.frame.position.satelliteNum;networkState=nav.networkState;
 }
 
-bool FlightController::WaitRtkStable(int times, uint32_t intervalMs,
-                                     uint8_t &lastSol) {
-  for (int i = 0; i < times; ++i) {
-    if (!QueryRtkFixed(lastSol)) return false;
-    S_MaicroPosition pos;
-    if (vehicle_->QueryDronePosition(pos) != 0 ||
-        pos.satelliteNum < conf_.trackMinSatellites) {
-      MAICRO_WARN("rtk stable check: satellites %u < %u",
-                  (unsigned)pos.satelliteNum, conf_.trackMinSatellites);
-      return false;
-    }
-    if (i + 1 < times && !worker_.SleepMs(intervalMs)) return false;
-  }
-  return true;
-}
-
+/**
+ * 采集当前位姿为一个航点(在 MOP 线程调用, 只做查询与内存写入, 不飞)。
+ * 门槛: 存储就绪 -> 位置有效(与准备命令一致，卫星数足够) -> 相对高度可读 ->
+ * 云台角度可读。errToken 回填协议错误码供 App 显示具体原因。
+ */
 int FlightController::RecordTrackPoint(S_TrackPoint &out,
                                        const char **errToken) {
   if (!track_) {
@@ -947,25 +1138,14 @@ int FlightController::RecordTrackPoint(S_TrackPoint &out,
     return -1;
   }
 
-  S_MaicroPosition pos;
-  if (vehicle_->QueryDronePosition(pos) != 0 ||
-      (fabs(pos.latitude) < 1e-6 && fabs(pos.longitude) < 1e-6)) {
-    if (errToken) *errToken = "pos";
-    return -2;
-  }
-  uint8_t sol = 0;
-  bool fixed = QueryRtkFixed(sol);
-  if (!fixed) {
-    // 采点也要 RTK 门控: 非固定解采的坐标不准, 回放没有价值
-    MAICRO_WARN("capture rejected: rtk solution %u != fixed", sol);
-    if (errToken) *errToken = "rtk";
-    return -3;
-  }
-  float32_t relH = 0;
-  if (vehicle_->QueryDroneRelativeHeight(relH) != 0) {
-    if (errToken) *errToken = "pos";
-    return -4;
-  }
+  const auto nav=ReadTrackNavigation(true);
+  if (!nav.telemetryFresh) { if(errToken)*errToken="telemetry";return -2; }
+  if (!nav.positionValid) { if(errToken)*errToken="pos";return -2; }
+  if (!IsHomePositionSane(nav.frame.position)) { if(errToken)*errToken="satellites";return -3; }
+  if (!nav.relativeHeightValid) { if(errToken)*errToken="height";return -4; }
+  const auto pos=nav.frame.position;
+  const auto sol=nav.frame.rtkSolutionFresh ? nav.frame.rtkSolution : 0;
+  const auto relH=nav.relativeHeight;
 
   S_TrackPoint p;
   memset(&p, 0, sizeof(p));
@@ -990,7 +1170,7 @@ int FlightController::RecordTrackPoint(S_TrackPoint &out,
   int idx = track_->AddPoint(p);
   if (idx < 0) {
     // AddPoint 的负码: -1满 -2位置无效 -3非固定解 -4高度越界
-    if (errToken) *errToken = (idx == -1) ? "full" : (idx == -4) ? "height" : "pos";
+    if (errToken) *errToken = (idx == -1) ? "full" : (idx == -4) ? "height" : (idx == -3) ? "satellites" : "pos";
     return idx;
   }
   out = p;
@@ -1000,6 +1180,16 @@ int FlightController::RecordTrackPoint(S_TrackPoint &out,
   return 0;
 }
 
+/**
+ * 航迹执行的同步预检(在 MOP 线程调用, 不做任何飞行操作)。
+ *
+ * 逐项校验: 存储就绪 / 未在执行中 / 飞机在空中 / 航迹可加载且非空 /
+ * GPS 位置有效 / 卫星数足够 / 最近点距离不超限 / 起始序号合法。
+ * 通过则回填执行计划(名称/起点/总点数/最近距离)。
+ *
+ * 通过后由 RequestTrackRun 投递执行; **执行线程入口会再复检一次**,
+ * 防预检与执行之间的状态变化(TOCTOU)。
+ */
 int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
                                        S_TrackRunPlan &plan,
                                        const char **errToken) {
@@ -1011,7 +1201,9 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "busy";
     return -2;
   }
-  if (GetStatus() != MAICRO_FLIGHT_STATUS_IN_AIR) {
+  const auto nav=ReadTrackNavigation(true);
+  if (!nav.telemetryFresh && !conf_.simMode) {if(errToken)*errToken="telemetry";return -8;}
+  if (nav.frame.status != MAICRO_FLIGHT_STATUS_IN_AIR) {
     if (errToken) *errToken = "notinair";
     return -3;
   }
@@ -1030,32 +1222,16 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "corrupt";
     return -6;
   }
-  // 历史点必须是固定解采的, 否则坐标不可信, 拒绝执行整条航迹
-  if (TrackStore::HasNonFixedRtkPoint(t)) {
-    if (errToken) *errToken = "rtkpoint";
-    return -7;
-  }
-
-  // RTK 单次门控(执行线程入口还会连续复检)
-  uint8_t sol = 0;
-  if (!QueryRtkFixed(sol)) {
-    if (errToken) *errToken = "rtk";
+  if (!conf_.simMode && (!nav.fixed ||
+      (name.compare(0, 3, "ud_") == 0 && !nav.frame.rtkPositionFresh))) {
+    MAICRO_WARN("TRACK_START_BLOCKED rtk=%u fresh=%d fleet_height=%d",
+                nav.frame.rtkSolution, nav.frame.rtkSolutionFresh, nav.frame.rtkPositionFresh);
+    if (errToken) *errToken = "rtk_not_fixed_or_height_unavailable";
     return -8;
   }
-  if (conf_.trackRequireNetworkRtk) {
-    uint8_t ns = 0;
-    if (vehicle_->QueryNetworkRtkState(ns) != 0 || ns != 2) {
-      if (errToken) *errToken = "rtk";
-      return -9;
-    }
-  }
-
-  S_MaicroPosition cur;
-  if (vehicle_->QueryDronePosition(cur) != 0 ||
-      (fabs(cur.latitude) < 1e-6 && fabs(cur.longitude) < 1e-6)) {
-    if (errToken) *errToken = "pos";
-    return -10;
-  }
+  if (!nav.positionValid) {if(errToken)*errToken="pos";return -10;}
+  if (!IsHomePositionSane(nav.frame.position)) {if(errToken)*errToken="satellites";return -10;}
+  const auto cur=nav.frame.position;
 
   // 求最近点
   int argmin = 0;
@@ -1076,6 +1252,15 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
   }
 
   int start = (reqStartIdx > 0) ? reqStartIdx - 1 : argmin;
+  if (name.compare(0, 3, "ud_") == 0) {
+    const auto &first = t.pts.front();
+    if (!nav.relativeHeightValid || std::abs(nav.relativeHeight - first.relH) > 1.0 ||
+        HorizontalDistance(cur.latitude, cur.longitude, first.lat, first.lon) > 1.0) {
+      if (errToken) *errToken = "formation_start_changed";
+      return -10;
+    }
+    start = 0;
+  }
   if (start < 0 || start >= (int)t.pts.size()) {
     if (errToken) *errToken = "badidx";
     return -12;
@@ -1090,312 +1275,221 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
   return 0;
 }
 
-void FlightController::RequestTrackRun(const std::string &name, int startIdx) {
+/**
+ * 记录执行计划并投递 TRACK_RUN。清除上一次的中止标志。
+ * 名称与起点先存到成员, 因为 PostCmd 只传命令号不带参数。
+ */
+bool FlightController::RequestTrackRun(const std::string &name,int startIdx,float speed) {
+  TrackFlightSettings settings;settings.horizontal=speed;
+  return RequestTrackRun(name,startIdx,settings);
+}
+bool FlightController::RequestTrackRun(const std::string &name,int startIdx,const TrackFlightSettings &settings) {
+  if(!settings.Valid() || !trackMission_.ControlReleased())return false;
+  const float speed=settings.horizontal;
   {
     std::lock_guard<std::mutex> lk(trackMutex_);
+    pendingTrackSettings_=settings;
     pendingName_ = name;
-    pendingStartIdx_ = startIdx;
+    pendingStartIdx_ = startIdx;pendingReplaySpeed_=speed;trackReplaySpeed_=speed;
+    trackName_=name; trackDetail_="queued";
   }
   abortTrack_.store(false);
-  PostCmd(FlightCmd::TRACK_RUN);
+  trackState_.store((int)TrackState::RUNNING);
+  trackIdx_.store(0);
+  ++trackGimbalEpoch_;
+  trackRunning_.store(true);
+  if (!PostCmd(FlightCmd::TRACK_RUN)) {
+    trackRunning_.store(false); trackState_.store((int)TrackState::FAILED);
+    return false;
+  }
+  return true;
 }
 
+void FlightController::MarkTrackInterrupted() {
+  trackMission_.Abort();
+  abortTrack_.store(true);
+  trackReturnQueued_.store(false);
+  if (trackRunning_.exchange(false)) {
+    trackState_.store((int)TrackState::ABORTED);
+    std::lock_guard<std::mutex> lock(trackMutex_); trackDetail_="interrupted";
+  }
+}
+
+bool FlightController::ReadGroundHome(GroundTakeoffPoint &out) {
+  if(vehicle_->ReadGroundTakeoffPoint(out))return out.valid;
+  VehicleTelemetry sample{};
+  if(!vehicle_->ReadTelemetry(sample))return false;
+  std::lock_guard<std::mutex> lock(homeMutex_);
+  out.position=homePos_;out.landingCount=homeLandingCount_;
+  out.valid=homePosValid_ && homeEpochKnown_ && homeLandingCount_==sample.landingCount;
+  return out.valid;
+}
+const char *FlightController::RequestTrackReturn(int aircraftId,const TrackFlightSettings &settings) {
+  if(aircraftId<1 || aircraftId>3)return "aircraft_id";
+  if(!settings.Valid())return "badsettings";
+  if(IsTrackRunning())return "busy";
+  if(!trackMission_.ControlReleased())return "control_release_unconfirmed";
+  const auto nav=ReadTrackNavigation();
+  if(!nav.telemetryFresh)return "telemetry";
+  if(nav.frame.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
+  if(!nav.positionValid)return "pos";
+  if(!IsHomePositionSane(nav.frame.position))return "satellites";
+  GroundTakeoffPoint home;
+  if(!ReadGroundHome(home) || home.landingCount!=nav.frame.landingCount)return "return_no_home";
+  if(HorizontalDistance(nav.frame.position.latitude,nav.frame.position.longitude,home.position.latitude,home.position.longitude)>conf_.maxDistance)return "toofar";
+  if(!nav.relativeHeightValid || std::max<double>(nav.relativeHeight,aircraftId*10)>500)return "return_height";
+  if(trackReturnQueued_.exchange(true))return "busy";
+  {std::lock_guard<std::mutex> lock(trackMutex_);
+    pendingTrackReturn_={home,settings,aircraftId,nav.frame.altitude,nav.relativeHeight};
+    trackDetail_="queued";}
+  abortTrack_.store(false);++trackGimbalEpoch_;trackRunning_.store(true);trackState_.store((int)TrackState::RETURNING);
+  if(!PostCmd(FlightCmd::TRACK_RETURN)) {
+    trackReturnQueued_.store(false);trackRunning_.store(false);trackState_.store((int)TrackState::FAILED);return "stop_pending";
+  }
+  return nullptr;
+}
+bool FlightController::RequestTrackStop() {
+  AbortTrack("user");
+  return PostCmd(FlightCmd::TRACK_STOP);
+}
+
+/// 读取航迹执行状态(线程安全), 供 App 轮询 STAT。同时回填当前 RTK 解状态。
 void FlightController::GetTrackStatus(S_TrackRunStatus &out) {
-  std::lock_guard<std::mutex> lk(trackMutex_);
-  out.state = (TrackState)trackState_.load();
-  out.name = trackName_;
-  out.curIdx = trackIdx_.load();
-  out.total = trackTotal_.load();
-  uint8_t sol = 0;
-  QueryRtkFixed(sol);
-  out.rtkSol = sol;
+  {
+    std::lock_guard<std::mutex> lk(trackMutex_);
+    out.state = (TrackState)trackState_.load();out.name = trackName_;
+    out.curIdx = trackIdx_.load();out.total = trackTotal_.load();out.detail=trackDetail_;out.replaySpeed=trackReplaySpeed_;
+  }
+  out.runId=trackMission_.TracePage("-",0,0).runId;
+  out.navigation=ReadTrackNavigation();
+  out.rtkSol=out.navigation.frame.rtkSolution;
+  out.mission=trackMission_.Status();
+  out.returnReady=out.mission.returnReady;
 }
 
+/**
+ * 请求中止航迹执行。
+ * **不走 PostCmd**: TaskWorker 是单槽, Post 会覆盖未取走的命令,
+ * 中止指令可能因此丢失。这里直接置原子标志, 执行循环每步都检查,
+ * 保证中止永不丢失。
+ */
 void FlightController::AbortTrack(const char *reason) {
   abortTrack_.store(true);
+  trackMission_.Abort();
   MAICRO_WARN("track abort requested: %s", reason ? reason : "user");
   Notify("航迹中止请求: %s", reason ? reason : "用户");
 }
 
+/**
+ * 推送一行航迹事件给 App(TRK,EVT,<state>,<cur>,<total>,<name>)。
+ * 名称经 EncodeName 转义, 避免逗号或换行破坏单行协议。
+ */
 void FlightController::PublishTrackEvent(const char *stateName) {
   if (!eventSink_) return;
   S_TrackRunStatus s;
   GetTrackStatus(s);
-  char line[128];
-  snprintf(line, sizeof(line), "TRK,EVT,%s,%d,%d,%s", stateName, s.curIdx,
-           s.total, TrackStore::EncodeName(s.name).c_str());
+  char line[256];
+  snprintf(line, sizeof(line), "TRK,EVT,%s,%d,%d,%s,%s,%s", stateName, s.curIdx,
+           s.total, TrackStore::EncodeName(s.name).c_str(),s.detail.c_str(),s.runId.c_str());
   eventSink_(std::string(line) + "\n");
 }
 
+/**
+ * 执行航迹: 从最近点(或指定点)起逐点串行飞完剩余航点。
+ *
+ * 入口复检状态与 RTK(防 TOCTOU), 重新求最近点(位置可能已变)。
+ * 逐点飞行中每轮检查中止标志、控制权、遥测有效性与是否已落地;
+ * 任一项异常即中止并刹停, **不自动返航** —— 交由飞手决定后续动作。
+ * 每点到位后转云台到该点记录的俯仰角(相对角), 再飞下一点。
+ */
 bool FlightController::DoRunTrack(void) {
-  if (!track_) {
-    Notify("航迹执行失败: 存储未就绪");
-    return false;
+  if (abortTrack_.load()) {
+    trackRunning_.store(false); trackState_.store((int)TrackState::ABORTED);
+    PublishTrackEvent("ABORT"); return false;
   }
+  std::string name; int start=1;float speed=0.3f;
+  { std::lock_guard<std::mutex> lock(trackMutex_); name=pendingName_; start=pendingStartIdx_;speed=pendingReplaySpeed_; }
+  S_Track track;
+  if (!track_ || track_->LoadTrack(name,track)!=0 || track.pts.empty()) {
+    trackRunning_.store(false); trackState_.store(static_cast<int>(TrackState::FAILED));
+    PublishTrackEvent("ERR"); return false;
+  }
+  TrackFlightSettings settings;{std::lock_guard<std::mutex> lock(trackMutex_);settings=pendingTrackSettings_;}
+  const bool result=trackMission_.Run(track,start,settings);
+  return result;
+}
 
-  std::string name;
-  int reqStart;
-  {
-    std::lock_guard<std::mutex> lk(trackMutex_);
-    name = pendingName_;
-    reqStart = pendingStartIdx_;
-    trackName_ = name;
-  }
+// ==================== 语音脚本转发(业务实现在 VoiceFlightScript) ====================
 
-  S_Track t;
-  if (track_->LoadTrack(name, t) != 0 || t.pts.empty()) {
-    Notify("航迹执行失败: 加载 '%s' 失败", name.c_str());
-    trackState_.store((int)TrackState::FAILED);
-    PublishTrackEvent("ERR");
-    return false;
-  }
-
-  // 入口复检(防预检与执行之间的状态变化, TOCTOU)
-  if (GetStatus() != MAICRO_FLIGHT_STATUS_IN_AIR) {
-    Notify("航迹执行中止: 飞机不在空中");
-    trackState_.store((int)TrackState::ABORTED);
-    return false;
-  }
-  uint8_t sol = 0;
-  if (!WaitRtkStable(5, 200, sol)) {
-    Notify("航迹执行中止: RTK 未达稳定固定解(状态 %u)", sol);
-    trackState_.store((int)TrackState::ABORTED);
-    PublishTrackEvent("ABORT");
-    return false;
-  }
-  if (TrackStore::HasNonFixedRtkPoint(t)) {
-    Notify("航迹执行中止: 航迹含非固定解采集点");
-    trackState_.store((int)TrackState::FAILED);
-    PublishTrackEvent("ERR");
-    return false;
-  }
-
-  // 重新求最近点(位置可能已变)
-  S_MaicroPosition cur;
-  if (vehicle_->QueryDronePosition(cur) != 0) {
-    Notify("航迹执行中止: 无法获取当前位置");
-    trackState_.store((int)TrackState::FAILED);
-    return false;
-  }
-  int start = 0;
-  if (reqStart > 0) {
-    start = reqStart - 1;
-  } else {
-    double minDist = 1e18;
-    for (size_t i = 0; i < t.pts.size(); ++i) {
-      double d = HorizontalDistance(cur.latitude, cur.longitude, t.pts[i].lat,
-                                    t.pts[i].lon);
-      if (d < minDist) {
-        minDist = d;
-        start = (int)i;
-      }
-    }
-    if (minDist > conf_.maxDistance) {
-      Notify("航迹执行中止: 最近点 %.0f m 超限", minDist);
-      trackState_.store((int)TrackState::ABORTED);
-      PublishTrackEvent("ABORT");
-      return false;
+const char *FlightController::RequestVoiceFlight(FlightCmd cmd,
+    const std::string &request, VoiceFlightStatus &out, bool latest, int aircraftId) {
+  // generation 必须由本类分配: 按键 PostCmd 也递增同一个计数,
+  // 两边共用才能正确抢占。业务模块只使用不自增。
+  //
+  // **令牌必须在调用脚本之前就提交**: VoiceFlightScript::Request 内部会
+  // worker_.Post(cmd, generation) 把命令放行给飞行执行线程, 而 Execute()
+  // 开头要校验 worker_.ExecutingToken() == voiceGeneration_。
+  // 若等 Request 返回后才写 voiceGeneration_, 执行线程可能已经取走命令并
+  // 看到旧令牌, 于是静默 return —— 表现为只发 PREPARING 事件却永远不执行
+  // (2026-11-23 M4E 实测: voice accepted generation=13 之后无 flight cmd start)。
+  // 原实现整段在同一把 voiceMutex_ 内, 拆分成两个类后该原子性一度丢失。
+  // 这里先占号, 失败再回滚, 保证"令牌先立, 命令后放"。
+  // Keep reservation, module preflight/post, and rollback under ONE lock.
+  // Otherwise a widget can publish a newer token between reservation and post,
+  // after which the older voice request would overwrite its pending command.
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if (safetyStopPending_ && cmd != FlightCmd::VOICE_STOP) return "stop_pending";
+  const uint64_t previous = voiceGeneration_;
+  const uint64_t generation = ++voiceGeneration_;
+  bool posted = false;
+  const char *err = voiceScript_.Request(static_cast<int>(cmd), request, out,
+                                         latest, generation, aircraftId, &posted);
+  if (!err && posted) {follow_.Cancel();MarkTrackInterrupted();}
+  if (err || !posted) {
+    // 回滚: 仅当期间没有别的按键/语音推进过令牌时才退回, 否则会误抹新令牌。
+    if (voiceGeneration_ == generation) {
+      voiceGeneration_ = previous;
     }
   }
-  if (start < 0 || start >= (int)t.pts.size()) {
-    Notify("航迹执行中止: 起始点越界");
-    trackState_.store((int)TrackState::FAILED);
-    return false;
-  }
+  if (!err && cmd == FlightCmd::VOICE_STOP && out.stage == VoiceFlightStage::HOLDING)
+    safetyStopPending_ = true;
+  return err;
+}
 
-  const int total = (int)t.pts.size();
-  trackTotal_.store(total);
-  trackState_.store((int)TrackState::RUNNING);
-  trackRunning_.store(true);
-  abortTrack_.store(false);
-  Notify("航迹 '%s' 开始执行: 从第 %d 点起, 共 %d 点", name.c_str(), start + 1,
-         total);
-  PublishTrackEvent("RUN");
+/// 读取语音脚本状态(转发到 VoiceFlightScript, 业务实现不在本类)。
+VoiceFlightStatus FlightController::GetVoiceFlightStatus() {
+  return voiceScript_.Status();
+}
 
-  bool ok = true;
-  for (int k = start; k < total; ++k) {
-    // 中止检查(每步): 用户 ABORT 或有新命令(降落/返航)抢占
-    if (abortTrack_.load() || worker_.HasPending()) {
-      Notify("航迹执行中止于第 %d 点(收到中止或新命令)", k + 1);
-      trackState_.store((int)TrackState::ABORTED);
-      trackIdx_.store(k);
-      PublishTrackEvent("ABORT");
-      trackRunning_.store(false);
-      return false;
-    }
+/// 语音阶段的可读名(转发到 VoiceFlightScript::StageName)。
+const char *FlightController::VoiceStageName(VoiceFlightStage stage) {
+  return VoiceFlightScript::StageName(stage);
+}
 
-    // 每点前复检 RTK(连续2次)
-    if (!WaitRtkStable(2, 150, sol)) {
-      // 掉解处理: 当前段目标点是固定解时采集的有效坐标, 让它飞完并在该点自动悬停,
-      // 比用降级定位重新指定位置安全。这里停止下发后续航点。
-      // 可选: trackStopOnRtkLoss 时用最后可信坐标强制停住(默认关)。
-      Notify("RTK 失去固定解, 已停在第 %d 点, 请决定降落或返航", k + 1);
-      trackState_.store((int)TrackState::ABORTED);
-      trackIdx_.store(k);
-      PublishTrackEvent("RTKLOSS");
-      trackRunning_.store(false);
-      return false;
-    }
-
-    const S_TrackPoint &wp = t.pts[k];
-    S_MaicroPosition curPos;
-    float32_t curRel = 0;
-    if (vehicle_->QueryDronePosition(curPos) != 0 ||
-        vehicle_->QueryDroneRelativeHeight(curRel) != 0) {
-      Notify("航迹执行中止: 第 %d 点无法获取当前位置", k + 1);
-      trackState_.store((int)TrackState::FAILED);
-      trackRunning_.store(false);
-      return false;
-    }
-
-    // 目标椭球高 = 当前椭球高 + (目标相对高 - 当前相对高), 与 DoFlyToTarget 一致
-    S_MaicroPosition target;
-    target.latitude = wp.lat;
-    target.longitude = wp.lon;
-    target.altitude = curPos.altitude + (wp.relH - curRel);
-    target.satelliteNum = curPos.satelliteNum;
-
-    // 交叉校验: 换算出的椭球高应与采集时的椭球高接近, 否则说明换了起飞点或基准漂移
-    if (fabs(target.altitude - wp.altEll) > conf_.trackAltCrossCheckM) {
-      Notify("航迹执行中止: 第 %d 点高度基准漂移 %.1f m(椭球高不匹配)", k + 1,
-             fabs(target.altitude - wp.altEll));
-      trackState_.store((int)TrackState::ABORTED);
-      trackIdx_.store(k);
-      PublishTrackEvent("ABORT");
-      trackRunning_.store(false);
-      return false;
-    }
-
-    double segDist = HorizontalDistance(curPos.latitude, curPos.longitude,
-                                        wp.lat, wp.lon);
-    if (segDist > conf_.maxDistance) {
-      Notify("航迹执行中止: 第 %d 点段距 %.0f m 超限", k + 1, segDist);
-      trackState_.store((int)TrackState::ABORTED);
-      trackIdx_.store(k);
-      PublishTrackEvent("ABORT");
-      trackRunning_.store(false);
-      return false;
-    }
-    float32_t mea = conf_.minEnrouteHeight > wp.relH ? conf_.minEnrouteHeight
-                                                      : wp.relH;
-
-    if (vehicle_->FlyToPosition(target, mea, conf_.speed)) {
-      // 拒飞是系统性故障(不在空中/GPS无效/模式冲突), 跳过无意义, 中止整条
-      Notify("航迹执行中止: 第 %d 点飞控拒绝任务", k + 1);
-      trackState_.store((int)TrackState::FAILED);
-      trackIdx_.store(k);
-      PublishTrackEvent("ERR");
-      trackRunning_.store(false);
-      return false;
-    }
-    trackIdx_.store(k + 1);
-
-    // 等任务开始
-    int cycles = 0;
-    while (vehicle_->QueryFlyToMissionState() == 0) {
-      if (++cycles > 50 || !worker_.SleepMs(100)) break;
-    }
-    // 等任务结束, 期间复查 RTK 与卡死
-    uint32_t timeout = conf_.trackPointTimeoutS;
-    double estSec = (conf_.speed > 0) ? (segDist / conf_.speed) * 2 + 30 : 60;
-    if (estSec > timeout) timeout = (uint32_t)estSec;
-    float lastRemain = -1;
-    int stallSec = 0;
-    cycles = 0;
-    bool segOk = false;
-    while (worker_.SleepMs(200)) {
-      uint8_t ms = vehicle_->QueryFlyToMissionState();
-      float remain = vehicle_->QueryFlyToRemainDistance();
-      if (ms == 0) {
-        segOk = true;
-        break;
-      }
-      // 卡死检测: 30s 内剩余距离无下降
-      if (lastRemain >= 0 && remain >= lastRemain - 0.3f) {
-        if (++stallSec > 150) {  // 150 * 200ms = 30s
-          Notify("航迹执行中止: 第 %d 点飞行卡死(剩余 %.0f m 不下降)", k + 1,
-                 remain);
-          trackState_.store((int)TrackState::ABORTED);
-          trackIdx_.store(k);
-          PublishTrackEvent("ABORT");
-          trackRunning_.store(false);
-          return false;
-        }
-      } else {
-        stallSec = 0;
-      }
-      lastRemain = remain;
-      if (abortTrack_.load() || worker_.HasPending()) break;
-      if ((uint32_t)cycles++ * 200 / 1000 > timeout) {
-        Notify("航迹执行中止: 第 %d 点飞行超时", k + 1);
-        trackState_.store((int)TrackState::ABORTED);
-        trackIdx_.store(k);
-        PublishTrackEvent("ABORT");
-        trackRunning_.store(false);
-        return false;
-      }
-      // 每 2s 推一次进度事件(兼作 App 侧活性信号)
-      if (cycles % 10 == 0) PublishTrackEvent("RUN");
-    }
-    if (!segOk) {
-      // 被中止/抢占, 交由循环顶部或此处收尾
-      if (abortTrack_.load() || worker_.HasPending()) {
-        Notify("航迹执行中止于第 %d 点", k + 1);
-        trackState_.store((int)TrackState::ABORTED);
-        trackIdx_.store(k);
-        PublishTrackEvent("ABORT");
-        trackRunning_.store(false);
-        return false;
-      }
-    }
-
-    // 云台回放: 只用相对角, 绝不触碰 roll/yaw(绝对模式会把它们归零)
-    S_MaicroGimbalAngles now;
-    if (vehicle_->QueryGimbalAngles(now) == 0) {
-      float dPitch = wp.gPitch - now.pitch;
-      if (dPitch > 90.0f) dPitch = 90.0f;
-      if (dPitch < -90.0f) dPitch = -90.0f;
-      // 转动耗时: 本类没有 GimbalController 的 rotateTime_, 由云台稳定上限派生,
-      // 取 settle 的 1/3 并夹到 [0.3s, 2s], 给后续稳定等待留足余量
-      float32_t rotateTime = conf_.trackGimbalSettleMs / 3000.0f;
-      if (rotateTime > 2.0f) rotateTime = 2.0f;
-      if (rotateTime < 0.3f) rotateTime = 0.3f;
-      vehicle_->RotateGimbal(gimbalMountPos_, dPitch, 0, 0, rotateTime, true);
-      uint32_t gw = 0;
-      while (gw < conf_.trackGimbalSettleMs) {
-        if (!worker_.SleepMs(200)) break;
-        gw += 200;
-        S_MaicroGimbalAngles chk;
-        if (vehicle_->QueryGimbalAngles(chk) == 0 &&
-            fabs(chk.pitch - wp.gPitch) < 1.5f)
-          break;
-      }
-    }
-
-    // 到位偏差
-    S_MaicroPosition after;
-    if (vehicle_->QueryDronePosition(after) == 0) {
-      double dev = HorizontalDistance(after.latitude, after.longitude, wp.lat,
-                                      wp.lon);
-      if (dev > conf_.trackArriveTolerance * 3) {
-        Notify("航迹执行中止: 第 %d 点偏差 %.1f m 过大", k + 1, dev);
-        trackState_.store((int)TrackState::ABORTED);
-        trackIdx_.store(k + 1);
-        PublishTrackEvent("ABORT");
-        trackRunning_.store(false);
-        return false;
-      }
-      Notify("航迹 %s: %d/%d 完成, 偏差 %.1f m", name.c_str(), k + 1, total,
-             dev);
-    }
-  }
-
-  trackState_.store((int)TrackState::DONE);
-  trackIdx_.store(total);
-  Notify("航迹 '%s' 执行完成, 共 %d 点。飞机悬停在末点, 请手动降落或返航",
-         name.c_str(), total);
-  PublishTrackEvent("DONE");
-  trackRunning_.store(false);
-  return ok;
+const char *FlightController::RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings&settings) {
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if(safetyStopPending_)return "stop_pending";
+  if(IsTrackRunning())return "busy";
+  if(const char*error=follow_.Reserve(epoch,id,settings))return error;
+  followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  voiceScript_.MarkInterrupted("VISUAL_FOLLOW");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
+  return nullptr;
+}
+const char *FlightController::RequestVisualRecon(const ReconRequest&request,const FollowSettings&settings){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(safetyStopPending_)return "stop_pending";
+  if(IsTrackRunning())return "busy";
+  if(const char*error=follow_.ReserveRecon(request,settings))return error;
+  followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  voiceScript_.MarkInterrupted("VOICE_RECON_V1");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
+  MAICRO_INFO("VOICE_RECON_V1 queued heading=%.1f speed=%.2f goal=%.3f",request.heading,settings.speed,settings.heightFraction);
+  return nullptr;
+}
+bool FlightController::RequestVisualFollowStop(){
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if(!followBusy_)return true;
+  if(safetyStopPending_)return false;
+  follow_.Cancel();++voiceGeneration_;++trackGimbalEpoch_;
+  worker_.Post((int)FlightCmd::VISUAL_FOLLOW_STOP,voiceGeneration_);return true;
 }
 }  // namespace maicro

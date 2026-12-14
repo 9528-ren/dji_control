@@ -3,13 +3,12 @@
 #include <cmath>
 #include <functional>
 #include "MaicroLogger.inl"
-#include "controller/VisualFlightContext.h"
+#include "controller/FlightContext.h"
 #include "vision/VisualTrackStore.h"
 
 namespace maicro {
 struct ReconRequest {
   float heading=0;
-  bool fpv=false;
   std::function<void()> beginDetection;
   std::function<int()> detectionState; // 0 loading, 1 ready, -1 failed/cancelled
   bool Valid()const{return std::isfinite(heading)&&heading>=0&&heading<360&&
@@ -26,7 +25,7 @@ class ReconTargetSelector {
     const VisualBox*best=nullptr;float score=-1;
     for(const auto&b:s.boxes){
       if(b.klass!=0||!std::isfinite(b.x)||!std::isfinite(b.y)||!std::isfinite(b.w)||!std::isfinite(b.h)||
-         b.w<=0||b.h<=0||b.confidence<0.25f||std::abs(b.x-0.5f)>0.4f||std::abs(b.y-0.5f)>0.4f)continue;
+         b.w<=0||b.h<=0||b.confidence<kMinBoxConfidence||std::abs(b.x-0.5f)>0.4f||std::abs(b.y-0.5f)>0.4f)continue;
       const float rank=0.70f*(1-std::min(1.f,std::hypot(b.x-0.5f,b.y-0.5f)/0.57f))+
                        0.30f*std::min(1.f,std::sqrt(b.w*b.h)/0.5f);
       if(rank>score){score=rank;best=&b;}
@@ -62,7 +61,7 @@ class ReconSweep {
 };
 // Runs only on the existing shared flight worker, after authority is obtained.
 // Search never translates or changes altitude. No RTK-fixed requirement is added.
-inline ReconTarget PrepareRecon(VisualFlightContext*ctx,VisualTrackStore*tracks,const ReconRequest&request,
+inline ReconTarget PrepareRecon(FlightContext*ctx,VisualTrackStore*tracks,const ReconRequest&request,
     const std::function<const char*()>&check,const std::function<void(const std::string&)>&publish){
   using Clock=std::chrono::steady_clock;
   auto*v=ctx->Vehicle();auto&worker=ctx->Worker();
@@ -78,12 +77,10 @@ inline ReconTarget PrepareRecon(VisualFlightContext*ctx,VisualTrackStore*tracks,
   MAICRO_INFO("VOICE_RECON_BEARING_V3 requested_heading=%.1f",request.heading);
   publish("RECON_TURN");
   const auto mount=v->QueryGimbalMountPos();
-  if(!request.fpv){
-    const auto mode=v->SetGimbalMode(mount,MAICRO_GIMBAL_MODE_YAW_FOLLOW);
-    if(const char*e=check())return {0,0,e};
-    const auto center=v->ResetGimbal(mount);
-    if(mode||center)MAICRO_WARN("VOICE_RECON_V1 recenter/mode warning mode=%lld center=%lld",(long long)mode,(long long)center);
-  }
+  const auto mode=v->SetGimbalMode(mount,MAICRO_GIMBAL_MODE_YAW_FOLLOW);
+  if(const char*e=check())return {0,0,e};
+  const auto center=v->ResetGimbal(mount);
+  if(mode||center)MAICRO_WARN("VOICE_RECON_V1 recenter/mode warning mode=%lld center=%lld",(long long)mode,(long long)center);
   auto deadline=Clock::now()+std::chrono::seconds(30);auto stable=Clock::time_point{};
   bool turned=false;
   while(Clock::now()<deadline){
@@ -97,7 +94,6 @@ inline ReconTarget PrepareRecon(VisualFlightContext*ctx,VisualTrackStore*tracks,
   }
   if(!turned)return {0,0,"recon_heading_timeout"};
   if(const char*e=check())return {0,0,e};
-  if(!request.fpv){
   publish("RECON_AIM");
   S_MaicroGimbalAngles angle{};
   if(v->QueryTrackGimbalAngles(angle)||!std::isfinite(angle.pitch)||!std::isfinite(angle.yaw))return {0,0,"gimbal_telemetry"};
@@ -110,7 +106,6 @@ inline ReconTarget PrepareRecon(VisualFlightContext*ctx,VisualTrackStore*tracks,
   if(aim)MAICRO_WARN("VOICE_RECON_V1 gimbal aim warning rc=%lld",(long long)aim);
   deadline=Clock::now()+std::chrono::milliseconds(1100);
   while(Clock::now()<deadline){if(const char*e=hold(true))return {0,0,e};if(!worker.SleepMs(50))return {0,0,"STOPPED"};}
-  }
   if(const char*e=check())return {0,0,e};
   request.beginDetection();publish("RECON_SEARCH");ReconTargetSelector select;
   const auto searchBegin=Clock::now();deadline=searchBegin+std::chrono::seconds(30);
