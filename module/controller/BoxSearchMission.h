@@ -23,17 +23,24 @@ struct BoxSearchSettings {
   float heading = 120.f;    // 罗盘航向，北0顺时针。东偏南30° = 120°
   float limitM = 100.f;     // 最远搜索航程(m)，超过仍未确认箱子 → 未查找到
   float speed = 1.0f;       // 搜索平移速度 m/s
+  uint64_t manualEpoch=0,manualId=0;
+  bool Manual()const{return manualEpoch&&manualId;}
+  float cameraPitch=0;
+  VisionNavigationPolicy navigation=VisionNavigationPolicy::FusedPosition;
+  const LiveVisionSpeed* liveSpeed=nullptr;
   float approachFraction = 0.45f; // 接近阶段画面尺度阈值(箱高占画面比例)
+  bool waitConfirm = false;  // BOX_START_V3 confirm=1：FOUND 后悬停等网页 BOX_GO 才接近拍照
   bool Valid() const {
-    return targetClass>=0 && targetClass<80 && std::isfinite(heading) && heading >= 0 && heading < 360 &&
+    return ((targetClass>=0 && targetClass<80)||(Manual()&&targetClass==-2)) && std::isfinite(heading) && heading >= 0 && heading < 360 &&
            std::isfinite(limitM) && limitM >= 5 && limitM <= 100 &&
            std::isfinite(speed) && speed >= 0.2f && speed <= 2.f &&
+           std::isfinite(cameraPitch)&&cameraPitch>=-70&&cameraPitch<=0&&
            std::isfinite(approachFraction) && approachFraction >= 0.15f && approachFraction <= 0.65f;
   }
 };
 
 struct BoxSearchStatus {
-  std::string state = "IDLE"; // IDLE/TURN/AIM/SEARCH/FOUND/APPROACH/HOVER/LEVEL/PITCH_DOWN/SHOOT/WAIT_PHOTO/RECENTER/SUCCESS/NOT_FOUND/FAILED/STOPPED
+  std::string state = "IDLE"; // IDLE/TURN/AIM/SEARCH/FOUND/WAIT_CONFIRM/APPROACH/HOVER/LEVEL/PITCH_DOWN/SHOOT/WAIT_PHOTO/RECENTER/SUCCESS/NOT_FOUND/FAILED/STOPPED
   float heading = 0, limitM = 0, flownM = 0;
   uint64_t id = 0, epoch = 0;
   std::string detail = "-";
@@ -96,7 +103,8 @@ class BoxSearchWalk {
 // 控制权交接原语，跑在同一个共享执行器上，抢占语义完全一致。
 //
 // 流程：TURN(机头转到指定罗盘航向) → AIM(云台回中并对准航向，pitch=0 平视搜索)
-//   → SEARCH(沿航向平移 ≤limitM，边飞边确认箱子) → FOUND → APPROACH(伺服居中+接近)
+//   → SEARCH(沿航向平移 ≤limitM，边飞边确认箱子) → FOUND → [WAIT_CONFIRM(V3 confirm=1：
+//     原地悬停等 BOX_GO；租约/控制权/航程照查，失联即刹停)] → APPROACH(伺服居中+接近)
 //   → HOVER(同一目标居中、实测近垂直并停稳，持续1秒)
 //   → SHOOT(StartTrackPhoto 一次，绝不自动重试) → WAIT_PHOTO(15s 轮询 idle≥1s)
 //   → RECENTER(拍后回中) → SUCCESS。
@@ -119,7 +127,7 @@ class BoxSearchMission {
     const float xn=(target.x-.5f)*1.274f,yn=(target.y-.5f)*.932f;
     const float f=std::cos(p)-yn*std::sin(p);
     const float north=f*std::cos(rad)-xn*std::sin(rad),east=f*std::sin(rad)+xn*std::cos(rad);
-    const float length=std::hypot(north,east),speed=std::min(std::min(maxSpeed,.5f),length*.6f);
+    const float length=std::hypot(north,east),speed=std::min(std::min(maxSpeed,1.f),length*.6f);
     VelocityVector out{};
     if(length>.001f){out.x=north/length*speed;out.y=east/length*speed;}
     return out;
@@ -133,18 +141,19 @@ class BoxSearchMission {
     VehicleTelemetry t{};
     if (!ctx_->Vehicle()->ReadTelemetry(t) || !std::isfinite(t.yawDeg)) return "telemetry";
     if (t.status != MAICRO_FLIGHT_STATUS_IN_AIR) return "notinair";
-    if(!ctx_->IsPositionSane(t.position) || !t.rtkSolutionFresh || (t.rtkSolution!=34 && t.rtkSolution!=50) ||
-       !t.velocityFresh || !std::isfinite(t.groundSpeed))return "navigation_invalid";
+    if(const char*e=VisionNavigationError(ctx_,t,s.navigation))return e;
     {
       std::lock_guard<std::mutex> l(m_);
       settings_ = s; beginDetection_ = std::move(beginDetection); detectionState_ = std::move(detectionState);
-      id_ = epoch_ = 0; flownM_ = 0; state_ = "QUEUED"; detail_ = "-";
+      id_ = epoch_ = 0; flownM_ = 0; state_ = "QUEUED"; detail_ = "-"; confirm_ = false;
     }
     ++request_; lease_ = FollowNowMs() + 3500; active_ = true;
     return nullptr;
   }
   void Cancel() { active_ = false; ++request_; if (tracks_) tracks_->ClearSelection(); }
   void KeepAlive() { if (active_) lease_ = FollowNowMs() + 3500; }
+  // BOX_GO：仅在 WAIT_CONFIRM 悬停等待时放行接近阶段（状态由桥/控制器校验）。
+  void Confirm() { confirm_ = true; }
   bool Active() const { return active_.load(); }
   void ReportStopped() { SetState("STOPPED", "cancelled"); Publish(); }
 
@@ -188,11 +197,8 @@ class BoxSearchMission {
       if (!active_ || request_.load() != token || ctx_->Worker().HasPending()) return "STOPPED";
       if (FollowNowMs() > lease_.load()) return "link_lost";
       VehicleTelemetry t{};
-      if (!v->ReadTelemetry(t) || !ctx_->IsPositionSane(t.position) ||
-          !std::isfinite(t.position.latitude) || !std::isfinite(t.position.longitude) ||
-          !std::isfinite(t.altitude) || !t.rtkSolutionFresh ||
-          (t.rtkSolution!=34 && t.rtkSolution!=50)) return "navigation_invalid";
-      if(!t.velocityFresh || !std::isfinite(t.groundSpeed) || t.groundSpeed<0)return "velocity_stale";
+      if(!v->ReadTelemetry(t))return "telemetry";
+      if(const char*e=VisionNavigationError(ctx_,t,settings.navigation))return e;
       const double north=(t.position.latitude-first.position.latitude)*111320.;
       const double east=(t.position.longitude-first.position.longitude)*111320.*std::cos(first.position.latitude*3.141592653589793/180.);
       if(std::hypot(north,east)>settings.limitM)return "search_limit";
@@ -205,6 +211,8 @@ class BoxSearchMission {
     if (v->SetVelocityControlGround()) return done("mode", true);
 
     const auto mount = v->QueryGimbalMountPos();
+    BoxSearchWalk walk(settings.heading);uint64_t foundId=settings.manualId,foundEpoch=settings.manualEpoch;
+    if(!settings.Manual()){
     // ---- TURN：机头转到指定罗盘航向（原地偏航，不平移）----
     setState("TURN", "turning"); publish();
     v->SetGimbalMode(mount, MAICRO_GIMBAL_MODE_YAW_FOLLOW);
@@ -235,7 +243,7 @@ class BoxSearchMission {
         return done("gimbal_telemetry", true);
       if (const char *e = check()) return done(e, true);
       // 相对 yaw 保持罗盘朝向；绝对 yaw=0 会指北，不能用。
-      const auto rc = v->RotateGimbal(mount, -angle.pitch, 0,
+      const auto rc = v->RotateGimbal(mount, settings.cameraPitch-angle.pitch, 0,
           std::remainder(settings.heading - angle.yaw, 360.f), 1.0, true);
       if (rc) return done("gimbal_authority",true);
       const auto deadline = FollowNowMs() + 1100;
@@ -262,8 +270,9 @@ class BoxSearchMission {
       if(!ready)return done("video_not_ready",true);
     }
     setState("SEARCH", "searching"); publish();
-    BoxTargetSelector selector(settings.targetClass); BoxSearchWalk walk(settings.heading);
-    uint64_t lastTick = FollowNowMs(), foundId = 0, foundEpoch = 0;
+    VisionMotionRamp searchRamp;
+    BoxTargetSelector selector(settings.targetClass);
+    uint64_t lastTick = FollowNowMs();
     {
       const auto deadline = FollowNowMs() + 120000; // Independent 120s search timeout, even when distance budget remains.
       while (FollowNowMs() < deadline) {
@@ -275,7 +284,7 @@ class BoxSearchMission {
         if(detectionState()<=0)return done("box_detection_failed",true);
         const auto frameNow=tracks_->Snapshot();
         if(!frameNow.stamp || now<frameNow.stamp || now-frameNow.stamp>400)return done("video_stale",true);
-        const auto velocity = walk.Step(dt, settings.speed, t);
+        const auto velocity = searchRamp.Apply(walk.Step(dt, VisionSpeed(settings.liveSpeed,settings.speed), t),dt);
         if (v->FeedVelocity(velocity, ScriptVelocityLimits())) return done("joystick", true);
         { std::lock_guard<std::mutex> l(m_); flownM_ = walk.Flown(); }
         const int ds = detectionState();
@@ -290,16 +299,32 @@ class BoxSearchMission {
       }
       if (!foundId) return done("NOT_FOUND", true);
     }
+    } // automatic direction search; manual ROI starts at the current camera view
+    if(!tracks_->Select(foundEpoch,foundId,FollowNowMs()))return done("target_stale",true);
     { std::lock_guard<std::mutex> l(m_); id_ = foundId; epoch_ = foundEpoch; }
     setState("FOUND", "box_confirmed"); publish();
     MAICRO_INFO("BOX_MISSION_V1 confirmed id=%llu epoch=%llu flown=%.1f heading=%.1f",
                 (unsigned long long)foundId, (unsigned long long)foundEpoch, walk.Flown(), settings.heading);
+
+    // ---- WAIT_CONFIRM：V3 confirm=1 时原地悬停，等网页操作员点确定(BOX_GO)再接近 ----
+    if (settings.waitConfirm) {
+      setState("WAIT_CONFIRM", "await_operator"); publish();
+      while (!confirm_.load()) {
+        if (const char *e = check()) return done(e, true);
+        if (v->FeedVelocity(VelocityVector{}, ScriptVelocityLimits())) return done("joystick", true);
+        if (!ctx_->Worker().SleepMs(50)) return done("STOPPED", true);
+      }
+      // 确认可能隔了很久：重新锁定同一目标并校验新鲜度，视频流已变/目标已丢则安全失败。
+      if (!tracks_->Select(foundEpoch, foundId, FollowNowMs())) return done("target_stale", true);
+      setState("FOUND", "operator_confirmed"); publish();
+    }
 
     // ---- APPROACH：伺服居中 + 接近（复用 FollowControl 控制律）----
     setState("APPROACH", "approaching"); publish();
     FollowSettings follow; follow.speed = settings.speed; follow.heightFraction = settings.approachFraction;
     float previousSpeed = 0, lastBearing = settings.heading; uint64_t lastGimbal = 0; unsigned rejected = 0;
     uint64_t nadirSince=0;
+    VisionMotionRamp approachRamp;
     uint64_t approachTick=FollowNowMs();float approachDistance=0;
     const auto approachDeadline = FollowNowMs() + 90000;
     bool reached = false;
@@ -317,9 +342,10 @@ class BoxSearchMission {
         return done("gimbal_telemetry", true);
       if(!std::isfinite(target.x)||!std::isfinite(target.y)||!std::isfinite(target.confidence)||
          target.x<0||target.x>1||target.y<0||target.y>1)return done("target_invalid",true);
+      follow.speed=VisionSpeed(settings.liveSpeed,settings.speed);
       auto motion = FollowControl(target, now, follow, angle.yaw, t.yawDeg, previousSpeed, lastBearing);
       // Bounded image-based horizontal servo. It does not estimate world target coordinates.
-      motion.velocity=ImageServo(target,angle.yaw,angle.pitch,settings.speed);
+      motion.velocity=ImageServo(target,angle.yaw,angle.pitch,follow.speed);
       motion.pitchStep=std::max(-90.f-angle.pitch,std::min(10.f-angle.pitch,motion.pitchStep));
       // No coasting through a stale/ambiguous observation.
       if(now<target.seen || now-target.seen>400 || target.klass!=settings.targetClass || target.confidence<.30f)return done("target_lost",true);
@@ -337,6 +363,7 @@ class BoxSearchMission {
         if(!nadirSince)nadirSince=now;
         if(now-nadirSince>=1000){reached=true;break;}
       }else nadirSince=0;
+      motion.velocity=approachRamp.Apply(motion.velocity,dt);
       if(v->FeedVelocity(motion.velocity,ScriptVelocityLimits()))return done("joystick",true);
       if (now - lastGimbal >= 150 && (std::abs(motion.pitchStep) > 0.08f || std::abs(motion.yawStep) > 0.08f)) {
         const auto rc = v->RotateGimbal(mount, motion.pitchStep, 0, motion.yawStep, 0.15f, true);
@@ -410,6 +437,7 @@ class BoxSearchMission {
   }
   FlightContext *ctx_ = nullptr; VisualTrackStore *tracks_ = nullptr; Event event_;
   std::atomic<bool> active_{false};
+  std::atomic<bool> confirm_{false}; // BOX_GO 放行标志（仅 WAIT_CONFIRM 有意义）
   mutable std::mutex m_;
   BoxSearchSettings settings_;
   std::function<void()> beginDetection_; std::function<int()> detectionState_;

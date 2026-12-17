@@ -1539,6 +1539,13 @@ const char *FlightController::RequestBoxSearch(const BoxSearchSettings&settings,
   MAICRO_INFO("BOX_MISSION_V1 queued heading=%.1f limit=%.1f speed=%.2f",settings.heading,settings.limitM,settings.speed);
   return nullptr;
 }
+bool FlightController::ConfirmBoxSearch(){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(!boxBusy_||box_.Status().state!="WAIT_CONFIRM")return false;
+  box_.Confirm();
+  MAICRO_INFO("BOX_MISSION_V1 operator confirmed, proceeding to approach");
+  return true;
+}
 bool FlightController::RequestBoxSearchStop(){
   std::lock_guard<std::mutex> lock(voiceMutex_);
   if(!boxBusy_)return true;
