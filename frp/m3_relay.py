@@ -39,19 +39,21 @@ AIRCRAFT1_GIMBAL_PACKET = re.compile(
 )
 AIRCRAFT1_STATUS = re.compile(
     r"(?:VIS,STAT|MAP,STAT|TRK,[0-9]{1,9},"
-    r"(?:VOICE_LATEST,STATUS|HELLO|RTK|STAT|LIST,[0-9]{1,8},(?:[1-9]|1[0-9]|20)))"
+    r"(?:VOICE_LATEST,STATUS|HELLO|RTK|STAT|FOLLOW_STAT|LIST,[0-9]{1,8},(?:[1-9]|1[0-9]|20)))"
 )
 AIRCRAFT1_DEVICE_KEY_FILE = Path(r"C:\Users\Administrator\m3-aircraft1-device.key")
 AIRCRAFT1_FLIGHT_PACKET = re.compile(
     r"CF1,([0-9]{13}),([a-f0-9]{32}),([A-Za-z0-9_-]{1,683}),([a-f0-9]{64})"
 )
 AIRCRAFT1_FLIGHT_TRACK = re.compile(
-    r"TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BEGIN|CLEAR|CAPTURE|"
-    r"(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|VOICE_LATEST),[ -~]+)"
+    r"TRK,[0-9]{1,9},(?:STAT|ABORT|CANCEL_BRAKE|TRACK_STOP|TRACK_RETURN|BEGIN|CLEAR|CAPTURE|"
+    r"FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|FOLLOW_PING|FOLLOW_STAT|FOLLOW_START|"
+    r"(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|VOICE|VOICE_LATEST|"
+    r"FOLLOW_START|FOLLOW_RECON),[ -~]+)"
 )
 AIRCRAFT1_FLIGHT_CONTROLS = frozenset((
     "TAKEOFF", "LANDING", "FLY_TO_TARGET", "MOVE_FORWARD", "MOVE_BACKWARD",
-    "MOVE_LEFT", "MOVE_RIGHT", "GO_HOME", "GO_HOME_RTK",
+    "MOVE_LEFT", "MOVE_RIGHT", "GO_HOME", "GO_HOME_RTK", "CANCEL_BRAKE",
 ))
 AIRCRAFT1_FLIGHT_AGE_MS = 8_000
 AIRCRAFT1_FLIGHT_FUTURE_MS = 3_000
@@ -297,10 +299,14 @@ def observe_down(drone, line):
     """web->app 方向: 跟踪任务启停。"""
     f = line.split(",")
     s = st(drone)
-    if f[0] == "TRK" and len(f) >= 3:
+    if line == "CANCEL_BRAKE":
+        s["running"] = False
+    elif f[0] == "TRK" and len(f) >= 3:
         if f[2] in ("EXEC", "EXEC_V2"):
             s["running"] = True
-        elif f[2] == "ABORT":
+        elif f[2] in ("ABORT", "TRACK_STOP", "CANCEL_BRAKE", "FOLLOW_STOP"):
+            s["running"] = False
+        elif f[2] in ("VOICE", "VOICE_LATEST") and len(f) >= 4 and f[3] == "STOP":
             s["running"] = False
 
 def relay_flight_packet(timestamp, nonce, command):

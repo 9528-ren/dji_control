@@ -33,6 +33,38 @@ CONF_FILE = os.path.join(BASE, "asr_config.json")
 
 ASR_HOST = "asr.cloud.tencent.com"
 SIGN_TTL = int(os.environ.get("ASR_SIGN_TTL", "300"))
+DEFAULT_ASR_HOTWORDS = (
+    "准备|10", "上升|10", "抬升|10", "出发|10", "查询|10", "状态|10",
+    "前队形|10", "竖队形|10", "回原点|10", "回到原点|10", "返回原点|10", "原点队形|10",
+    "停止|10", "中止|10", "返航|10", "解除刹停|10", "取消刹停|10",
+    "跟踪|10", "开始跟踪|10", "跟踪人|10", "跟踪行人|10", "跟踪目标|10", "追踪|10", "停止跟踪|10", "方位侦察|10",
+    "一号机|10", "二号机|10", "三号机|10", "四号机|10",
+    "前后编队|10", "上下编队|10",
+)
+
+
+def merge_hotwords(raw):
+    items = []
+    seen = set()
+    for token in list(raw.split(",")) + list(DEFAULT_ASR_HOTWORDS):
+        entry = token.strip()
+        if not entry or "&" in entry or "=" in entry or "|" not in entry:
+            continue
+        word, weight = entry.split("|", 1)
+        word, weight = word.strip(), weight.strip()
+        if (
+            not (1 <= len(word) <= 10)
+            or word in seen
+            or any(ord(c) < 32 or c in ",|&=?#" for c in word)
+            or not weight.isdigit()
+            or not (1 <= int(weight) <= 100)
+        ):
+            continue
+        seen.add(word)
+        items.append("%s|%s" % (word, weight))
+        if len(items) >= 128:
+            break
+    return ",".join(items)
 
 # HTTPS 页面不能直连明文 ws://，这些本机端口通过 /ws?port= 加密转发
 WS_PROXY_PORTS = frozenset([8770] + list(range(18766, 18770)))
@@ -284,7 +316,7 @@ class Handler(SimpleHTTPRequestHandler):
             "filter_punc": str(clamp(pick("filter_punc", 0), 0, 0, 1)),
             "convert_num_mode": str(clamp(pick("convert_num_mode", 1), 1, 0, 3)),
         }
-        hotword = pick("hotword_list", "")
+        hotword = merge_hotwords(pick("hotword_list", ""))
         if hotword:
             params["hotword_list"] = hotword
 

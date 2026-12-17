@@ -10,12 +10,19 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 ROUTE = "/api/ai/plan"
-ACTIONS = frozenset(("PREPARE", "ASCEND", "DEPART", "STATUS"))
+ACTIONS = frozenset((
+    "PREPARE", "ASCEND", "DEPART", "STATUS",
+    "FORM_FRONT", "FORM_VERTICAL", "FORM_ORIGIN",
+))
 DIRECT_STAGES = {
     "准备": "PREPARE",
     "上升": "ASCEND",
     "出发": "DEPART",
     "查询状态": "STATUS",
+    "前队形": "FORM_FRONT", "前后编队": "FORM_FRONT",
+    "竖队形": "FORM_VERTICAL", "上下编队": "FORM_VERTICAL",
+    "回原点": "FORM_ORIGIN", "回到原点": "FORM_ORIGIN",
+    "返回原点": "FORM_ORIGIN", "返回到原点": "FORM_ORIGIN", "原点队形": "FORM_ORIGIN", "原点编队": "FORM_ORIGIN",
 }
 WEB_STAGES = {
     "云台回中": "RECENTER", "回中": "RECENTER", "回中云台": "RECENTER", "云台摆正": "RECENTER",
@@ -24,7 +31,14 @@ WEB_STAGES = {
     "云台下俯": "PITCH_DOWN", "下俯": "PITCH_DOWN",
     "前队形": "FORM_FRONT", "前后编队": "FORM_FRONT",
     "竖队形": "FORM_VERTICAL", "上下编队": "FORM_VERTICAL",
-    "回原点": "FORM_ORIGIN",
+    "回原点": "FORM_ORIGIN", "回到原点": "FORM_ORIGIN",
+    "返回原点": "FORM_ORIGIN", "返回到原点": "FORM_ORIGIN", "原点队形": "FORM_ORIGIN", "原点编队": "FORM_ORIGIN",
+    "跟踪人": "FOLLOW_START", "开始跟踪人": "FOLLOW_START", "跟踪行人": "FOLLOW_START",
+    "跟踪人员": "FOLLOW_START", "人物跟踪": "FOLLOW_START", "开始跟踪": "FOLLOW_START",
+    "跟踪目标": "FOLLOW_START", "追踪人": "FOLLOW_START", "追踪目标": "FOLLOW_START", "跟随人": "FOLLOW_START",
+    "停止跟踪": "FOLLOW_STOP", "取消跟踪": "FOLLOW_STOP", "结束跟踪": "FOLLOW_STOP", "停止追踪": "FOLLOW_STOP",
+    "解除刹停": "CANCEL_BRAKE", "取消刹停": "CANCEL_BRAKE", "解除刹停锁定": "CANCEL_BRAKE",
+    "解除锁定": "CANCEL_BRAKE", "恢复摇杆": "CANCEL_BRAKE", "恢复水平控制": "CANCEL_BRAKE",
     "预览编排": "CH_PREVIEW", "预览航迹": "CH_PREVIEW",
     "喂入各机航迹": "CH_FEED", "喂入航迹": "CH_FEED",
     "执行编排": "CH_EXEC", "执行航迹编排": "CH_EXEC",
@@ -44,10 +58,11 @@ UNSUPPORTED_PARAMETERS = re.compile(
 )
 
 PROMPT = """把用户的口令转换为 JSON，只输出 steps 数组，例如 {"steps":["PREPARE","ASCEND"]}。
-准备=PREPARE，按预设上升=ASCEND，飞往预设目标或出发=DEPART，查询状态=STATUS。
+准备=PREPARE，按预设上升=ASCEND，飞往预设目标或出发=DEPART，查询状态=STATUS，前队形=FORM_FRONT，竖队形=FORM_VERTICAL，回原点=FORM_ORIGIN。
 按照用户要求的顺序给出最多六步，不补步骤，不添加其他字段。
 先准备，再按预设上升，最后查询状态 → {"steps":["PREPARE","ASCEND","STATUS"]}
 先准备再上升，随后出发 → {"steps":["PREPARE","ASCEND","DEPART"]}
+先变前队形，再变竖队形，最后回原点 → {"steps":["FORM_FRONT","FORM_VERTICAL","FORM_ORIGIN"]}
 按预设出发 → {"steps":["DEPART"]}
 不要上升，只查进度 → {"steps":["STATUS"]}
 飞去二号航点 → {"steps":[]}
@@ -58,16 +73,27 @@ def web_prompt():
     pairs = "、".join(f"{label}={stage}" for label, stage in WEB_STAGES.items())
     return (
         PROMPT + "\n网页还支持这些动作：" + pairs
-        + "。云台上仰、下俯各执行一次载荷预设步长；云台回中是 RECENTER，飞机回原点是 FORM_ORIGIN。"
+        + "。云台上仰、下俯各执行一次载荷预设步长；云台回中是 RECENTER，飞机回原点是 FORM_ORIGIN；"
+        + "人物/行人跟踪是 FOLLOW_START，停止跟踪是 FOLLOW_STOP，解除紧急刹停锁定是 CANCEL_BRAKE。"
         + "编排动作使用操作者在编排面板填写的航迹，口令不能生成或替换航点。"
         + '\n先云台回中，再预览编排 → {"steps":["RECENTER","CH_PREVIEW"]}'
+        + '\n开始跟踪人 → {"steps":["FOLLOW_START"]}'
         + '\n先喂入航迹，然后执行编排 → {"steps":["CH_FEED","CH_EXEC"]}'
     )
 
 
+def normalize_homophones(text):
+    text = re.sub(r"[树数书术述束竖恕署曙][队對][形型行]", "竖队形", text)
+    text = re.sub(r"(返回到|返回|回到)[圆元远园源院原缘][点點]", r"\1原点", text)
+    text = re.sub(r"[回会汇绘](到)?[圆元远园源院原缘][点點]", lambda m: "回" + (m.group(1) or "") + "原点", text)
+    text = re.sub(r"[圆元远园源院原缘][点點](?:[队對][形型行]|编队)", "原点队形", text)
+    text = re.sub(r"(?:跟[综中从踪]|根[踪综])", "跟踪", text)
+    return text
+
+
 def explicit_steps(text, is_web):
     words = {**DIRECT_STAGES, **WEB_STAGES} if is_web else DIRECT_STAGES
-    exact = text.strip().rstrip("。！!")
+    exact = normalize_homophones(text.strip()).rstrip("。！!")
     if exact in words:
         return [words[exact]]
     if is_web:
@@ -85,10 +111,14 @@ class PlanError(Exception):
 
 
 def compact_prompt(is_web):
-    actions = "准备 PREPARE、按预设上升 ASCEND、出发 DEPART、查询状态 STATUS"
+    actions = (
+        "准备 PREPARE、按预设上升 ASCEND、出发 DEPART、查询状态 STATUS、"
+        "前队形 FORM_FRONT、竖队形 FORM_VERTICAL、回原点 FORM_ORIGIN"
+    )
     if is_web:
-        actions += ("、云台回中 RECENTER、上仰 PITCH_UP、下俯 PITCH_DOWN、前队形 FORM_FRONT、"
-                    "竖队形 FORM_VERTICAL、回原点 FORM_ORIGIN、预览编排 CH_PREVIEW、喂入航迹 CH_FEED、"
+        actions += ("、云台回中 RECENTER、上仰 PITCH_UP、下俯 PITCH_DOWN、"
+                    "跟踪人 FOLLOW_START、停止跟踪 FOLLOW_STOP、解除刹停 CANCEL_BRAKE、"
+                    "预览编排 CH_PREVIEW、喂入航迹 CH_FEED、"
                     "执行编排 CH_EXEC、中止编排 CH_ABORT")
     return ('将口令转为 {"steps":[]}，按原顺序填动作代码，最多六步。否定或未要求的动作不添加。'
             '无法执行或不明确时返回空数组。' + actions)
@@ -220,11 +250,12 @@ def handle_plan(handler, *, require_token):
             raise PlanError(400, f"请输入 1 到 {MAX_INPUT_CHARS} 字的口令。")
         is_web = data.get("surface") == "web"
         box_intent = is_web and data.get("task") == "box_inspection"
-        direct = [] if box_intent else explicit_steps(text, is_web)
+        normalized_text = text.strip() if box_intent else normalize_homophones(text.strip())
+        direct = [] if box_intent else explicit_steps(normalized_text, is_web)
         if direct:
             send_json(handler, 200, {"steps": direct, "note": ""})
             return
-        if not box_intent and UNSUPPORTED_PARAMETERS.search(text):
+        if not box_intent and UNSUPPORTED_PARAMETERS.search(normalized_text):
             send_json(handler, 200, {
                 "steps": [],
                 "note": "当前阶段接口无法携带距离、高度、时长、条件或机号。请在界面选机，并使用已有的载荷预设。",
@@ -235,9 +266,9 @@ def handle_plan(handler, *, require_token):
         try:
             key = os.environ.get("M3_AI_MODEL_KEY", settings.get("model_key", ""))
             if box_intent:
-                plan = generate_box_intent(text.strip(), endpoint, model, key)
+                plan = generate_box_intent(normalized_text, endpoint, model, key)
             else:
-                plan = generate_plan(text.strip(), endpoint, model, key,
+                plan = generate_plan(normalized_text, endpoint, model, key,
                                      is_web=is_web, compact=settings.get("compact_prompt") == "1")
         finally:
             MODEL_SLOT.release()
