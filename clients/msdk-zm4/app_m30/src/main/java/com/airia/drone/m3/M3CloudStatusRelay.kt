@@ -122,12 +122,35 @@ internal class M3CloudStatusRelay private constructor(
                         handleAuthorizedCommand(current, query)
                         continue
                     }
+                    if (aircraft in 2..4 && query in gimbalControls) {
+                        if (current.queriesInWindow >= 12) break
+                        current.queriesInWindow++
+                        val action = when (query) {
+                            "PITCH_UP" -> M3WidgetController.WidgetAction.PITCH_UP
+                            "PITCH_DOWN" -> M3WidgetController.WidgetAction.PITCH_DOWN
+                            else -> M3WidgetController.WidgetAction.RECENTER
+                        }
+                        M3WidgetController.sendCloudGimbal(action, {
+                            link === current && current.ready
+                        }) { accepted ->
+                            if (link === current && current.ready) {
+                                current.socket?.send(if (accepted) "OK\n" else "ERROR:gimbal_unconfirmed\n")
+                            }
+                        }
+                        continue
+                    }
                     val status = query == "VIS,STAT" || query == "MAP,STAT"
                     val track = trackQuery.matchEntire(query)
-                    if (!status && track == null) continue
+                    // Slots 2-4 use the existing authenticated relay protocol.
+                    // Aircraft 1 continues to require its signed command envelope.
+                    val fleetCommand = aircraft in 2..4 &&
+                        (query in flightControls ||
+                            authorizedTrack.matches(query))
+                    if (!status && track == null && !fleetCommand) continue
                     if (current.queriesInWindow >= 12) break
                     current.queriesInWindow++
-                    val command = if (track == null) query else current.prefix + query.removePrefix("TRK,")
+                    val command = if (query.startsWith("TRK,"))
+                        current.prefix + query.removePrefix("TRK,") else query
                     M3WidgetController.sendCloudStatusQuery(command) { link === current && current.ready }
                 }
             }
@@ -211,8 +234,8 @@ internal class M3CloudStatusRelay private constructor(
             line.startsWith(current.prefix) -> "TRK," + line.removePrefix(current.prefix)
             line == "HB" || line.startsWith("RTK,") || line.startsWith("FLT,") ||
                 line.startsWith("POS,") || line.startsWith("VIS,OK,STAT,") ||
-                line.startsWith("MAP,OK,STAT,") || line.startsWith("TRK,VOICE_EVT,") ||
-                line.startsWith("TRK,EVT,") -> line
+                line.startsWith("MAP,OK,STAT,") || line.startsWith("TRK,VOICE_EVT,") || line.startsWith("TRK,BOX_EVT,") ||
+                line.startsWith("TRK,EVT,") || line.startsWith("TRK,FOLLOW_EVT,") || line.startsWith("VDET,") -> line
             else -> return
         }
         current.socket?.send(outbound + "\n")
@@ -244,9 +267,12 @@ internal class M3CloudStatusRelay private constructor(
             "TAKEOFF", "LANDING", "FLY_TO_TARGET", "MOVE_FORWARD", "MOVE_BACKWARD",
             "MOVE_LEFT", "MOVE_RIGHT", "GO_HOME", "GO_HOME_RTK"
         )
+        private val gimbalControls = setOf("PITCH_UP", "PITCH_DOWN", "RECENTER")
         private val authorizedTrack = Regex(
-            "TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BEGIN|CLEAR|CAPTURE|" +
-                "(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|VOICE_LATEST),[ -~]+)"
+            "TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BEGIN|CLEAR|CAPTURE|" +
+                "FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|" +
+                "(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|VOICE_LATEST|" +
+                "FOLLOW_RECON|FOLLOW_RECON_V2|FOLLOW_START),[ -~]+)"
         )
         private const val GIMBAL_MAX_AGE_MS = 12_000L
         private const val GIMBAL_FUTURE_MS = 3_000L
@@ -262,8 +288,14 @@ internal class M3CloudStatusRelay private constructor(
             }
 
         private val trackQuery = Regex(
-            "TRK,[0-9]{1,9},(?:VOICE_LATEST,STATUS|HELLO|RTK|STAT|LIST,[0-9]{1,8},(?:[1-9]|1[0-9]|20))"
+            "TRK,[0-9]{1,9},(?:VOICE_LATEST,STATUS|HELLO|RTK|STAT|BOX_STAT|TRACK_CAPS|FOLLOW_STAT|FOLLOW_PING|LIST,[0-9]{1,8},(?:[1-9]|1[0-9]|20))"
         )
+
+        fun configuredAircraft(context: Context): Int? = runCatching {
+            val file = File(context.filesDir, "m3_cloud_relay.json")
+            if (!file.isFile) return@runCatching null
+            JSONObject(file.readText()).getInt("drone").takeIf { it in 1..4 }
+        }.getOrNull()
 
         fun create(context: Context): M3CloudStatusRelay? {
             val file = File(context.filesDir, "m3_cloud_relay.json")
