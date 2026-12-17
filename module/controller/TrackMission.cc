@@ -77,8 +77,8 @@ const char *TrackMission::Sample(VehicleTelemetry &sample) {
       !std::isfinite(sample.position.longitude) || !std::isfinite(sample.position.altitude) ||
       !ctx_->IsPositionSane(sample.position) ||
       !std::isfinite(sample.altitude) || !std::isfinite(sample.yawDeg)) return "telemetry";
-  if (!conf_.simMode && requireTrackFix_ && (!sample.rtkSolutionFresh || sample.rtkSolution != 50))
-    return "rtk_not_fixed";
+  if (!conf_.simMode && requireTrackFix_ && (!TrackRtkUsable(sample) || (requireFleetHeight_ && sample.rtkSolution != 50)))
+    return "rtk_not_float_or_fixed";
   if (!conf_.simMode && requireFleetHeight_ && !sample.rtkPositionFresh)
     return "rtk_height_unavailable";
   if (sample.status!=MAICRO_FLIGHT_STATUS_IN_AIR || sample.landingCount!=landings_) return "landed";

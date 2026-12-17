@@ -5,6 +5,9 @@
 #include "vehicle/VehicleTypes.h"
 
 namespace maicro {
+inline bool TrackRtkUsable(const VehicleTelemetry &v) {
+  return v.rtkSolutionFresh && (v.rtkSolution==34 || v.rtkSolution==50);
+}
 // Track-only parameters. Voice flight/formation envelopes are not changed.
 struct TrackFlightSettings {
   float horizontal = 1.0f, up = 1.0f, down = 0.5f;

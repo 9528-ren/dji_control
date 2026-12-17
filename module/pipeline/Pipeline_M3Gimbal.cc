@@ -158,9 +158,12 @@ int64_t PipelineM3Gimbal::Init(void) {
     MopCommandServer *mop = mopCmd_.get();
     ReconService *recon = recon_.get();
     MAICRO_INFO("vision: DET via idle-gated slot (P2)");
-    vision_->SetResultCallback([mop, recon](const VisionFrameResult &r) {
+    vision_->SetResultCallback([this, mop, recon](const VisionFrameResult &r) {
       // 建图关键点 = 检测框中心, 与推框共用同一次检测结果。
       if (recon) recon->FeedDetections(r.detections);
+      // 跟踪模式开启时由 VisionFollowBridge 输出带跨帧目标 ID 的 VDET,
+      // 避免旧 DET 写同一个 P2 单槽覆盖掉 VDET。
+      if (followBridge_ && followBridge_->IsDesired()) return;
       if (r.imageWidth <= 0 || r.imageHeight <= 0) return;
       auto norm = [](float v, int span) -> int {
         if (span <= 0) return 0;
@@ -214,8 +217,20 @@ int64_t PipelineM3Gimbal::InitVision(void) {
   auto yolo = std::unique_ptr<YoloTrtDetector>(new YoloTrtDetector());
 
   VisionConfig vc;
-  vc.defaultCameraPosition = static_cast<E_DjiLiveViewCameraPosition>(
-      vehicle_->QueryGimbalMountPos());
+  switch (vehicle_->QueryGimbalMountPos()) {
+    case MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1:
+      vc.defaultCameraPosition = DJI_LIVEVIEW_CAMERA_POSITION_NO_1;
+      break;
+    case MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO2:
+      vc.defaultCameraPosition = DJI_LIVEVIEW_CAMERA_POSITION_NO_2;
+      break;
+    case MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO3:
+      vc.defaultCameraPosition = DJI_LIVEVIEW_CAMERA_POSITION_NO_3;
+      break;
+    default:
+      vc.defaultCameraPosition = DJI_LIVEVIEW_CAMERA_POSITION_FPV;
+      break;
+  }
   // 默认用**本机重建的 COCO 引擎**(80 类, person=0)。
   // 原 visdrone.engine 是别处构建的, 且类别号与 COCO 完全不同;
   // 换模型必须同步改 YoloTrtDetector.cc 的 kClassMap。
@@ -224,9 +239,15 @@ int64_t PipelineM3Gimbal::InitVision(void) {
   vc.labelsPath = conf_->GetStringPara(
       "Follow Info", "labels_path", "/home/dji/m3_follow_runtime/current/coco.names");
   // GetFloatPara 的默认值形参是 int, 小数会被截断, 故传 0 后再兜底。
+  // 自升级不覆盖设备既有 m3_gimbal.cfg: 缺省或沿用旧高阈值时兜底到 kMinBoxConfidence(0.15f),
+  // 避免 15%~25% 的人员检出框在推理层被提前丢弃。
   vc.confThreshold =
-      (float)conf_->GetFloatPara("Vision Info", "conf_threshold", 0);
-  if (vc.confThreshold <= 0.0f) vc.confThreshold = 0.25f;
+      (float)conf_->GetFloatPara("Follow Info", "conf_threshold", 0);
+  if (vc.confThreshold <= 0.0f) {
+    vc.confThreshold =
+        (float)conf_->GetFloatPara("Vision Info", "conf_threshold", 0);
+  }
+  if (vc.confThreshold <= 0.0f) vc.confThreshold = kMinBoxConfidence;
   vc.nmsThreshold =
       (float)conf_->GetFloatPara("Vision Info", "nms_threshold", 0);
   if (vc.nmsThreshold <= 0.0f) vc.nmsThreshold = 0.45f;

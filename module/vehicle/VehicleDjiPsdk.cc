@@ -277,6 +277,7 @@ void VehicleDjiPsdk::DeInitVehicleObject(void) {
   }
 
   if (flightCtrlReady_) {
+    CancelEmergencyBrake();
     DjiFlightController_AntiRegisterOpenMisInfoCallBack();
     DjiFlightController_DeInit();
     flightCtrlReady_ = false;
@@ -353,6 +354,7 @@ int64_t VehicleDjiPsdk::SetGimbalMode(E_MaicroMountPosition pos,
  * 飞行控制
  *******************************************************/
 int64_t VehicleDjiPsdk::StartFlightControl(void) {
+  CancelEmergencyBrake();
   uint64_t before;
   {std::lock_guard<std::mutex> lock(authorityObservationMutex);before=authorityObservationSequence.load();}
   T_DjiReturnCode returnCode =
@@ -372,6 +374,7 @@ int64_t VehicleDjiPsdk::StartFlightControl(void) {
 }
 
 int64_t VehicleDjiPsdk::StopFlightControl(void) {
+  CancelEmergencyBrake();
   T_DjiReturnCode returnCode =
       DjiFlightController_ReleaseJoystickCtrlAuthority();
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
@@ -394,6 +397,7 @@ FlightControlOwner VehicleDjiPsdk::ControlOwnerSnapshot() const {
 }
 
 int64_t VehicleDjiPsdk::FlightControlTakeoff(void) {
+  CancelEmergencyBrake();
   T_DjiReturnCode returnCode = DjiFlightController_StartTakeoff();
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Request to take off failed, error code: 0x%08llX",
@@ -404,6 +408,7 @@ int64_t VehicleDjiPsdk::FlightControlTakeoff(void) {
 }
 
 int64_t VehicleDjiPsdk::FlightControlLanding(void) {
+  CancelEmergencyBrake();
   T_DjiReturnCode returnCode = DjiFlightController_StartLanding();
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Start landing failed, error code: 0x%08llX", returnCode);
@@ -423,29 +428,44 @@ int64_t VehicleDjiPsdk::FlightControlConfirmLanding(void) {
 }
 
 int64_t VehicleDjiPsdk::EmergencyBrake(void) {
+  // Pre-latch BEFORE the SDK call: on ACK timeout or transient link error the
+  // flight controller may still have latched Emergency Brake (locking out all
+  // horizontal pitch/roll even on physical RC sticks while vertical throttle
+  // remains active). Keeping emergencyBrakeLatched_ true guarantees subsequent
+  // recovery / handover paths always send CancelEmergencyBrakeAction().
+  emergencyBrakeLatched_.store(true);
   const auto rc = DjiFlightController_ExecuteEmergencyBrakeAction();
-  if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    // 官方 dji_flight_controller.h: 调用急停后必须用 Cancel 才能让飞机再次
-    // 执行动作, 否则水平摇杆通道被锁死。
-    emergencyBrakeLatched_.store(true);
+  if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    MAICRO_WARN("Execute emergency brake returned 0x%08llX (kept latched for safe unlatch)",
+                (unsigned long long)rc);
   }
   return static_cast<int64_t>(rc);
 }
 
-int64_t VehicleDjiPsdk::CancelEmergencyBrake(void) {
-  if (!emergencyBrakeLatched_.load()) return 0;
-  const auto rc = DjiFlightController_CancelEmergencyBrakeAction();
-  if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
-    emergencyBrakeLatched_.store(false);
-    MAICRO_INFO("emergency brake cancelled, horizontal control restored");
-    return 0;
+int64_t VehicleDjiPsdk::CancelEmergencyBrake(bool force) {
+  if (!force && !emergencyBrakeLatched_.load()) return 0;
+  T_DjiReturnCode rc = DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  for (int attempt = 0; attempt < 5; ++attempt) {
+    rc = DjiFlightController_CancelEmergencyBrakeAction();
+    if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+      emergencyBrakeLatched_.store(false);
+      MAICRO_INFO("emergency brake cancelled (attempt=%d, force=%d), horizontal control restored",
+                  attempt + 1, force ? 1 : 0);
+      return 0;
+    }
+    MAICRO_WARN("Cancel emergency brake attempt %d/5 failed, error code: 0x%08llX",
+                attempt + 1, (unsigned long long)rc);
+    if (attempt < 4) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
   }
-  MAICRO_ERROR("Cancel emergency brake failed, error code: 0x%08llX",
+  MAICRO_ERROR("Cancel emergency brake exhausted retries, error code: 0x%08llX",
                (unsigned long long)rc);
   return static_cast<int64_t>(rc);
 }
 
 int64_t VehicleDjiPsdk::FlightControlGoHome(void) {
+  CancelEmergencyBrake();
   T_DjiReturnCode returnCode = DjiFlightController_StartGoHome();
   if (returnCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_ERROR("Start go home failed, error code: 0x%08llX", returnCode);
@@ -457,6 +477,7 @@ int64_t VehicleDjiPsdk::FlightControlGoHome(void) {
 int64_t VehicleDjiPsdk::FlyToPosition(const S_MaicroPosition &target,
                                       float32_t minEnrouteHeight,
                                       uint8_t speed) {
+  CancelEmergencyBrake();
   T_DjiFlightControllerStartMissionReq req;
   T_DjiFlightControllerStartMissionRsp rsp;
   memset(&req, 0, sizeof(req));
@@ -954,7 +975,11 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
       // 云台角度话题只支持 50Hz
       {DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES,
        DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, "gimbal angles", false,
-       mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1 ?
+       (mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1 ||
+        (gimbalAvailable_ &&
+         mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO2 &&
+         mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO3 &&
+         mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO4)) ?
          OnTelemetryTopic<T_DjiFcSubscriptionGimbalAngles, &slotTrackGimbalAngles> : nullptr},
       // 机头航向(四元数), 方向平移按键计算目标点用; 订阅失败时按键会提示重试
       {DJI_FC_SUBSCRIPTION_TOPIC_QUATERNION, DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
@@ -979,7 +1004,10 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
   int64_t ret = 0;
   // On multi-port aircraft the generic gimbal topic is not the selected camera.
   // Add a fresh, port-specific subscription for track photo aiming only.
-  if (gimbalAvailable_ && mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO1) {
+  if (gimbalAvailable_ &&
+      (mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO2 ||
+       mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO3 ||
+       mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO4)) {
     E_DjiFcSubscriptionTopic topic=DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO2;
     if (mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO3)
       topic=DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO3;

@@ -1,4 +1,5 @@
 #include "vision/VisionFollowBridge.h"
+#include <limits>
 #include "MopCommandServer.h"
 #include "MaicroLogger.inl"
 #include "controller/CommandTable.h"
@@ -225,6 +226,7 @@ void MopCommandServer::AcceptLoop(void) {
         detSlot_.clear();  // P2 槽同样清: 旧会话的框不得串到新客户端
         rtkSlot_.clear();
         lastBusySend_ = std::chrono::steady_clock::time_point{};
+        lastDetSend_ = std::chrono::steady_clock::time_point{};
       }
       if (evicted) {
         MAICRO_WARN("mop cmd server: new client arrived while old session "
@@ -512,10 +514,13 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
         item = std::move(rtkSlot_);
         rtkSlot_.clear();
       } else if (!detSlot_.empty() &&
-                 nowTp - lastBusySend_ >=
-                     std::chrono::milliseconds(kIdleGapMs)) {
+                 (nowTp - lastBusySend_ >=
+                      std::chrono::milliseconds(kIdleGapMs) ||
+                  nowTp - lastDetSend_ >=
+                      std::chrono::milliseconds(200))) {
         item = std::move(detSlot_);
         detSlot_.clear();
+        lastDetSend_ = nowTp;
         // 不更新 lastBusySend_: P2 不算"业务忙", 否则连续高频会自我抑制。
       } else {
         // 无可发或 P2 尚未到空闲窗口: 回到条件等待。
@@ -645,6 +650,7 @@ void MopCommandServer::QueueEvent(const std::string &line) {
  * 只加锁赋值, 不阻塞 —— 调用方可能是视觉/飞行工作线程。
  */
 void MopCommandServer::QueueDetection(const std::string &line) {
+  if (net_) net_->Broadcast(line);
   {
     std::lock_guard<std::mutex> lk(sendMutex_);
     detSlot_ = line;  // 覆盖: 旧帧直接丢, 只有最新一帧有意义
@@ -691,6 +697,18 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
   }
 
   if (cmd == "HEARTBEAT") {
+    QueueResponse("OK\n");
+    return;
+  }
+  if (cmd == "CANCEL_BRAKE") {
+    if (!vehicle_ || !vehicle_->IsFlightCtrlReady()) {
+      QueueResponse("ERROR:flightctrl\n");
+      return;
+    }
+    if (vehicle_->CancelEmergencyBrake(/*force=*/true) != 0) {
+      QueueResponse("ERROR:brake_cancel_failed\n");
+      return;
+    }
     QueueResponse("OK\n");
     return;
   }
@@ -800,6 +818,38 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     }
     emit("OK,"+cameraRangeProbe_.Status(f[3]));return;
   }
+  if (verb == "OBSERVE_FRAME") {
+    // TRK,<rid>,OBSERVE_FRAME,<observation epoch>,<detected object ID>
+    const auto parseId = [](const std::string &text, uint64_t &value) {
+      if (text.empty() || text.size() > 20) return false;
+      value = 0;
+      for (char digit : text) {
+        if (digit < '0' || digit > '9') return false;
+        const auto n = static_cast<uint64_t>(digit - '0');
+        if (value > (std::numeric_limits<uint64_t>::max() - n) / 10) return false;
+        value = value * 10 + n;
+      }
+      return value != 0;
+    };
+    uint64_t epoch = 0;
+    uint64_t id = 0;
+    if (f.size() != 5 || !parseId(f[3], epoch) || !parseId(f[4], id)) {
+      emitErr("observation_args");
+      return;
+    }
+    const auto *bridge = followBridge_.load();
+    if (!bridge) { emitErr("vision_unavailable"); return; }
+    S_MaicroGimbalAngles angles{};
+    const bool hasPitch = vehicle_ && vehicle_->IsGimbalAvailable() &&
+        vehicle_->QueryTrackGimbalAngles(angles) == 0 && std::isfinite(angles.pitch);
+    const auto framing = bridge->ObservationFraming(epoch, id,
+        hasPitch ? static_cast<double>(angles.pitch) : std::numeric_limits<double>::quiet_NaN());
+    emit("OK,FRAMING," + std::string(framing.state) + "," + std::to_string(epoch) + "," +
+        std::to_string(id) + "," + std::to_string(framing.frame) + "," +
+        std::to_string(framing.ageMs) + "," + std::to_string(framing.classId) + "," +
+        (hasPitch ? std::to_string(angles.pitch) : "") + ",POSITION_UNVERIFIED");
+    return;
+  }
   if(verb=="OBSERVE_CLASSES" || verb=="OBSERVE_START" || verb=="OBSERVE_STAT" || verb=="OBSERVE_STOP") {
     auto *bridge=followBridge_.load();
     if(!bridge){emitErr("vision_unavailable");return;}
@@ -819,9 +869,18 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     if(verb=="OBSERVE_STOP"){bridge->StopObservation();emit("OK,QUEUED");return;}
     emit("OK,"+bridge->ObservationStatus());return;
   }
-  if(verb=="FOLLOW_RECON" || verb=="FOLLOW_DETECT" || verb=="FOLLOW_DETECT_STOP" || verb=="FOLLOW_START" || verb=="FOLLOW_STOP" || verb=="FOLLOW_STAT" || verb=="FOLLOW_PING"){
+  if(verb=="FOLLOW_RECON" || verb=="FOLLOW_RECON_V2" || verb=="FOLLOW_DETECT" || verb=="FOLLOW_DETECT_STOP" || verb=="FOLLOW_START" || verb=="FOLLOW_STOP" || verb=="FOLLOW_STAT" || verb=="FOLLOW_PING"){
     auto*bridge=followBridge_.load();
     if(!bridge){emitErr("follow_unavailable");return;}
+    if(verb=="FOLLOW_RECON_V2"){
+      if(f.size()!=8){emitErr("follow_args");return;}
+      float value[5];char*end=nullptr;
+      for(int i=0;i<5;++i){value[i]=strtof(f[i+3].c_str(),&end);if(f[i+3].empty()||*end||!std::isfinite(value[i])){emitErr("follow_args");return;}}
+      FollowSettings settings;settings.speed=value[3];settings.heightFraction=value[4];
+      if(value[0]<0||value[0]>=360||value[1]<5||value[1]>100||value[2]<.2f||value[2]>2.f||!settings.Valid()){emitErr("follow_args");return;}
+      if(const char*error=bridge->Recon(value[0],settings,value[1],value[2])){emitErr(error);return;}
+      emit("OK,QUEUED");return;
+    }
     if(verb=="FOLLOW_RECON"){
       if(f.size()!=6){emitErr("follow_args");return;}
       char*end=nullptr;const float heading=strtof(f[3].c_str(),&end);
@@ -834,14 +893,18 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       emit("OK,QUEUED");return;
     }
     if(verb=="FOLLOW_START"){
-      if(f.size()!=7){emitErr("follow_args");return;}
-      auto integer=[](const std::string&s,uint64_t&out){if(s.empty()||s.size()>19)return false;out=0;for(char c:s){if(c<'0'||c>'9')return false;const auto n=out*10+(c-'0');if(n<out)return false;out=n;}return out>0;};
-      uint64_t epoch=0,id=0;char*end=nullptr;FollowSettings settings;
-      if(!integer(f[3],epoch)||!integer(f[4],id)){emitErr("follow_args");return;}
-      settings.speed=strtof(f[5].c_str(),&end);if(f[5].empty()||*end){emitErr("follow_args");return;}
-      settings.heightFraction=strtof(f[6].c_str(),&end);if(f[6].empty()||*end||!settings.Valid()){emitErr("follow_args");return;}
-      if(const char*error=bridge->Start(epoch,id,settings)){emitErr(error);return;}
-      emit("OK,QUEUED,"+std::to_string(id));return;
+      if(f.size()!=3 && f.size()!=4 && f.size()!=7){emitErr("follow_args");return;}
+      auto nonNegInt=[](const std::string&s,uint64_t&out){if(s.empty()||s.size()>19)return false;out=0;for(char c:s){if(c<'0'||c>'9')return false;const auto n=out*10+(c-'0');if(n<out)return false;out=n;}return true;};
+      uint64_t epoch=0,id=0,lockedId=0;char*end=nullptr;FollowSettings settings;
+      if(f.size()==4){
+        if(!nonNegInt(f[3],id)){emitErr("follow_args");return;}
+      }else if(f.size()==7){
+        if(!nonNegInt(f[3],epoch)||!nonNegInt(f[4],id)){emitErr("follow_args");return;}
+        settings.speed=strtof(f[5].c_str(),&end);if(f[5].empty()||*end){emitErr("follow_args");return;}
+        settings.heightFraction=strtof(f[6].c_str(),&end);if(f[6].empty()||*end||!settings.Valid()){emitErr("follow_args");return;}
+      }
+      if(const char*error=bridge->Start(epoch,id,settings,&lockedId)){emitErr(error);return;}
+      emit("OK,QUEUED,"+std::to_string(lockedId));return;
     }
     if(f.size()!=3){emitErr("follow_args");return;}
     if(verb=="FOLLOW_DETECT"){
@@ -853,12 +916,46 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     if(verb=="FOLLOW_PING"){flight_->KeepVisualFollowAlive();emit("OK");return;}
     emit("OK,"+bridge->Status());return;
   }
+  // 找箱拍照全流程: BOX_START,<航向>,<上限米>,<速度> / BOX_STAT / BOX_STOP
+  // BOX_STAT 顺带续租(3.5s 租约), 网页 1s 轮询即可保活; 终态后网页应调 BOX_STOP。
+  if(verb=="BOX_START" || verb=="BOX_START_V2" || verb=="BOX_STAT" || verb=="BOX_STOP"){
+    auto*bridge=followBridge_.load();
+    if(!bridge){emitErr("vision_unavailable");return;}
+    if(verb=="BOX_START" || verb=="BOX_START_V2"){
+      if(f.size()!=(verb=="BOX_START_V2"?7u:6u)){emitErr("box_args");return;}
+      char*end=nullptr;BoxSearchSettings settings;
+      settings.heading=strtof(f[3].c_str(),&end);
+      if(f[3].empty()||*end){emitErr("box_args");return;}
+      settings.limitM=strtof(f[4].c_str(),&end);
+      if(f[4].empty()||*end){emitErr("box_args");return;}
+      settings.speed=strtof(f[5].c_str(),&end);
+      if(f[5].empty()||*end||!settings.Valid()){emitErr("box_args");return;}
+      if(verb=="BOX_START_V2"){
+        char*classEnd=nullptr;long klass=strtol(f[6].c_str(),&classEnd,10);
+        if(f[6].empty()||*classEnd||klass<0||klass>=80){emitErr("target_class");return;}
+        settings.targetClass=static_cast<int>(klass);
+      }
+      if(const char*error=bridge->BoxSearch(settings)){emitErr(error);return;}
+      emit("OK,QUEUED");return;
+    }
+    if(f.size()!=3){emitErr("box_args");return;}
+    if(verb=="BOX_STOP"){bridge->BoxStop();emit("OK,QUEUED");return;}
+    flight_->KeepBoxSearchAlive();
+    emit("OK,BOX,"+bridge->BoxStatus());return;
+  }
 
   char buf[768];
 
   // HELLO 只用于探测服务端是否已升级, 不依赖 track_/flight_, 最先处理
   if (verb == "HELLO") {
     emit("OK,1");
+    return;
+  }
+  if (verb == "CANCEL_BRAKE") {
+    if (f.size() != 3) { emitErr("badcmd"); return; }
+    if (!vehicle_ || !vehicle_->IsFlightCtrlReady()) { emitErr("flightctrl"); return; }
+    if (vehicle_->CancelEmergencyBrake(/*force=*/true) != 0) { emitErr("brake_cancel_failed"); return; }
+    emit("OK");
     return;
   }
   if (verb == "WIDGET_LATEST") {
@@ -927,7 +1024,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
         action = FlightCmd::VOICE_FORM_FRONT;
       else if (f[3] == "FORM_VERTICAL")
         action = FlightCmd::VOICE_FORM_VERTICAL;
-      else if (f[3] == "FORM_ORIGIN")
+      else if (f[3] == "FORM_ORIGIN" || f[3] == "RETURN_ORIGIN" || f[3] == "ORIGIN")
         action = FlightCmd::VOICE_FORM_ORIGIN;
       else if (f[3] == "STOP")
         action = FlightCmd::VOICE_STOP;
@@ -938,12 +1035,23 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       const bool formation = action == FlightCmd::VOICE_FORM_FRONT ||
           action == FlightCmd::VOICE_FORM_VERTICAL || action == FlightCmd::VOICE_FORM_ORIGIN;
       int role = 0;
-      if (formation || action == FlightCmd::VOICE_DEPART) {
+      if (action == FlightCmd::VOICE_DEPART) {
         if (f.size() != 6 || f[5].size() != 1 || f[5][0] < '1' || f[5][0] > '3') {
           emitErr("formation_role");
           return;
         }
         role = f[5][0]-'0';
+      } else if (formation) {
+        if (f.size() == 6) {
+          if (f[5].size() != 1 || f[5][0] < '1' || f[5][0] > '3') {
+            emitErr("formation_role");
+            return;
+          }
+          role = f[5][0]-'0';
+        } else if (f.size() != 5) {
+          emitErr("formation_role");
+          return;
+        }
       } else if (f.size() != 5) {
         emitErr("badrequest");
         return;
@@ -988,7 +1096,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
-  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1"); return; }
+  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1,observation_framing_v1,box_search_photo_v1,target_search_photo_v2,person_search_follow_v2"); return; }
   if (verb == "LOAD_SESSION") {
     if(f.size()!=4){emitErr("badcmd");return;}
     if(flight_->IsTrackRunning()){emitErr("busy");return;}

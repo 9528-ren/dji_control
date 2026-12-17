@@ -31,8 +31,31 @@ class VisualTrackStore {
   bool Select(uint64_t epoch,uint64_t id,uint64_t now){
     std::lock_guard<std::mutex> l(m_);
     if(epoch!=epoch_)return false;
-    for(const auto &t:tracks_)if(t.id==id && now>=t.seen && now-t.seen<=700){selected_=id;return true;}
+    for(const auto &t:tracks_)if(t.id==id && now>=t.seen && now-t.seen<=1200){selected_=id;return true;}
     return false;
+  }
+  bool SelectBest(uint64_t reqEpoch,uint64_t preferredId,uint64_t now,uint64_t &outEpoch,uint64_t &outId){
+    std::lock_guard<std::mutex> l(m_);
+    if(reqEpoch!=0 && reqEpoch!=epoch_)return false;
+    if(preferredId!=0){
+      for(const auto &t:tracks_){
+        if(t.id==preferredId && t.klass==0 && now>=t.seen && now-t.seen<=1200){
+          selected_=t.id;outEpoch=epoch_;outId=t.id;return true;
+        }
+      }
+      return false;
+    }
+    const VisualBox *best=nullptr;float bestRank=-1.f;
+    for(const auto &t:tracks_){
+      if(t.klass!=0||now<t.seen||now-t.seen>1200||t.w<=0||t.h<=0||t.confidence<kMinBoxConfidence)continue;
+      const float centerDist=std::hypot(t.x-0.5f,t.y-0.5f);
+      const float rank=0.55f*(1.f-std::min(1.f,centerDist/0.71f))+
+                       0.30f*std::min(1.f,std::sqrt(t.w*t.h)/0.5f)+
+                       0.15f*std::min(1.f,t.confidence);
+      if(rank>bestRank){bestRank=rank;best=&t;}
+    }
+    if(!best)return false;
+    selected_=best->id;outEpoch=epoch_;outId=best->id;return true;
   }
   void ClearSelection(){std::lock_guard<std::mutex> l(m_);selected_=0;}
   uint64_t Epoch()const{std::lock_guard<std::mutex>l(m_);return epoch_;}
@@ -53,12 +76,16 @@ class VisualTrackStore {
   }
   VisualSnapshot Update(const VisionFrameResult &frame,uint64_t now){
     std::lock_guard<std::mutex> l(m_);
-    if(frame.imageWidth<=0||frame.imageHeight<=0 || (latest_.stamp && now<=latest_.stamp))return latest_;
+    if(frame.imageWidth<=0||frame.imageHeight<=0)return latest_;
+    if(latest_.stamp && now<=latest_.stamp){
+      if(latest_.stamp-now>50)return latest_;
+      now=latest_.stamp+1;
+    }
     std::vector<VisualBox> observations;
     for(const auto&d:frame.detections){
       if(observations.size()>=32)break;
       if(!std::isfinite(d.cx)||!std::isfinite(d.cy)||!std::isfinite(d.width)||!std::isfinite(d.height)||
-         !std::isfinite(d.confidence)||d.width<=1||d.height<=1||d.confidence<kMinBoxConfidence||d.confidence>1||d.classId<0||d.classId>=80||(targetClass_>=0&&d.classId!=targetClass_))continue;
+         !std::isfinite(d.confidence)||d.width<=0.5f||d.height<=0.5f||d.confidence<kMinBoxConfidence||d.confidence>1||d.classId<0||d.classId>=80||(targetClass_>=0&&d.classId!=targetClass_))continue;
       VisualBox b;b.klass=d.classId;b.x=d.cx/frame.imageWidth;b.y=d.cy/frame.imageHeight;
       b.w=d.width/frame.imageWidth;b.h=d.height/frame.imageHeight;b.confidence=d.confidence;b.feature=d.feature;b.seen=now;
       if(b.x<0||b.x>1||b.y<0||b.y>1||b.w>1.05f||b.h>1.05f)continue;
@@ -75,15 +102,18 @@ class VisualTrackStore {
         if(used[i]||observations[i].klass!=t.klass)continue;
         const auto&b=observations[i];const float center=std::hypot(predicted.x-b.x,predicted.y-b.y);
         const float overlap=Iou(predicted,b);const float appearance=Similarity(t.feature,b.feature);
-        if(b.w/t.w<0.35f||b.w/t.w>2.8f||b.h/t.h<0.35f||b.h/t.h>2.8f)continue;
-        if(appearance>=0 && appearance<0.82f)continue;
-        if(appearance<0 && (overlap<0.25f||center>0.10f))continue;
-        if(center>std::min(0.32f,0.09f+dt*0.08f))continue;
-        const float score=overlap*0.55f+std::max(0.f,appearance)*0.35f+std::max(0.f,1-center/0.32f)*0.10f;
+        if(b.w/t.w<0.30f||b.w/t.w>3.2f||b.h/t.h<0.30f||b.h/t.h>3.2f)continue;
+        if(appearance>=0 && appearance<0.68f)continue;
+        const float maxCenter=std::min(0.36f,0.14f+dt*0.18f);
+        if(appearance<0 && overlap<0.12f && center>maxCenter)continue;
+        if(center>maxCenter)continue;
+        const float score=appearance>=0
+            ? (overlap*0.50f+appearance*0.35f+std::max(0.f,1-center/0.36f)*0.15f)
+            : (overlap*0.65f+std::max(0.f,1-center/0.36f)*0.35f);
         if(score>best){second=best;best=score;chosen=(int)i;}else second=std::max(second,score);
       }
       // Similar competing targets are treated as lost, never silently switched.
-      if(chosen>=0 && (t.id!=selected_ || second<0 || best-second>=0.10f)){
+      if(chosen>=0 && (t.id!=selected_ || second<0 || best-second>=0.06f)){
         auto&b=observations[chosen];b.id=t.id;
         if(dt>0.01f&&dt<1.f){b.vx=std::max(-0.25f,std::min(0.25f,(b.x-t.x)/dt));b.vy=std::max(-0.25f,std::min(0.25f,(b.y-t.y)/dt));}
         t=b;used[chosen]=true;

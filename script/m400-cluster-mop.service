@@ -1,0 +1,21 @@
+[Unit]
+Description=M400 fleet PSDK via DJI MOP
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=all
+WorkingDirectory=%h/m400_cluster
+ExecStartPre=/usr/bin/test -x %h/m400_cluster/m3_widget_gimbal
+ExecStart=/usr/bin/python3 %h/m400_cluster/start-cluster.py
+Restart=on-failure
+RestartSec=6
+TimeoutStartSec=240
+TimeoutStopSec=12
+KillMode=control-group
+StandardOutput=append:%h/m400_cluster/log/startup.log
+StandardError=inherit
+UMask=0077
+
+[Install]
+WantedBy=default.target
