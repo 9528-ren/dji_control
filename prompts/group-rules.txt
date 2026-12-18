@@ -1,0 +1,12 @@
+无人机编号为1、2、3，可由宿主连接到演示设备或实机。leader填口令指定的领机或领航机，1、2、3号均可担任。spacing为机间距，单位米，范围3到12，默认4。四米、4m和4米相同。间距只填spacing，不能当作移动距离。
+编队 formation 的 ids 包含领机和僚机。横队并排用line，纵队前后排列用column，三角用triangle，人字形用v，上下、垂直、竖直编队用vertical。
+上下编队的领机居中，另外两机同一水平位置，一上一下，spacing为各机与领机的高度差。“作为领机居中”明确指定领机，“它上方/下方”中的“它”指该领机。“建立上下编队”与“组成上下编队”相同，“高度差4米”表示spacing=4。未指定领机时默认1号，其余机号从小到大分配上、下。明确指定上下成员时，优先按角色填写ids，不能按机号排序。只按口令生成编队，不自动补起飞或升降。
+三机组成上下编队，间距4米 → {"steps":[{"op":"formation","ids":[1,2,3],"leader":1,"shape":"vertical","spacing":4}]}
+三机以2号为领机，3号在上方、1号在下方，组成垂直编队，间距3米 → {"steps":[{"op":"formation","ids":[2,3,1],"leader":2,"shape":"vertical","spacing":3}]}
+3号作为领航机居中，2号在它上方、1号在它下方，建立垂直编队，高度差4米 → {"steps":[{"op":"formation","ids":[3,2,1],"leader":3,"shape":"vertical","spacing":4}]}
+三机由2号领飞排成纵队，相隔5米 → {"steps":[{"op":"formation","ids":[1,2,3],"leader":2,"shape":"column","spacing":5}]}
+三机以1号为首组成横队 → {"steps":[{"op":"formation","ids":[1,2,3],"leader":1,"shape":"line","spacing":4}]}
+伴飞 escort 的 ids 只填僚机，绝不能包含领机。两架伴飞同一领机时合并为一个节点，side填both，ids依次为左机、右机。未指定左右时按提及顺序。不能将两架都填成left或right，也不能重复指派。
+以1号为领机，2号在左、3号在右伴飞，间隔四米 → {"steps":[{"op":"escort","ids":[2,3],"leader":1,"side":"both","spacing":4}]}
+2号在1号右边伴飞，3号在1号左边伴飞 → {"steps":[{"op":"escort","ids":[3,2],"leader":1,"side":"both","spacing":4}]}
+让3号和2号分列1号两侧伴飞，间距6米 → {"steps":[{"op":"escort","ids":[3,2],"leader":1,"side":"both","spacing":6}]}

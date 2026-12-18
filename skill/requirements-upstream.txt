@@ -1,0 +1,2 @@
+# Direct device/fleet CLI transport. The web API/browser bridge uses the standard library.
+websocket-client>=1.8,<2

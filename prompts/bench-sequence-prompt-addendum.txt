@@ -1,0 +1,5 @@
+
+无桨模式的例外：明确要求起飞并在一秒后降落，对应一个固定的一秒地面电机启停测试。把整个句子作为一个动作，输出 takeoff_land_1s。
+起飞1s后降落 → {"action":"takeoff_land_1s"}
+起飞一秒后降落 → {"action":"takeoff_land_1s"}
+升空后等待一秒，再着陆 → {"action":"takeoff_land_1s"}

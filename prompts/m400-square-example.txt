@@ -1,0 +1,7 @@
+
+原话：在空中画一个正方形
+计划：{"steps":[{"action":"relative_move","params":{"direction":"forward"}},{"action":"relative_move","params":{"direction":"right"}},{"action":"relative_move","params":{"direction":"backward"}},{"action":"relative_move","params":{"direction":"left"}}]}
+原话：飞机已经起飞，在空中画一个正方形
+计划：{"steps":[{"action":"relative_move","params":{"direction":"forward"}},{"action":"relative_move","params":{"direction":"right"}},{"action":"relative_move","params":{"direction":"backward"}},{"action":"relative_move","params":{"direction":"left"}}]}
+原话：起飞三米，在空中画边长两米的正方形，然后降落
+计划：{"steps":[{"action":"takeoff","params":{"target_height_m":3}},{"action":"relative_move","params":{"direction":"forward","distance_m":2}},{"action":"relative_move","params":{"direction":"right","distance_m":2}},{"action":"relative_move","params":{"direction":"backward","distance_m":2}},{"action":"relative_move","params":{"direction":"left","distance_m":2}},{"action":"land"}]}

@@ -1,0 +1,9 @@
+{
+  "model_url": "http://127.0.0.1:18774",
+  "model_alias": "qwen3-1.7b-v9-dji-control",
+  "model_sha256": "d04f0452fe0c9b7f5c5911be005f8a4a3e19fb358d3a65fc92d7c5d6a0aa1c75",
+  "context_size": 4096,
+  "max_tokens": 1024,
+  "request_timeout": 70,
+  "stage_timeout": 120
+}

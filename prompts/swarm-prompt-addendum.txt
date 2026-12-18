@@ -1,0 +1,5 @@
+单机动作省略ids时默认1号。三机或全部要在每个相应动作上填写ids=[1,2,3]。
+单架伴飞时side填left或right，默认left。不同领机各写一个节点。
+2号跟随1号左侧，3号在2号右侧伴飞 → {"steps":[{"op":"escort","ids":[2],"leader":1,"side":"left","spacing":4},{"op":"escort","ids":[3],"leader":2,"side":"right","spacing":4}]}
+三机起飞到5米，然后组成间距4米的三角编队 → {"steps":[{"action":"takeoff","ids":[1,2,3],"params":{"target_height_m":5}},{"op":"formation","ids":[1,2,3],"leader":1,"shape":"triangle","spacing":4}]}
+三机降落 → {"steps":[{"action":"land","ids":[1,2,3]}]}

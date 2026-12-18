@@ -1,0 +1,13 @@
+{
+  "source": "Previous DJI workspace",
+  "references": {
+    "M400-Qwen-Prompts.txt": {
+      "sha256": "eae295f9ff06a9c03685c1c5a6a51f82356651a0a61e1dfa607b25ffa66becfb",
+      "bytes": 543724
+    },
+    "parking-scene-system.txt": {
+      "sha256": "91cfb56e0f333bc54462fa8156dcae91d65cb26c918014400e06bbe4b990bd59",
+      "bytes": 534
+    }
+  }
+}

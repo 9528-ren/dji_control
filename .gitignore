@@ -23,3 +23,10 @@ run.pid
 # TensorRT engine: device-bound binary (16MB), rebuild on target.
 # See models/README.md. Small text labels (*.names) ARE tracked.
 *.engine
+
+# Python skills and local simulation artifacts.
+__pycache__/
+*.py[cod]
+.venv/
+/dist/
+*.local.json
