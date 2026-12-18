@@ -15,9 +15,6 @@
     FORM_FRONT: '切换前队形',
     FORM_VERTICAL: '切换竖队形',
     FORM_ORIGIN: '编队回原点',
-    FOLLOW_START: '开启人物跟踪',
-    FOLLOW_STOP: '停止目标跟踪',
-    CANCEL_BRAKE: '解除紧急刹停锁定',
     CH_PREVIEW: '预览编排航迹',
     CH_FEED: '喂入编排航迹',
     CH_EXEC: '执行编排航迹',
@@ -33,9 +30,6 @@
     RECENTER: '云台回中指令已发送，请查看画面确认到位。',
     PITCH_UP: '云台上仰指令已发送，请查看画面确认到位。',
     PITCH_DOWN: '云台下俯指令已发送，请查看画面确认到位。',
-    FOLLOW_START: '人物跟踪指令已受理，载荷将自动开启检测并锁定视野中的人员目标。',
-    FOLLOW_STOP: '已停止目标跟踪并悬停。',
-    CANCEL_BRAKE: '已发送解除刹停锁定指令，请轻推摇杆确认水平控制恢复。',
     CH_EXEC: '载荷已受理编排。并行模式请在航迹面板查看各机进度。',
   };
 
@@ -337,18 +331,8 @@
     return true;
   };
 
-  function normalizeHomophones(text) {
-    return text
-      .replace(/[树数书术述束竖恕署曙][队對][形型行]/g, '竖队形')
-      .replace(/(返回到|返回|回到)[圆元远园源院原缘][点點]/g, '$1原点')
-      .replace(/[回会汇绘](到)?[圆元远园源院原缘][点點]/g, (_, d) => '回' + (d || '') + '原点')
-      .replace(/[圆元远园源院原缘][点點](?:[队對][形型行]|编队)/g, '原点队形')
-      .replace(/(?:跟[综中从踪]|根[踪综])/g, '跟踪');
-  }
-
   generate.onclick = async () => {
-    const rawText = input.value.trim();
-    const text = normalizeHomophones(rawText);
+    const text = input.value.trim();
     const targets = targetDrones();
     const choreo = choreography();
     if (!text) {
@@ -462,27 +446,12 @@
       if (!send(drone, 'GO_HOME')) throw Error('返航指令发送失败');
       return;
     }
-    if (step === 'CANCEL_BRAKE') {
-      const reply = await chReq(drone, 'CANCEL_BRAKE', '');
-      if (reply?.[2] === 'OK') return;
-      if (reply?.[2]?.startsWith('ERROR:') && !['unknown', 'badcmd', 'verb'].includes(reply[2].slice(6))) {
-        throw Error(translateFlightError(reply[2].slice(6)));
-      }
-      if (!send(drone, 'CANCEL_BRAKE')) throw Error('解除刹停指令发送失败');
-      return;
-    }
-    if (step === 'FOLLOW_START' || step === 'FOLLOW_STOP') {
-      if (typeof window.m3SubmitFollowStep !== 'function') throw Error('视觉跟踪模块不可用');
-      await window.m3SubmitFollowStep(drone, step === 'FOLLOW_START', checkConnection);
-      return;
-    }
     if (rawGimbal.has(step)) {
       if (!send(drone, step)) throw Error('云台指令发送失败');
       return;
     }
     const id = step === 'STATUS' ? null : randToken();
-    const roleArg = roleSteps.has(step) && [1, 2, 3].includes(role) ? ',' + role : '';
-    const args = !id ? 'STATUS' : step + ',' + id + roleArg;
+    const args = !id ? 'STATUS' : step + ',' + id + (roleSteps.has(step) ? ',' + role : '');
     const deadline = Date.now() + (step === 'PREPARE' ? 110000 : 55000);
     let reply = await chReq(drone, 'VOICE_LATEST', args);
     while (true) {
@@ -549,15 +518,14 @@
 
     const roleChoice = plan.named ? 'auto' : $('voiceRole')?.value || 'auto';
     const roles = plan.targets.map(d => roleChoice === 'auto' ? d.i + 1 : Number(roleChoice));
-    const allowLockedOrigin = step === 'FORM_ORIGIN' && roleChoice === 'auto';
-    if (roleSteps.has(step) && !allowLockedOrigin && (roles.some(role => ![1,2,3].includes(role)) ||
+    if (roleSteps.has(step) && (roles.some(role => ![1,2,3].includes(role)) ||
         new Set(roles).size !== roles.length)) {
       render('出发和变阵需要每架目标机使用不同的 1～3 号角色。');
       return;
     }
     const targetNames = plan.move ? plan.move.job.d.name : route
       ? jobs.map(({d, name, pts}) => d.name + (name ? ' · ' + name + '（' + pts.length + ' 点）' : '')).join('、')
-      : plan.targets.map((d, i) => d.name + (roleSteps.has(step) && [1,2,3].includes(roles[i]) ? '（角色 ' + roles[i] + '）' : '')).join('、');
+      : plan.targets.map((d, i) => d.name + (roleSteps.has(step) ? '（角色 ' + roles[i] + '）' : '')).join('、');
     const detail = plan.move ? (plan.simulated ? '演示模式。' : '') + moveDescription(plan) +
       (step === 'CH_FEED' ? '本步仅写入航迹。' : '本步从当前位置飞向航迹终点，载荷会将云台调至水平。请核对航迹和空域。')
       : plan.simulated ? '演示模式，指令由网页模拟。'

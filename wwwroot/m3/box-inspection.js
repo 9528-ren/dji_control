@@ -78,7 +78,7 @@
       .map(match => toNumber(match[1])))];
     if (distances.length && (distances.length > 1 || !Number.isInteger(distances[0]) ||
         distances[0] < 5 || distances[0] > 100)) {
-      return {error:'演示任务请指定一个 5～100 米的最远搜索航程。'};
+      return {error:'请指定一个 5～100 米的最远搜索航程。'};
     }
     return {
       aircraft: units.length ? units[0] - 1 : null,
@@ -88,7 +88,7 @@
   }
 
   function directIntent(phrase) {
-    return /^(?:请让|请|让|麻烦)?(?:[一二两三四1-4]号(?:无人机|飞机|机器|机)?|无人机|飞机)?(?:你|帮我|请)?(?:前往|去|到|朝|沿着?|往|向|飞往)[东西南北罗航0-9][东西南北偏方航向罗盘度°0-9.一二两三四五六七八九十百零〇点米公尺最远以内不超过最多]*(?:搜索|查找|寻找|找)(?:一个|一只|个)?(?:箱子|纸箱|货箱|快递箱|包装箱)(?:找到(?:了)?(?:后)?(?:就|再)?|发现后|发现了就)(?:拍(?:一张)?照|拍一张照片|拍个照|留一张照片)$/.test(phrase);
+    return /^(?:请让|请|让|麻烦)?(?:[一二两三四1-4]号(?:无人机|飞机|机器|机)?|无人机|飞机)?(?:你|帮我|请)?(?:前往|去|到|朝|沿着?|往|向|飞往)[东西南北罗航0-9][东西南北偏方航向罗盘度°0-9.一二两三四五六七八九十百零〇点米公尺最远以内不超过最多]*(?:(?:搜索|查找|寻找|找)(?:一个|一只|个)?(?:箱子|纸箱|货箱|快递箱|包装箱)(?:找到(?:了)?(?:后)?(?:就|再)?|发现后|发现了就|并)(?:拍(?:一张)?照|拍一张照片|拍个照|留一张照片)|(?:拍摄|拍)(?:一个|一只|个)?(?:箱子|纸箱|货箱|快递箱|包装箱)(?:照片)?)$/.test(phrase);
   }
 
   function cancelPending() {
@@ -116,7 +116,9 @@
   }
 
   function current(s) {
-    return s && session === s && s.drone.mode === 'sim' && s.drone.sim === s.sim;
+    if (!s || session !== s) return false;
+    return s.real ? s.drone.mode === 'ws'
+      : s.drone.mode === 'sim' && s.drone.sim === s.sim;
   }
 
   function selected(s) {
@@ -132,15 +134,17 @@
     direction.disabled = limit.disabled = scenario.disabled = !draft;
     start.hidden = !draft;
     start.disabled = direction.value === '';
-    approach.hidden = phase !== 'candidate';
+    approach.hidden = s.real || phase !== 'candidate';
     stop.hidden = !['search', 'candidate', 'approach'].includes(phase);
     reset.hidden = !['done', 'failed'].includes(phase);
-    canvas.hidden = !['search', 'candidate', 'approach', 'done'].includes(phase);
+    reset.textContent = s.real ? '重新发起' : '重新模拟';
+    canvas.hidden = s.real || !['search', 'candidate', 'approach', 'done'].includes(phase);
     mv.dirty = true;
     renderView(s);
   }
 
   function renderView(s) {
+    if (s.real) return;
     ctx.fillStyle = '#182333';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#a9c4df';
@@ -204,8 +208,9 @@
     const named = request.aircraft !== null;
     if (!named && targets.length !== 1) return '请只勾选一架飞机，或在口令里指定机号。';
     const drone = named ? drones[request.aircraft] : targets[0];
-    if (drone?.mode !== 'sim' || !drone.sim) {
-      return '请先开启目标机的演示模式。真机接近需机载箱子检测和定位能力。';
+    const real = drone?.mode === 'ws';
+    if (!real && (drone?.mode !== 'sim' || !drone.sim)) {
+      return '目标机未连接：请先连接该机，或开启演示模式。';
     }
 
     const choices = request.choices.length ? request.choices : Object.entries(compass).map(([label, value]) => [value, label]);
@@ -215,21 +220,26 @@
     photo.hidden = true;
     photo.removeAttribute('href');
     panel.hidden = false;
-    const s = {drone, sim:drone.sim, named, routes:[]};
+    const s = {drone, sim:drone.sim, named, real, routes:[]};
     session = s;
-    const message = request.choices.length === 1 ? '核对航向和最远搜索航程，再开始模拟搜索。'
+    $('boxHeadingLabel').textContent = real ? '找箱拍照 · 真机' : '找箱拍照 · 演示';
+    scenario.parentElement.hidden = real;
+    const message = request.choices.length === 1
+      ? (real ? '核对航向和最远搜索航程，再开始真机找箱拍照。' : '核对航向和最远搜索航程，再开始模拟搜索。')
       : request.choices.length > 1 ? '方向有两种解释，请先选定航向。' : '口令缺少明确方向，请选择搜索航向。';
     setState(s, 'draft', message);
     preview(s);
-    return drone.name + ' · 找箱拍照演示';
+    return drone.name + (real ? ' · 找箱拍照（真机）' : ' · 找箱拍照演示');
   }
 
   function preview(s) {
     const distance = Number(limit.value);
     const heading = Number(direction.value);
-    const valid = current(s) && hasLivePosition(s.drone) && direction.value !== '' &&
+    const paramOk = direction.value !== '' &&
       Number.isInteger(distance) && distance >= 5 && distance <= 100;
-    s.routes = valid ? [{color:s.drone.color, pts:[s.drone.pos, point(s.drone.pos, heading, distance)]}] : [];
+    // 真机搜索用机载 RTK/里程积分, 不依赖网页定位新鲜度; 演示仍要求实时位置
+    const valid = current(s) && paramOk && (s.real || hasLivePosition(s.drone));
+    s.routes = valid && s.drone.pos ? [{color:s.drone.color, pts:[s.drone.pos, point(s.drone.pos, heading, distance)]}] : [];
     start.disabled = !valid;
     mv.dirty = true;
   }
@@ -257,7 +267,9 @@
     if (!current(s) || s.phase !== 'draft') return;
     preview(s);
     if (start.disabled || !selected(s)) return;
-    const heading = Number(direction.value), distance = Number(limit.value), testCase = scenario.value;
+    const heading = Number(direction.value), distance = Number(limit.value);
+    if (s.real) { startReal(s, heading, distance); return; }
+    const testCase = scenario.value;
     confirmAction('确认模拟搜索 · ' + s.drone.name, '航向 ' + heading + '°，最远 ' + distance + ' 米。',
       () => {
         if (!current(s) || s.phase !== 'draft' || !selected(s) || !hasLivePosition(s.drone)) return;
@@ -278,13 +290,121 @@
       }, '确认目标和接近路线');
   };
 
-  stop.onclick = () => { if (session) fail(session, '操作员停止'); };
+  /* ---- 真机全流程: BOX_START → 1s BOX_STAT 续租+状态 → BOX_EVT 推送 → 终态 BOX_STOP ----
+     机载事件行: TRK,BOX_EVT,<state>,<id>,<epoch>,<flown>,<detail>
+     状态回包:   TRK,<rid>,OK,BOX,<state>,<heading>,<flown>,<limit>,<id>,<detail>
+     机载租约 3.5s, 必须 ≤1s 轮询 BOX_STAT 续租, 否则任务失联自停。 */
+  const realPhaseText = {
+    TURN:'正在转向搜索航向…', AIM:'对准航向，云台就位…',
+    SEARCH:'沿航向搜索箱子中…', FOUND:'已确认箱子，自动接近中…',
+    APPROACH:'接近箱子中…', HOVER:'到位悬停…', LEVEL:'云台回中…',
+    PITCH_DOWN:'云台下俯对准箱子…', SHOOT:'已触发快门…',
+    WAIT_PHOTO:'等待相机拍摄回执…', RECENTER:'拍摄完成，云台回中…',
+  };
+  function realStopPoll(s) { if (s.poll) { clearInterval(s.poll); s.poll = null; } }
+  function realCleanup(s) {
+    realStopPoll(s);
+    if (s.drone.mode !== 'off') chReq(s.drone, 'BOX_STOP', '');
+  }
+  function realFail(s, reason) {
+    realCleanup(s);
+    s.routes = [];
+    setState(s, 'failed', reason);
+  }
+  function applyReal(s, st) {
+    if (session !== s || !s.real) return;
+    if (st.flown !== undefined && isFinite(st.flown)) s.flown = st.flown;
+    if (st.id) s.boxId = st.id;
+    const state = st.state;
+    if (state === 'SUCCESS') {
+      realCleanup(s);
+      setState(s, 'done', '拍照成功：已识别箱子并完成俯拍（搜索里程 ' + (s.flown||0).toFixed(1) + ' 米）。照片存于机载相机。');
+      log('sy', '找箱拍照成功', s.drone);
+      return;
+    }
+    if (state === 'NOT_FOUND') {
+      realCleanup(s);
+      setState(s, 'failed', '未查找到：已飞满 ' + (s.distance||0) + ' 米仍未识别到箱子。');
+      log('er', '找箱未查找到（达搜索上限）', s.drone);
+      return;
+    }
+    if (state === 'FAILED' || state === 'STOPPED') {
+      realCleanup(s);
+      setState(s, 'failed', (state === 'STOPPED' ? '任务已停止' : '任务失败') + (st.detail ? '：' + st.detail : ''));
+      return;
+    }
+    const phase = ['FOUND','APPROACH','HOVER','LEVEL','PITCH_DOWN','SHOOT','WAIT_PHOTO','RECENTER'].includes(state) ? 'approach' : 'search';
+    let text = realPhaseText[state] || state;
+    if (state === 'SEARCH') text = '沿 ' + s.heading + '° 搜索中，已飞 ' + (s.flown||0).toFixed(1) + ' / ' + s.distance + ' 米';
+    if (state === 'TURN') text = '正在转向 ' + s.heading + '°…';
+    setState(s, phase, text);
+  }
+  function pollReal(s) {
+    if (session !== s || !s.real || s.pollBusy) return;
+    if (s.drone.mode === 'off') { realFail(s, '目标机已断连，任务状态未知。'); return; }
+    s.pollBusy = true;
+    chReq(s.drone, 'BOX_STAT', '').then(f => {
+      s.pollBusy = false;
+      if (session !== s || !s.real) return;
+      if (!f) {
+        s.miss = (s.miss || 0) + 1;
+        if (s.miss >= 4) realFail(s, '状态查询连续无回包，链路异常。');
+        return;
+      }
+      s.miss = 0;
+      if (f[2] === 'OK' && f[3] === 'BOX') {
+        applyReal(s, {state:f[4], heading:+f[5], flown:+f[6], limit:+f[7], id:+f[8], detail:f[9]});
+      } else if (typeof f[2] === 'string' && f[2].startsWith('ERROR:')) {
+        realFail(s, '机载状态查询错误：' + f[2].slice(6));
+      }
+    });
+  }
+  function startReal(s, heading, distance) {
+    confirmAction('确认真机找箱 · ' + s.drone.name,
+      '航向 ' + heading + '°，最远 ' + distance + ' 米，速度 1.5 m/s。无人机将转向该航向前飞搜索，识别到箱子自动接近并俯拍一张；飞满上限仍未识别将回报未查找到。执行会中止该机当前航迹/跟踪。',
+      () => {
+        if (!current(s) || s.phase !== 'draft' || !selected(s)) return;
+        if (heading !== Number(direction.value) || distance !== Number(limit.value)) return;
+        s.heading = heading; s.distance = distance; s.flown = 0; s.miss = 0;
+        setState(s, 'search', '正在下发真机找箱指令…');
+        chReq(s.drone, 'BOX_START', heading + ',' + distance + ',1.5').then(f => {
+          if (session !== s) return;
+          if (!f) { realFail(s, '找箱指令无回包（链路超时），请检查连接后重试。'); return; }
+          if (f[2] === 'OK') {
+            log('tx', '真机找箱已受理：航向 ' + heading + '° 上限 ' + distance + 'm', s.drone);
+            setState(s, 'search', '真机找箱已受理，等待转向…');
+            s.poll = setInterval(() => pollReal(s), 1000);   // 1s 续租(机载租约3.5s)
+            pollReal(s);
+          } else {
+            realFail(s, '机载拒绝：' + (typeof f[2] === 'string' && f[2].startsWith('ERROR:') ? f[2].slice(6) : f.slice(2).join(',')));
+          }
+        });
+      }, '开始找箱拍照');
+  }
+  function onBoxEvent(d, f) {
+    const s = session;
+    if (!s || !s.real || s.drone !== d) return;
+    applyReal(s, {state:f[2], id:+f[3], epoch:+f[4], flown:+f[5], detail:f[6]});
+  }
+
+  stop.onclick = () => {
+    const s = session;
+    if (!s) return;
+    if (s.real) {
+      if (['search','candidate','approach'].includes(s.phase)) {
+        realCleanup(s);
+        setState(s, 'failed', '操作员已停止真机找箱任务。');
+      }
+      return;
+    }
+    fail(s, '操作员停止');
+  };
   reset.onclick = () => {
     const s = session;
     if (!current(s)) return;
     photo.hidden = true;
     photo.removeAttribute('href');
-    setState(s, 'draft', '核对参数后可重新模拟搜索。');
+    setState(s, 'draft', s.real ? '核对参数后可重新发起真机找箱。' : '核对参数后可重新模拟搜索。');
     preview(s);
   };
   direction.onchange = limit.oninput = () => { if (session?.phase === 'draft') preview(session); };
@@ -292,6 +412,11 @@
   function tick(now) {
     const s = session;
     if (!s || s.phase === 'failed' || s.phase === 'done') return;
+    if (s.real) {
+      // 真机进度由 BOX_STAT 轮询与 BOX_EVT 推送驱动; 这里只盯连接状态变化
+      if (!current(s) && ['search','approach'].includes(s.phase)) realFail(s, '目标机连接状态已改变。');
+      return;
+    }
     if (!current(s)) { fail(s, '目标机的演示状态已改变'); return; }
     if (s.phase === 'draft') { preview(s); return; }
     if (!selected(s)) { fail(s, '目标机选择已改变'); return; }
@@ -338,5 +463,6 @@
   }
 
   setInterval(() => tick(performance.now()), 150);
-  window.m3BoxInspection = {matches, generate, cancelPending, get routes() {return session?.routes || [];}};
+  // parseVoice: 只读解析(机号/方向/距离), 供语音侦察复用同一套方向口径; 不创建会话、不下发。
+  window.m3BoxInspection = {matches, generate, cancelPending, onEvent:onBoxEvent, parseVoice:(text)=>parameters(normalize(text)), get routes() {return session?.routes || [];}};
 })();

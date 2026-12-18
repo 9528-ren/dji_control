@@ -14,6 +14,9 @@
   触发后广播 SYS,SAFE,ABORT,<drone>,<原因> 供网页显示。
 配置可用环境变量覆盖: M3_REQUIRE_RTK=1 / M3_DIST_ABORT=3 / M3_DIST_WARN=5
 """
+import sys
+sys.path.insert(0,r'C:\asr')
+import m3_account as account
 import socket, threading, base64, hashlib, struct, time, sys, os, math
 import hmac
 import json
@@ -39,21 +42,22 @@ AIRCRAFT1_GIMBAL_PACKET = re.compile(
 )
 AIRCRAFT1_STATUS = re.compile(
     r"(?:VIS,STAT|MAP,STAT|TRK,[0-9]{1,9},"
-    r"(?:VOICE_LATEST,STATUS|HELLO|RTK|STAT|FOLLOW_STAT|LIST,[0-9]{1,8},(?:[1-9]|1[0-9]|20)))"
+    r"(?:VOICE_LATEST,STATUS|HELLO|RTK|STAT|BOX_STAT|TRACK_CAPS|FOLLOW_STAT|FOLLOW_PING|"
+    r"LIST,[0-9]{1,8},(?:[1-9]|1[0-9]|20)))"
 )
 AIRCRAFT1_DEVICE_KEY_FILE = Path(r"C:\Users\Administrator\m3-aircraft1-device.key")
 AIRCRAFT1_FLIGHT_PACKET = re.compile(
     r"CF1,([0-9]{13}),([a-f0-9]{32}),([A-Za-z0-9_-]{1,683}),([a-f0-9]{64})"
 )
 AIRCRAFT1_FLIGHT_TRACK = re.compile(
-    r"TRK,[0-9]{1,9},(?:STAT|ABORT|CANCEL_BRAKE|TRACK_STOP|TRACK_RETURN|BEGIN|CLEAR|CAPTURE|"
-    r"FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|FOLLOW_PING|FOLLOW_STAT|FOLLOW_START|"
-    r"(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|VOICE|VOICE_LATEST|"
-    r"FOLLOW_START|FOLLOW_RECON),[ -~]+)"
+    r"TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BOX_GO|BEGIN|CLEAR|CAPTURE|"
+    r"FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|"
+    r"(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|TASK_START|TASK_SPEED|ROI_SET|VOICE_LATEST|"
+    r"FOLLOW_RECON|FOLLOW_RECON_V2|FOLLOW_START),[ -~]+)"
 )
 AIRCRAFT1_FLIGHT_CONTROLS = frozenset((
     "TAKEOFF", "LANDING", "FLY_TO_TARGET", "MOVE_FORWARD", "MOVE_BACKWARD",
-    "MOVE_LEFT", "MOVE_RIGHT", "GO_HOME", "GO_HOME_RTK", "CANCEL_BRAKE",
+    "MOVE_LEFT", "MOVE_RIGHT", "GO_HOME", "GO_HOME_RTK",
 ))
 AIRCRAFT1_FLIGHT_AGE_MS = 8_000
 AIRCRAFT1_FLIGHT_FUTURE_MS = 3_000
@@ -101,7 +105,7 @@ def st(drone):
     return state.setdefault(drone, {
         "lat": None, "lon": None, "alt": None, "posAt": 0.0,
         "flt": None, "rtkFixed": None, "rtkLossSince": 0.0,
-        "running": False, "lastAbort": 0.0, "warned": False,
+        "running": False, "routeRunning": False, "searchRunning": False, "personRunning": False, "personRid": None, "searchRid": None, "searchStrictRtk": False, "personStrictRtk": False, "taskPending": {}, "lastAbort": 0.0, "warned": False,
     })
 
 class Conn:
@@ -112,10 +116,14 @@ class Conn:
         self.ip = ip
         self.device_authenticated = device_authenticated
         self.alive = True
+        self.account_expiry = 0
         self.last_rx = time.time()   # 最近收到对端数据时刻(判活跃, 防双网卡互踢)
         self.slock = threading.Lock()
 
     def send_text(self, text):
+        if self.role == "web" and self.account_expiry <= time.time():
+            self.alive=False
+            self.sock.close()
         if not self.alive:
             return
         data = text.encode("utf-8")
@@ -186,6 +194,8 @@ def handshake(sock):
         allowed = token == TOKEN and role in ("web", "app") and drone.isdigit() and (
             not protected_device or device_authenticated
         )
+    expiry=account.expires(headers) if role=="web" else 0
+    if role=="web" and not expiry:allowed=False
     if not allowed:
         sock.sendall(b"HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
         return None
@@ -194,7 +204,7 @@ def handshake(sock):
                   "Upgrade: websocket\r\nConnection: Upgrade\r\n"
                   "Sec-WebSocket-Accept: " + accept + "\r\n\r\n").encode())
     sock.settimeout(None)
-    return role, drone, device_authenticated
+    return role, drone, device_authenticated, expiry
 
 def recv_exact(sock, n):
     buf = b""
@@ -273,6 +283,49 @@ def observe_up(drone, line):
     f = line.split(",")
     s = st(drone)
     now = time.time()
+    pending=s.get("taskPending",{}).pop(f[1],None) if len(f)>=3 and f[0]=="TRK" and (f[2]=="OK" or f[2].startswith("ERROR:")) else None
+    if pending:
+        log("VISION_TASK_ACK", "drone="+drone, "rid="+f[1], "kind="+pending[0], ",".join(f[2:]))
+        if f[2]=="OK":
+            kind,strict=pending
+            s[kind+"StrictRtk"]=strict;s[kind+"Rid"]=f[1]
+    if len(f)>=3 and f[0]=="TRK" and f[2].startswith("ERROR:"):
+        log("COMMAND_REJECT", "drone="+drone, "rid="+f[1], f[2])
+    if len(f)>=3 and f[0]=="TRK" and f[2].startswith("ERROR:") and f[1]==s.get("searchRid"):
+        s["searchRunning"]=False;s["running"]=(s.get("routeRunning",False) or s.get("personRunning",False))
+    if len(f)>=3 and f[0]=="TRK" and f[2].startswith("ERROR:") and f[1]==s.get("personRid"):
+        s["personRunning"]=False;s["running"]=s.get("routeRunning",False) or s.get("searchRunning",False)
+    if len(f)>=4 and f[:2]==["TRK","TASK_EVT"]:
+        log("VISION_TASK_EVENT", "drone="+drone, ",".join(f[2:]))
+        if len(f)==5 and f[2]=="POLICY" and f[3] in ("PHOTO","FOLLOW") and f[4] in ("0","1"):
+            s[("search" if f[3]=="PHOTO" else "person")+"StrictRtk"]=f[4]=="1"
+        return
+    follow_stage=None
+    if len(f)>=3 and f[0]=="TRK" and f[1]=="FOLLOW_EVT":follow_stage=f[2]
+    elif len(f)>=4 and f[0]=="TRK" and f[2]=="FOLLOW_EVT":follow_stage=f[3]
+    if follow_stage is not None and not follow_stage.startswith("DETECT_"):
+        if s.get("lastFollowAudit")!=follow_stage:
+            log("VISION_PHASE", "drone="+drone, "FOLLOW", follow_stage);s["lastFollowAudit"]=follow_stage
+        if s.get("taskPending"):
+            for rid,(kind,strict) in list(s["taskPending"].items()):
+                if kind=="person" and follow_stage in ("RECON_TURN","ACQUIRING"):
+                    s["personStrictRtk"]=strict
+        s["personRunning"]=follow_stage in ("RECON_TURN","RECON_AIM","RECON_VIDEO_WAIT","RECON_ADVANCE","RECON_SEARCH","RECON_SWEEP","RECON_LOCKED","ACQUIRING","LOCKED","TRACKING","HOLD","COAST")
+        s["running"]=s.get("routeRunning",False) or s.get("searchRunning",False) or s["personRunning"]
+        return
+    box_state=None
+    if len(f)>=3 and f[0]=="TRK" and f[1]=="BOX_EVT":box_state=f[2]
+    elif len(f)>=4 and f[0]=="TRK" and f[2]=="BOX_EVT":box_state=f[3]
+    elif len(f)>=5 and f[0]=="TRK" and f[2]=="OK" and f[3]=="BOX":box_state=f[4]
+    if box_state is not None:
+        if s.get("lastBoxAudit")!=box_state:
+            log("VISION_PHASE", "drone="+drone, "PHOTO", box_state, ",".join(f[-2:]));s["lastBoxAudit"]=box_state
+        if box_state=="TURN" and s.get("taskPending"):
+            for rid,(kind,strict) in list(s["taskPending"].items()):
+                if kind=="search":s["searchStrictRtk"]=strict
+        s["searchRunning"]=box_state not in ("IDLE","SUCCESS","NOT_FOUND","FAILED","STOPPED")
+        s["running"]=(s.get("routeRunning",False) or s.get("personRunning",False)) or s["searchRunning"]
+        return
     try:
         if f[0] == "POS" and len(f) >= 6:
             s["lat"] = float(f[1]); s["lon"] = float(f[2]); s["alt"] = float(f[3])
@@ -282,16 +335,17 @@ def observe_up(drone, line):
         elif f[0] == "RTK" and len(f) >= 3:
             fixed = f[2] == "1"
             s["rtkFixed"] = fixed
-            if fixed:
+            s["rtkUsable"] = fixed or int(f[1]) in (5, 34, 50)
+            if s["rtkUsable"]:
                 s["rtkLossSince"] = 0.0
             elif s["rtkLossSince"] == 0.0:
                 s["rtkLossSince"] = now
-        elif f[0] == "TRK" and len(f) >= 4 and f[1] == "EVT":
-            ev = f[2]
+        elif f[0] == "TRK" and ((len(f)>=3 and f[1]=="EVT") or (len(f)>=4 and f[2]=="EVT")):
+            ev = f[2] if f[1]=="EVT" else f[3]
             if ev == "RUN":
-                s["running"] = True
+                s["routeRunning"] = True;s["running"] = True
             elif ev in ("DONE", "ERR", "ABORT", "RTKLOSS"):
-                s["running"] = False
+                s["routeRunning"] = False;s["running"] = (s.get("searchRunning",False) or s.get("personRunning",False))
     except (ValueError, IndexError):
         pass
 
@@ -299,15 +353,27 @@ def observe_down(drone, line):
     """web->app 方向: 跟踪任务启停。"""
     f = line.split(",")
     s = st(drone)
-    if line == "CANCEL_BRAKE":
-        s["running"] = False
-    elif f[0] == "TRK" and len(f) >= 3:
-        if f[2] in ("EXEC", "EXEC_V2"):
-            s["running"] = True
-        elif f[2] in ("ABORT", "TRACK_STOP", "CANCEL_BRAKE", "FOLLOW_STOP"):
-            s["running"] = False
-        elif f[2] in ("VOICE", "VOICE_LATEST") and len(f) >= 4 and f[3] == "STOP":
-            s["running"] = False
+    if f[0] == "TRK" and len(f) >= 3:
+        if f[2]=="TASK_START":
+            log("VISION_TASK_REQUEST", "drone="+drone, "rid="+f[1], ",".join(f[2:]))
+            if len(f) in (11,13) and f[3] in ("PHOTO","FOLLOW","ROI_PHOTO","ROI_FOLLOW") and f[9] in ("0","1"):
+                # A request is pending until a real native ACK/event, never treated as execution.
+                pending=s.setdefault("taskPending",{})
+                if len(pending)>=32:pending.pop(next(iter(pending)))
+                pending[f[1]]=("search" if f[3] in ("PHOTO","ROI_PHOTO") else "person",f[9]=="1")
+        elif f[2]=="TASK_SPEED":
+            log("VISION_SPEED_REQUEST", "drone="+drone, "rid="+f[1], ",".join(f[3:]))
+        elif f[2] in ("EXEC", "EXEC_V2"):
+            log("ROUTE_REQUEST", "drone="+drone, "rid="+f[1], f[2])
+            s["routeRunning"] = True;s["running"] = True
+        elif f[2] in ("BOX_START","BOX_START_V2","BOX_START_V3"):
+            log("VISION_TASK_REQUEST", "drone="+drone, "rid="+f[1], ",".join(f[2:]))
+            s["searchStrictRtk"]=False;s["searchRid"]=f[1];s["searchRunning"]=True;s["running"]=True
+        elif f[2] in ("FOLLOW_RECON_V2","FOLLOW_START"):
+            log("VISION_TASK_REQUEST", "drone="+drone, "rid="+f[1], ",".join(f[2:]))
+            s["personStrictRtk"]=False;s["personRid"]=f[1];s["personRunning"]=True;s["running"]=True
+        elif f[2] == "ABORT":
+            s["routeRunning"]=False;s["running"]=(s.get("searchRunning",False) or s.get("personRunning",False))
 
 def relay_flight_packet(timestamp, nonce, command):
     encoded = base64.urlsafe_b64encode(command.encode("ascii")).decode("ascii").rstrip("=")
@@ -425,6 +491,31 @@ def aircraft1_web_packet(conn, channel, line):
     return line + "\n"
 
 def forward(conn, text):
+    if conn.role=="web":
+        if conn.account_expiry<=time.time():return
+        command=text.strip()
+        with lock:
+            app=channels.get(conn.drone,{}).get("app")
+        if not app or not app.alive:
+            fields=command.split(",")
+            if len(fields)>=3 and fields[0]=="TRK":conn.send_text("TRK,"+fields[1]+",ERROR:app_offline\n")
+            return
+        if conn.drone=="1" and not app.device_authenticated:
+            fields=command.split(",")
+            if len(fields)>=3 and fields[0]=="TRK":conn.send_text("TRK,"+fields[1]+",ERROR:control_not_authenticated\n")
+            return
+        if conn.drone=="1" and (command in ("PITCH_UP","PITCH_DOWN","RECENTER") or command in AIRCRAFT1_FLIGHT_CONTROLS or AIRCRAFT1_FLIGHT_TRACK.fullmatch(command)):
+            if aircraft1_gimbal_key is None:return
+            ts=str(int(time.time()*1000));nonce=secrets.token_hex(16)
+            if command in ("PITCH_UP","PITCH_DOWN","RECENTER"):
+                body=','.join(('m3:gimbal:v1','1',ts,nonce,command))
+                sig=hmac.new(aircraft1_gimbal_key,body.encode(),'sha256').hexdigest()
+                text=','.join(('CG1',ts,nonce,command,sig))+'\n'
+            else:
+                encoded=base64.urlsafe_b64encode(command.encode('ascii')).decode().rstrip('=')
+                body=','.join(('m3:flight:v1','1',ts,nonce,encoded))
+                sig=hmac.new(aircraft1_gimbal_key,body.encode(),'sha256').hexdigest()
+                text=','.join(('CF1',ts,nonce,encoded,sig))+'\n'
     with lock:
         ch = channels.get(conn.drone)
         if not ch:
@@ -478,8 +569,9 @@ def handle(sock, addr):
         if not hs:
             sock.close()
             return
-        role, drone, device_authenticated = hs
+        role, drone, device_authenticated, expiry = hs
         conn = Conn(sock, role, drone, addr[0], device_authenticated)
+        conn.account_expiry=expiry
         if role == "payload":
             receive_payload_presence(conn)
             return
@@ -566,15 +658,22 @@ def send_abort(drone, reason):
         if now - s["lastAbort"] < ABORT_COOLDOWN_S:
             return
         s["lastAbort"] = now
-        s["running"] = False
+        search_running=s.get("searchRunning",False)
+        route_running=s.get("routeRunning",False)
+        person_running=s.get("personRunning",False)
+        s["routeRunning"]=False;s["running"]=search_running or person_running
         ch = channels.get(drone)
         app = ch["app"] if ch else None
+    commands=[]
+    if search_running:commands.append("TRK,999,BOX_STOP")
+    if person_running:commands.append("TRK,997,FOLLOW_STOP")
+    if route_running or not (search_running or person_running):commands.append("TRK,998,ABORT")
     if app and app.alive:
-        if drone == "1":
-            if app.device_authenticated:
-                app.send_text(relay_flight_packet(int(time.time()*1000), secrets.token_hex(16), "TRK,999,ABORT"))
-        else:
-            app.send_text("TRK,999,ABORT\n")
+        for command in commands:
+            if drone == "1":
+                if app.device_authenticated:
+                    app.send_text(relay_flight_packet(int(time.time()*1000), secrets.token_hex(16), command))
+            else:app.send_text(command+"\n")
     log("SAFETY_ABORT drone=%s reason=%s" % (drone, reason))
     broadcast_all("SYS,SAFE,ABORT,%s,%s" % (drone, reason))
 
@@ -583,6 +682,10 @@ def dist3(a, b):
     dE = (a["lon"] - b["lon"]) * 111320.0 * math.cos(math.radians(a["lat"]))
     dU = (a["alt"] or 0) - (b["alt"] or 0)
     return math.sqrt(dN * dN + dE * dE + dU * dU)
+
+def needs_rtk(s):
+    # Saved routes keep their existing policy. Only visual tasks can use fused navigation.
+    return s.get("routeRunning",False) or (s.get("searchRunning",False) and s.get("searchStrictRtk",False)) or (s.get("personRunning",False) and s.get("personStrictRtk",False))
 
 def safety_loop():
     log("SAFETY monitor started: dist_abort=%.1fm warn=%.1fm require_rtk=%s"
@@ -604,7 +707,7 @@ def safety_loop():
             if s["posAt"] and now - s["posAt"] > POS_TIMEOUT_S:
                 send_abort(d, "pos_timeout")
                 continue
-            if REQUIRE_RTK and s["rtkLossSince"] and \
+            if REQUIRE_RTK and needs_rtk(s) and s["rtkLossSince"] and \
                     now - s["rtkLossSince"] > RTK_LOSS_S:
                 send_abort(d, "rtk_loss")
         # 两机检查: 至少一机执行中才干预(地面停放不报)
