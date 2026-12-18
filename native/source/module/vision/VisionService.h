@@ -15,7 +15,7 @@ namespace maicro {
 using VisionResultCallback=std::function<void(const VisionFrameResult&)>;
 using VisionFrameCallback=std::function<void(const uint8_t*,int,int,uint32_t)>;
 struct VisionConfig {
- std::string enginePath,labelsPath;float confThreshold=0.25f,nmsThreshold=0.45f;
+ std::string enginePath,labelsPath;float confThreshold=kMinBoxConfidence,nmsThreshold=0.45f;
  int metaEveryNFrames=1,perfLogEveryNFrames=60;
  bool enableResultCallback=true,sendPilotMeta=false,registerPilotLabels=false,callLiveviewInit=false;
  E_DjiLiveViewCameraPosition defaultCameraPosition=DJI_LIVEVIEW_CAMERA_POSITION_NO_1;
@@ -26,7 +26,9 @@ class VisionService {
  void SetDetector(std::unique_ptr<VisionDetectorBase>);
  int Init(const VisionConfig&); // Configuration only: no GPU work on app startup.
  int Start(E_DjiLiveViewCameraPosition,E_DjiLiveViewCameraSource);
+ int StartWithFallback(E_DjiLiveViewCameraSource source=DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT);
  int Pause();int Resume();void Shutdown();
+ bool SupportsSearchClass(int klass)const{return cocoSearchReady_ && klass>=0 && klass<80;}
  VisionState State()const{return state_.load();}
  bool IsRunning()const{return state_==VisionState::RUNNING;}
  bool HasInference()const{return inference_.load();}
@@ -48,6 +50,7 @@ class VisionService {
  std::atomic<VisionState>state_{VisionState::UNINITIALIZED};
  E_DjiLiveViewCameraPosition pos_=DJI_LIVEVIEW_CAMERA_POSITION_NO_1;
  E_DjiLiveViewCameraSource source_=DJI_LIVEVIEW_CAMERA_SOURCE_DEFAULT;
+ std::atomic<bool>cocoSearchReady_{false};
  std::atomic<bool>run_{false},stream_{false},h264_{false},inference_{false};
  std::mutex stateMutex_,frameMutex_,callbackMutex_;mutable std::mutex errorMutex_;
  std::string error_;std::thread worker_;std::condition_variable frameCv_;

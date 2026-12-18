@@ -22,6 +22,7 @@ inline const char *WaitForTrackControl(VehicleBase *v,TaskWorker *worker) {
 }
 inline const char *StopAndReleaseControl(VehicleBase *v, TaskWorker *worker=nullptr) {
   if (!v || !v->IsFlightCtrlReady()) return "flightctrl";
+  v->CancelEmergencyBrake();
   using Owner=FlightControlOwner;
   const auto external=[](Owner o){return o==Owner::RC || o==Owner::MSDK;};
   auto owner=v->ControlOwnerSnapshot();

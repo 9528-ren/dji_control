@@ -12,6 +12,7 @@
 #include "TrackStore.h"
 #include "TrackMission.h"
 #include "VisualFollowMission.h"
+#include "BoxSearchMission.h"
 #include "vehicle/VehicleBase.h"
 
 namespace maicro {
@@ -38,6 +39,7 @@ enum class FlightCmd {
   TRACK_STOP,   // 航迹普通停止，与语音STOP独立
   VISUAL_FOLLOW,
   VISUAL_FOLLOW_STOP,
+  BOX_MISSION,      // 找箱拍照全流程: 定向→搜索→接近→俯拍→回执
 };
 
 /** 航迹执行状态机(供 App 轮询 STAT 与 EVT 推送) */
@@ -218,14 +220,25 @@ class FlightController : public FlightContext {
   /** 是否正在执行航迹(用于挡住重复 EXEC, 避免航迹被反复重启) */
   bool IsTrackRunning(void) const { return trackRunning_.load(); }
   uint64_t TrackGimbalEpoch() const { return trackGimbalEpoch_.load(); }
-  void SetVisualTracker(VisualTrackStore*t){std::lock_guard<std::mutex>l(voiceMutex_);follow_.Configure(this,t);}
-  void SetFollowEvents(VisualFollowMission::Event e){follow_.SetEvent(std::move(e));}
+  void SetVisualTracker(VisualTrackStore*t){std::lock_guard<std::mutex>l(voiceMutex_);follow_.Configure(this,t);box_.Configure(this,t);}
+  void SetFollowEvents(VisualFollowMission::Event e){follow_.SetEvent(e);box_.SetEvent(std::move(e));}
   const char *RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings&settings);
+  const char *RequestVisualFollowAuto(const AutoFollowRequest&request,const FollowSettings&settings);
   const char *RequestVisualRecon(const ReconRequest&,const FollowSettings&);
   bool RequestVisualFollowStop();
   void KeepVisualFollowAlive(){follow_.KeepAlive();}
   bool IsVisualFollowing()const{return followBusy_.load();}
-  bool IsGimbalTaskRunning()const{return IsTrackRunning()||IsVisualFollowing();}
+  // ==================== 找箱拍照全流程 ====================
+  const char *RequestBoxSearch(const BoxSearchSettings&,std::function<void()> beginDetection,
+                               std::function<int()> detectionState);
+  bool RequestBoxSearchStop();
+  void KeepBoxSearchAlive(){box_.KeepAlive();}
+  bool IsBoxSearching()const{return boxBusy_.load();}
+  BoxSearchStatus GetBoxSearchStatus()const{return box_.Status();}
+  bool ConfirmBoxSearch(); // BOX_GO: 仅 WAIT_CONFIRM 态放行接近阶段
+  bool PauseBoxSearch();   // BOX_PAUSE: 悬停保留现场, SHOOT 及收尾阶段拒绝
+  bool ResumeBoxSearch();  // BOX_RESUME: 从暂停处继续
+  bool IsGimbalTaskRunning()const{return IsTrackRunning()||IsVisualFollowing()||IsBoxSearching();}
 
 
   /** 读取航迹执行状态(线程安全) */
@@ -302,6 +315,8 @@ class FlightController : public FlightContext {
   TrackMission trackMission_;
   VisualFollowMission follow_;
   std::atomic<bool>followBusy_{false};
+  BoxSearchMission box_;
+  std::atomic<bool>boxBusy_{false};
   std::mutex voiceMutex_;
   uint64_t voiceGeneration_ = 0;
   bool safetyStopPending_ = false;

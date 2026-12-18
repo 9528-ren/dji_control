@@ -15,6 +15,12 @@ struct FollowSettings {
   unsigned lossMs=3000;
   bool Valid()const{return std::isfinite(speed)&&std::isfinite(heightFraction)&&speed>=0.2f&&speed<=2.f&&heightFraction>=0.15f&&heightFraction<=0.65f&&lossMs<=3000;}
 };
+struct AutoFollowRequest {
+  uint64_t epoch=0,preferredId=0;
+  std::function<void()> beginDetection;
+  std::function<int()> detectionState; // 0 loading, 1 ready, -1 failed/cancelled
+  bool Valid()const{return beginDetection&&detectionState;}
+};
 struct FollowMotion {
   VelocityVector velocity{};float pitchStep=0,yawStep=0;bool coast=false,hold=false,expired=false,overheadHold=false;
 };
@@ -80,26 +86,35 @@ class VisualFollowMission {
     if(!ctx_->Vehicle()->ReadTelemetry(t))return "telemetry";
     if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
     if(!tracks_->Select(epoch,id,FollowNowMs()))return "target_stale";
-    {std::lock_guard<std::mutex> l(m_);id_=id;epoch_=epoch;settings_=s;recon_=false;}
-    ++request_;lease_=FollowNowMs()+3500;active_=true;return nullptr;
+    {std::lock_guard<std::mutex> l(m_);id_=id;epoch_=epoch;settings_=s;recon_=false;autoAcquire_=false;}
+    ++request_;lease_=FollowNowMs()+10000;active_=true;return nullptr;
   }
   const char* ReserveRecon(const ReconRequest&r,const FollowSettings&s){
     if(!ctx_||!tracks_||!r.Valid()||!s.Valid())return "follow_args";
     VehicleTelemetry t{};if(!ctx_->Vehicle()->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return "telemetry";
     if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
+    if(r.translate&&!PersonSearchNavigation(ctx_,t))return "navigation_invalid";
     tracks_->ClearSelection();
-    {std::lock_guard<std::mutex>l(m_);id_=epoch_=0;settings_=s;recon_=true;reconRequest_=r;}
-    ++request_;lease_=FollowNowMs()+3500;active_=true;return nullptr;
+    {std::lock_guard<std::mutex>l(m_);id_=epoch_=0;settings_=s;recon_=true;autoAcquire_=false;reconRequest_=r;}
+    ++request_;lease_=FollowNowMs()+10000;active_=true;return nullptr;
+  }
+  const char* ReserveAuto(const AutoFollowRequest&r,const FollowSettings&s){
+    if(!ctx_||!tracks_||!r.Valid()||!s.Valid())return "follow_args";
+    VehicleTelemetry t{};if(!ctx_->Vehicle()->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return "telemetry";
+    if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
+    tracks_->ClearSelection();
+    {std::lock_guard<std::mutex>l(m_);id_=r.preferredId;epoch_=r.epoch;settings_=s;recon_=false;autoAcquire_=true;autoRequest_=r;}
+    ++request_;lease_=FollowNowMs()+10000;active_=true;return nullptr;
   }
   void Cancel(){active_=false;++request_;if(tracks_)tracks_->ClearSelection();}
-  void KeepAlive(){if(active_)lease_=FollowNowMs()+3500;}
+  void KeepAlive(){if(active_)lease_=FollowNowMs()+5000;}
   bool Active()const{return active_.load();}
   void ReportStopped(){if(event_)event_("TRK,FOLLOW_EVT,STOPPED,0\n");}
   bool Run(){
     if(!active_||!ctx_||!tracks_)return false;
     const auto token=request_.load();auto*v=ctx_->Vehicle();uint64_t id,epoch;FollowSettings settings;
-    bool recon=false;ReconRequest reconRequest;
-    {std::lock_guard<std::mutex> l(m_);id=id_;epoch=epoch_;settings=settings_;recon=recon_;reconRequest=reconRequest_;}
+    bool recon=false,autoAcquire=false;ReconRequest reconRequest;AutoFollowRequest autoRequest;
+    {std::lock_guard<std::mutex> l(m_);id=id_;epoch=epoch_;settings=settings_;recon=recon_;autoAcquire=autoAcquire_;reconRequest=reconRequest_;autoRequest=autoRequest_;}
     const auto ownerLoss=v->ControlLossCount();
     std::string phase;auto publish=[&](const std::string&s){if(s!=phase){phase=s;if(event_)event_("TRK,FOLLOW_EVT,"+s+","+std::to_string(id)+","+std::to_string(epoch)+"\n");}};
     auto done=[&](const char*reason,bool acquired){
@@ -108,6 +123,7 @@ class VisualFollowMission {
     };
     VehicleTelemetry first{};
     if(!v->ReadTelemetry(first)||first.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return done("telemetry",false);
+    if(recon&&reconRequest.translate&&!PersonSearchNavigation(ctx_,first))return done("navigation_invalid",false);
     const auto loss=v->ControlLossCount();
     if(v->StartFlightControl())return done("authority",false);
     if(const char*err=WaitForTrackControl(v,&ctx_->Worker()))return done(err,true);
@@ -117,6 +133,7 @@ class VisualFollowMission {
         if(!active_||request_.load()!=token||ctx_->Worker().HasPending())return "STOPPED";
         if(FollowNowMs()>lease_.load())return "link_lost";
         VehicleTelemetry t{};if(!v->ReadTelemetry(t))return "telemetry";
+        if(reconRequest.translate&&!PersonSearchNavigation(ctx_,t))return "navigation_invalid";
         if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return "landed";
         if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return "authority";
         return nullptr;
@@ -129,6 +146,35 @@ class VisualFollowMission {
       publish("RECON_LOCKED");
       MAICRO_INFO("VOICE_RECON_V1 locked heading=%.1f id=%llu speed=%.2f goal=%.3f",reconRequest.heading,(unsigned long long)id,settings.speed,settings.heightFraction);
     }
+    if(autoAcquire){
+      autoRequest.beginDetection();
+      publish("ACQUIRING");
+      const uint64_t acquireDeadline=FollowNowMs()+15000;
+      bool locked=false;
+      while(active_&&request_.load()==token&&!ctx_->Worker().HasPending()){
+        const uint64_t now=FollowNowMs();
+        if(now>lease_.load())return done("link_lost",true);
+        if(now>=acquireDeadline)return done("target_not_found",true);
+        VehicleTelemetry t{};if(!v->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return done("telemetry",true);
+        if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return done("landed",true);
+        if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return done("authority",false);
+        if(v->FeedVelocity(VelocityVector{},ScriptVelocityLimits()))return done("joystick",true);
+        const int state=autoRequest.detectionState();
+        if(state<0)return done("follow_not_ready",true);
+        if(state>0){
+          uint64_t lockedEpoch=0,lockedId=0;
+          if(tracks_->SelectBest(autoRequest.epoch,autoRequest.preferredId,now,lockedEpoch,lockedId)){
+            id=lockedId;epoch=lockedEpoch;locked=true;
+            {std::lock_guard<std::mutex>l(m_);if(token==request_){id_=id;epoch_=epoch;autoAcquire_=false;}}
+            publish("LOCKED");
+            MAICRO_INFO("VISUAL_FOLLOW_V1 auto_locked id=%llu epoch=%llu speed=%.2f goal=%.3f",(unsigned long long)id,(unsigned long long)epoch,settings.speed,settings.heightFraction);
+            break;
+          }
+        }
+        if(!ctx_->Worker().SleepMs(50))break;
+      }
+      if(!locked)return done("STOPPED",true);
+    }
     float previousSpeed=0,lastBearing=first.yawDeg;uint64_t lastGimbal=0,lastLog=0;unsigned rejected=0;
     FollowOverheadGuard overhead;
     bool loggedOverhead=false;
@@ -138,11 +184,24 @@ class VisualFollowMission {
       if(!v->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return done("telemetry",true);
       if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return done("landed",true);
       if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return done("authority",false);
+      if(recon&&reconRequest.translate){
+        if(!PersonSearchNavigation(ctx_,t))return done("navigation_invalid",true);
+        if(PersonSearchDistance(first.position,t.position)>100)return done("follow_range_limit",true);
+      }
       if(tracks_->Epoch()!=epoch)return done("stream_changed",true);
       if(!tracks_->Target(id,target))return done("target_lost",true);
+      if(recon&&reconRequest.translate&&(target.klass!=0||now<target.seen||now-target.seen>400||
+         !std::isfinite(target.x)||!std::isfinite(target.y)||!std::isfinite(target.confidence)||target.confidence<.3f))return done("target_lost",true);
       S_MaicroGimbalAngles angle{};
-      if(v->QueryTrackGimbalAngles(angle)||!std::isfinite(angle.yaw)||!std::isfinite(angle.pitch))return done("gimbal_telemetry",true);
+      const bool hasGimbal=v->IsGimbalAvailable();
+      if(hasGimbal){
+        if(v->QueryTrackGimbalAngles(angle)||!std::isfinite(angle.yaw)||!std::isfinite(angle.pitch))return done("gimbal_telemetry",true);
+      }else{
+        angle.yaw=t.yawDeg;angle.pitch=0.f;angle.roll=0.f;
+      }
       auto motion=FollowControl(target,now,settings,angle.yaw,t.yawDeg,previousSpeed,lastBearing);
+      // V2 holds as soon as an observation becomes older than 300ms; unlike legacy follow it never coasts.
+      if(recon&&reconRequest.translate&&motion.coast){motion.velocity={};motion.pitchStep=motion.yawStep=0;motion.coast=false;motion.hold=true;}
       overhead.Apply(motion,target,now,angle.pitch);
       if(overhead.Held()!=loggedOverhead){
         loggedOverhead=overhead.Held();
@@ -153,7 +212,7 @@ class VisualFollowMission {
       if(v->FeedVelocity(motion.velocity,ScriptVelocityLimits()))return done("joystick",true);
       if(!motion.coast){previousSpeed=std::hypot(motion.velocity.x,motion.velocity.y);lastBearing=angle.yaw+(target.x-0.5f)*65.f;}
       publish(motion.coast?"COAST":motion.hold?"HOLD":"TRACKING");
-      if(!motion.coast && now-lastGimbal>=150 && (std::abs(motion.pitchStep)>0.08f||std::abs(motion.yawStep)>0.08f)){
+      if(hasGimbal && !motion.coast && now-lastGimbal>=150 && (std::abs(motion.pitchStep)>0.08f||std::abs(motion.yawStep)>0.08f)){
         const auto rc=v->RotateGimbal(v->QueryGimbalMountPos(),motion.pitchStep,0,motion.yawStep,0.15f,true);lastGimbal=now;
         if(rc){++rejected;if(now-lastLog>=1000)MAICRO_WARN("VISUAL_FOLLOW_V1 gimbal rejected=0x%llx",(unsigned long long)rc);}
         else rejected=0;
@@ -167,7 +226,7 @@ class VisualFollowMission {
  private:
   FlightContext*ctx_=nullptr;VisualTrackStore*tracks_=nullptr;Event event_;std::atomic<bool>active_{false};
   mutable std::mutex m_;uint64_t id_=0,epoch_=0;FollowSettings settings_;
-  bool recon_=false;ReconRequest reconRequest_;
+  bool recon_=false,autoAcquire_=false;ReconRequest reconRequest_;AutoFollowRequest autoRequest_;
   std::atomic<uint64_t>request_{0},lease_{0};
 };
 } // namespace maicro

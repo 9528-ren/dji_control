@@ -200,6 +200,10 @@ const char *VoiceFlightScript::Request(int cmd, const std::string &request,
   if (didPost) *didPost = false;
   if (request == status_.request && !request.empty()) {
     if (cmd != command_) return "badrequest";
+    if (IsFormation(cmd) && aircraftId == 0 &&
+        formationRole_ >= 1 && formationRole_ <= 3) {
+      aircraftId = formationRole_;
+    }
     if ((IsFormation(cmd) || cmd==CMD_DEPART) && formationRole_ != aircraftId) return "formation_role";
     out = status_;
     return nullptr;
@@ -266,6 +270,9 @@ const char *VoiceFlightScript::Request(int cmd, const std::string &request,
     }
   }
   if (forming) {
+    if (aircraftId == 0 && formationRole_ >= 1 && formationRole_ <= 3) {
+      aircraftId = formationRole_;
+    }
     if (aircraftId < 1 || aircraftId > 3) return "formation_role";
     if (formationRole_ != 0 && formationRole_ != aircraftId) return "formation_role";
     if (!formationFrameValid_) return "formation_need_depart";
@@ -689,15 +696,45 @@ const char *VoiceFlightScript::RunStop() {
   auto *vehicle=ctx_->Vehicle();
   if (!vehicle || !vehicle->IsFlightCtrlReady()) return "flightctrl";
   MAICRO_WARN("VOICE_FORMATION_V1 EMERGENCY_STOP: cancel old task; request flight-controller brake");
-  if (vehicle->EmergencyBrake() != 0) return "brake_failed";
-  // 急停是闩锁态: 官方要求必须再调 CancelEmergencyBrakeAction, 否则飞控会持续
-  // 禁止水平摇杆动作(现场表现为"只能升降、不能前后左右")。先给制动留出约 1 秒
-  // 让飞机真正停住, 有更新的命令时提前结束等待, 但无论如何都要解锁。
-  for (int i = 0; i < 20; ++i) {
-    if (ctx_->Worker().HasPending()) break;
+
+  struct UnlatchGuard {
+    VehicleBase *v = nullptr;
+    bool done = false;
+    int64_t Finish() {
+      if (done || !v) return 0;
+      done = true;
+      // 急停是飞控闩锁态: 无论制动返回码如何、等待是否被新指令打断, 都必须强制
+      // 发送 CancelEmergencyBrakeAction 并归还摇杆控制权, 否则飞控会永久锁死
+      // 水平姿态通道(表现为"只能上下升降、不能前后左右")。
+      const int64_t rc = v->CancelEmergencyBrake(/*force=*/true);
+      if (v->ControlOwnerSnapshot() == FlightControlOwner::PSDK) {
+        if (v->SetVelocityControlGround() == 0) {
+          v->FeedVelocity(VelocityVector{}, ScriptVelocityLimits());
+        }
+        v->StopFlightControl();
+      }
+      return rc;
+    }
+    ~UnlatchGuard() { Finish(); }
+  } guard{vehicle, false};
+
+  const int64_t brakeRc = vehicle->EmergencyBrake();
+  // 留出最长 1.2s 让飞机减速停稳; 至少等待 200ms 再允许因低速/抢占提前结束,
+  // 防止飞控刚进入急停态瞬间就收到取消指令而拒绝解锁。
+  for (int i = 0; i < 24; ++i) {
     ctx_->Worker().SleepMs(50);
+    if (i >= 3 && ctx_->Worker().HasPending()) break;
+    if (i >= 7) {
+      VehicleTelemetry sample{};
+      if (vehicle->ReadTelemetry(sample) && sample.velocityFresh &&
+          sample.groundSpeed <= 0.15) {
+        break;
+      }
+    }
   }
-  if (vehicle->CancelEmergencyBrake() != 0) return "brake_cancel_failed";
+  const int64_t cancelRc = guard.Finish();
+  if (cancelRc != 0) return "brake_cancel_failed";
+  if (brakeRc != 0) return "brake_failed";
   return nullptr;
 }
 
