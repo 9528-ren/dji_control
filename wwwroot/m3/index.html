@@ -390,7 +390,7 @@ select{max-width:180px}
           <button id="fbFeed" disabled>喂入队形航迹</button>
         </div>
         <div id="fbStatus" class="hint" role="status">勾选三架飞机。可说「以二号机为中心，排成前后队形」。前后队形=固定场地点位（航向33°、间距5m、高7m），三机各飞自己的槽位（含中心机）。</div>
-        <div class="note" id="fmInfo">前后队形用固定场地槽位：1号=左5m、2号=中心、3号=右5m，统一相对高7m（与载荷预设一致，间距输入仅对上下队形生效）。硬检查：执行前所有参与机必须在空中且 RTK 固定解（演示模式豁免）；机间 3m 硬停由本页安全监视 + 服务器独立监视双层保障，网页关闭服务器仍会中止。</div>
+        <div class="note" id="fmInfo">前后队形用固定场地槽位：1号=左5m、2号=中心、3号=右5m，统一相对高7m（与载荷预设一致，间距输入对动态编队生效：前后=水平间距、上下=垂直间距）。真机上下队形请说「以X号机为中心排成上下队形」：按统一椭球高基准算上/下层，先原地调高再平移；面板上下预览仍为演示。硬检查：执行前所有参与机必须在空中且 RTK 固定解（演示模式豁免）；机间 3m 硬停由本页安全监视 + 服务器独立监视双层保障，网页关闭服务器仍会中止。</div>
       </div>
     </div>
 
@@ -852,6 +852,7 @@ function clearAircraftTelemetry(d){
   d.pos=null;
   d.posTime=0;
   d.posTs=0;
+  d.ellAlt=null;
   d.attitude=null;
   d.recentPositions=[];
   mv.dirty=true;
@@ -1046,6 +1047,7 @@ function onPos(d,f){
   if(![lat,lon,alt,yaw].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||
       (Math.abs(lat)<1e-6&&Math.abs(lon)<1e-6)||!noteAircraftTelemetry(d))return;
   d.pos={lat,lon,alt,yaw,sol};
+  if(Number.isFinite(d.ellAlt))d.pos.ellAlt=d.ellAlt; // 最近一次STAT椭球高(统一高程基准/垂直安全距离用)
   d.posTime=Date.now();
   d.posTs=f.length>=7?+f[6]:0;  // 载荷采样时刻(epoch ms), 判数据滞后用
   const recent=(d.recentPositions||[]).filter(point=>d.posTime-point.at<2500);
@@ -1475,9 +1477,11 @@ function onTrk(d,f){
     // 执行期 500ms STAT 轮询据此提频位置(相对高由 POS 基准换算), 防撞滞后 1s→0.5s。
     if(f.length>=17&&isFinite(+f[13])&&isFinite(+f[14])&&Math.abs(+f[13])>1e-6){
       const lat=+f[13],lon=+f[14];
-      if(d.pos&&d.pos.altEll0===undefined)d.pos.altEll0=+f[15]-d.pos.alt; // 首次标定椭球差
-      const alt=d.pos?(+f[15]-(d.pos.altEll0||0)):(+f[15]);
+      d.ellAlt=+f[15]; // 最新椭球高缓存(onPos重建位置对象后仍可挂回)
+      if(d.altEll0===undefined&&d.pos)d.altEll0=+f[15]-d.pos.alt; // 首次标定椭球差(持久在机上, POS刷新不丢)
+      const alt=d.pos&&d.altEll0!==undefined?(+f[15]-d.altEll0):+f[15];
       onPos(d,['POS',String(lat),String(lon),String(alt),f[16],String(d.rtk?d.rtk.sol:0)]);
+      if(d.pos){d.pos.ellAlt=+f[15];if(d.altEll0!==undefined)d.pos.altEll0=d.altEll0;}
       if(f[7])d.trkDetail=f[7];
     }
     delete d.trkPending[f[1]];
@@ -2117,20 +2121,90 @@ function formationWaypoints(origin,spacing,shape,wings,yaw,gap){
     return [[pos.lat,pos.lon,pos.alt],[p.lat,p.lon,h],[p.lat,p.lon,FLEET_REF.height]];
   });
 }
-function makeFormationPlan(center,spacing,speed,shape){
+/* 动态场地（仅AI/语音口令入口）: 以中心机实时位置+机头航向为基准算槽位, 中心机原位悬停不动。
+   前后: 1号=左5m、3号=右5m(机号即角色), 高度保持各机当前相对高, 途中按序错开2m防交叉;
+   上下: 槽位=中心机正上方, 垂直间距按统一椭球高基准(消除各机起飞点地面高差),
+         航迹先原地垂直调高、再水平平移(避免低空斜穿其他飞机); 目标高换算回各机自身相对高。
+   面板预览/喂入等非AI入口仍走上方固定场地/演示分支, 逻辑不变。 */
+function formationWaypointsDynamic(origin,spacing,shape,wings,yaw,gap){
+  const ky=111320,kx=ky*Math.cos(origin.lat*Math.PI/180);
+  if(kx<1000)throw Error('当前纬度超出编队投影范围');
+  if(!Number.isFinite(yaw))throw Error('中心机缺少实时机头航向');
+  const project=p=>({x:(p.lon-origin.lon)*kx,y:(p.lat-origin.lat)*ky});
+  for(const wing of wings)wing.xy=project(wing.pos);
+  const heading=yaw*Math.PI/180;
+  const rx=Math.cos(heading),ry=-Math.sin(heading);
+  if(shape===VERTICAL){
+    const ref=origin.ellAlt;
+    if(!Number.isFinite(ref))throw Error('中心机缺少统一高程基准，请先查询状态标定');
+    for(const w of wings)
+      if(!Number.isFinite(w.pos.ellAlt)||!Number.isFinite(w.pos.altEll0))
+        throw Error(w.d.name+'缺少统一高程基准，请先查询状态标定');
+    // 槽位按机号分配: 机号小=上层、机号大=下层(与演示分支按高排序的口径对应); 中心机在中间层
+    const upI=Math.min(...wings.map(w=>w.d.i));
+    const layers=wings.map(w=>{
+      const hEll=ref+(w.d.i===upI?spacing:-spacing);
+      const h=hEll-w.pos.altEll0; // 目标椭球高 → 该机自身相对高
+      if(h<2)throw Error(w.d.name+'下层目标高度不足2m，请减小垂直间距或先抬升中心机');
+      if(h>500)throw Error(w.d.name+'上层目标高度超500m，请减小垂直间距');
+      return {w,hEll};
+    });
+    // 安全按分层判定: 两翼一上一下垂直差2×间距须≥gap; 各机水平路径不穿其他层悬停机正上方;
+    // 原地升降段与邻机水平距离须≥gap(升降全程可能掠过邻机高度层)
+    for(let i=0;i<layers.length;i++){
+      for(let j=i+1;j<layers.length;j++){
+        if(Math.abs(layers[i].hEll-layers[j].hEll)<gap)
+          throw Error('上下分层垂直间距不足，请增大垂直间距');
+      }
+      const a=layers[i].w;
+      for(const b of wings){
+        if(b===a)continue;
+        if(fbPointSegment(b.xy,a.xy,{x:0,y:0})<gap)
+          throw Error(a.d.name+'平移路径穿过其他飞机上方，请调整站位后再预览');
+        if(Math.hypot(a.xy.x-b.xy.x,a.xy.y-b.xy.y)<gap)
+          throw Error(a.d.name+'与其他飞机水平距离过近，请先拉开站位');
+      }
+    }
+    // 第2点=原地垂直调高(先调高度), 第3点=目标高度水平平移, 第4点=到位
+    return layers.map(({w,hEll})=>{
+      const h=hEll-w.pos.altEll0;
+      return [[w.pos.lat,w.pos.lon,w.pos.alt],[w.pos.lat,w.pos.lon,h],[origin.lat,origin.lon,h],[origin.lat,origin.lon,h]];
+    });
+  }
+  // 槽位按机号分配: 两翼中机号小=左、机号大=右; 与安全检查顺序无关
+  const leftI=Math.min(...wings.map(w=>w.d.i));
+  const slotFor=w=>{const s=w.d.i===leftI?-spacing:spacing;return {x:rx*s,y:ry*s};};
+  const safe=order=>order.every(wing=>fbPointSegment({x:0,y:0},wing.xy,slotFor(wing))>=gap)&&
+    fbRoutesClear(order[0].xy,slotFor(order[0]),order[1].xy,slotFor(order[1]),gap);
+  if(!safe(wings)){
+    wings.reverse();
+    if(!safe(wings))throw Error('当前航迹交叉或离其他飞机太近，请调整站位后再预览');
+  }
+  return wings.map(({d,pos},i)=>{
+    const sl=slotFor({d});
+    const p={lat:origin.lat+sl.y/ky,lon:origin.lon+sl.x/kx};
+    const h=Math.max(pos.alt+2,origin.alt+2)+i*2;
+    return [[pos.lat,pos.lon,pos.alt],[p.lat,p.lon,h],[p.lat,p.lon,pos.alt]];
+  });
+}
+function makeFormationPlan(center,spacing,speed,shape,dynamic=false){
   const fleet=targetDrones();
   if(fleet.length!==3||!fleet.includes(center))throw Error('请在飞行控制区勾选三架飞机（含中心机）');
   if(fleet.some(d=>(d.mode==='sim')!==(center.mode==='sim')))throw Error('请分别编排演示机和真机');
-  if(shape===VERTICAL&&center.mode!=='sim')throw Error('真机尚无经验证的统一高程基准，上下队形仅支持演示');
+  if(shape===VERTICAL&&center.mode!=='sim'&&!dynamic)throw Error('真机上下队形请用AI/语音口令（动态场地）');
   const now=Date.now();
   const origin=fbLivePosition(center,now);
   const att=liveAttitude(center,now);
   if(center.mode!=='sim'&&(center.recentPositions||[]).some(point=>now-point.at<2500&&dist3d(point,origin)>1.5))
     throw Error(center.name+'近期轨迹仍在移动，请先悬停再预览');
-  if(shape===FRONT_BACK&&!att)throw Error(center.name+'缺少实时机头航向');
+  if((shape===FRONT_BACK||dynamic)&&!att)throw Error(center.name+'缺少实时机头航向');
   const wings=fleet.filter(d=>d!==center).map(d=>({d,pos:{...fbLivePosition(d,now)}}));
   const gap=Math.max(3,safetyThreshold())+1;
-  if(shape===FRONT_BACK){
+  if(dynamic){
+    if(!Number.isFinite(spacing)||spacing<5||spacing>100)
+      throw Error(shape===VERTICAL?'请把垂直间距设为 5～100 米':'请把距中心间距设为 5～100 米');
+    if(!Number.isFinite(speed)||speed<0.5||speed>3)throw Error('请把编队速度设为 0.5～3 m/s');
+  }else if(shape===FRONT_BACK){
     // 固定场地: 间距/高度由预设锁定(与载荷一致), 输入框仅作显示
     spacing=FLEET_REF.spacing;
     $('fbSpacing').value=String(spacing);
@@ -2140,16 +2214,21 @@ function makeFormationPlan(center,spacing,speed,shape){
       throw Error('请把距中心间距设为 '+Math.max(8,gap)+'～100 米');
     if(!Number.isFinite(speed)||speed<0.5||speed>3)throw Error('请把编队速度设为 0.5～3 m/s');
   }
-  const points=formationWaypoints(origin,spacing,shape,wings,att?.yaw,gap);
+  const points=dynamic
+    ?formationWaypointsDynamic(origin,spacing,shape,wings,att?.yaw,gap)
+    :formationWaypoints(origin,spacing,shape,wings,att?.yaw,gap);
   const stamp=now.toString(36),prefix=shape===VERTICAL?'ud':'fb';
   const jobs=wings.map(({d,pos},i)=>{
-    const text=points[i].map(([y,x,h])=>
-      [y.toFixed(7),x.toFixed(7),h.toFixed(1),0,0,'-',0,speed,'-','-'].join(',')).join('\n');
+    // 动态场地: 末点机头朝向=中心机航向(载荷到位后闭环转到±5°内), 途中点不指定朝向
+    const text=points[i].map(([y,x,h],k)=>
+      [y.toFixed(7),x.toFixed(7),h.toFixed(1),0,0,
+       dynamic&&k===points[i].length-1?String(Math.round((att.yaw%360+360)%360)):'-',
+       0,speed,'-','-'].join(',')).join('\n');
     const pts=chParseText(text,d.name);
     if(!pts?.length)throw Error(d.name+'航迹或目标高度无效');
     return {d,pts,text,name:prefix+'_'+stamp+'_'+(d.i+1),pos};
   });
-  if(shape===FRONT_BACK){
+  if(shape===FRONT_BACK&&!dynamic){
     // 中心机(通常2号)也飞固定槽位 Slot(2)={27.32,0,7}; 排首位保证同时下发
     const cp=fleetSlotPoint(center.i+1);
     const hc=Math.max(FLEET_REF.height+2,origin.alt+2)+center.i*2;
@@ -2159,8 +2238,8 @@ function makeFormationPlan(center,spacing,speed,shape){
     if(!pts?.length)throw Error(center.name+'航迹或目标高度无效');
     jobs.unshift({d:center,pts,text,name:prefix+'_'+stamp+'_'+(center.i+1),pos:{...origin}});
   }
-  return {center,origin:{...origin},yaw:shape===FRONT_BACK?FLEET_REF.heading:(att?.yaw??null),
-    spacing,speed,shape,jobs,saved:new Set()};
+  return {center,origin:{...origin},yaw:shape===FRONT_BACK&&!dynamic?FLEET_REF.heading:(att?.yaw??null),
+    spacing,speed,shape,dynamic,jobs,saved:new Set()};
 }
 function clearFrontBackDraft(){
   const previous=fbDraft;
@@ -2168,23 +2247,28 @@ function clearFrontBackDraft(){
   $('fbFeed').disabled=true;
   if(previous?.preview===chState.previews){chState.previews=null;mv.dirty=true;}
 }
-function previewFormation(centerIndex,shape){
+function previewFormation(centerIndex,shape,dynamic=false){
   const status=$('fbStatus');
   if(chState.feeding)return '正在喂入航迹，请稍后再预览';
   const center=drones[centerIndex];
   $('fbCenter').value=String(centerIndex);
   clearFrontBackDraft();
   try{
-    const plan=makeFormationPlan(center,Number($('fbSpacing').value),Number($('fmSpd').value),shape);
+    const plan=makeFormationPlan(center,Number($('fbSpacing').value),Number($('fmSpd').value),shape,dynamic);
     plan.preview=plan.jobs.map(({d,pts})=>({name:d.name,color:d.color,pts}));
     fbDraft=plan;
     chState.previews=plan.preview;
     mv.dirty=true;
     const [first,second]=plan.jobs;
+    const dynLeftI=dynamic?Math.min(...plan.jobs.map(j=>j.d.i)):0;
     const roles=shape===VERTICAL?first.d.name+'在上、'+second.d.name+'在下'
+      :dynamic?plan.jobs.map(j=>j.d.name+'→'+(j.d.i===dynLeftI?'左':'右')+'侧位')
+        .concat(center.name+'→原位悬停').join('、')
       :plan.jobs.slice(1).map(j=>j.d.name+'→'+(j.d.i===0?'左':'右')+'槽')
         .concat(center.name+'→中心槽').join('、');
-    const reference=shape===VERTICAL?'（演示）'
+    const reference=shape===VERTICAL
+      ?(dynamic?'（动态场地 以'+center.name+'实时位置为基准 先原地调高再平移 机头'+plan.yaw.toFixed(0)+'° 到位后机头对齐中心机）':'（演示）')
+      :dynamic?'（动态场地 以'+center.name+'实时位置为基准 机头'+plan.yaw.toFixed(0)+'° 到位后各机机头对齐中心机）'
       :'（固定场地 航向'+FLEET_REF.heading+'° 高'+FLEET_REF.height+'m）';
     status.textContent=center.name+'为中心'+reference+'，'+roles+'，间距 '+
       plan.spacing+' 米。已生成 '+plan.jobs.length+' 条航迹预览；喂入后在上方编排区点「执行」（同时执行）。';
@@ -2196,8 +2280,8 @@ function fbValidateForFeed(plan){
   if(fbDraft!==plan||Number($('fbCenter').value)!==plan.center.i||
      Number($('fbSpacing').value)!==plan.spacing||Number($('fmSpd').value)!==plan.speed)
     throw Error('编队参数已更改，请重新预览');
-  const live=makeFormationPlan(plan.center,plan.spacing,plan.speed,plan.shape);
-  const angle=plan.shape===FRONT_BACK?Math.abs((live.yaw-plan.yaw+540)%360-180):0;
+  const live=makeFormationPlan(plan.center,plan.spacing,plan.speed,plan.shape,plan.dynamic);
+  const angle=(plan.shape===FRONT_BACK||plan.dynamic)?Math.abs((live.yaw-plan.yaw+540)%360-180):0;
   if(angle>5||dist3d(live.origin,plan.origin)>1||
      plan.jobs.some((job,i)=>job.d!==live.jobs[i].d||dist3d(job.pos,live.jobs[i].pos)>1))
     throw Error(plan.shape===FRONT_BACK?'中心机站位已变化，请重新预览':'机头朝向或站位已变化，请重新预览');
@@ -2253,6 +2337,16 @@ function confirmFormationFeed(){
   return status.textContent+' 请在弹窗确认喂入。';
 }
 $('fbFeed').onclick=confirmFormationFeed;
+// 上下队形真机前置: 参与机缺椭球高基准时先补发STAT标定(与执行期500ms提频同范式), 请用户稍后重试口令
+function requestEllipsoidCalibration(centerIndex){
+  const ds=[drones[centerIndex],...drones.filter(d=>d.i!==centerIndex&&flightTargets.has(d.i)&&d.mode!=='off')];
+  let asked=0;
+  for(const d of ds){
+    if(d.mode==='sim'||d.mode==='off'||d.pos?.altEll0!==undefined)continue;
+    const rid=nextRid(d);d.trkPending[rid]='STATQ';send(d,'TRK,'+rid+',STAT');asked++;
+  }
+  return asked;
+}
 function relativeFormationCommand(phrase){
   const match=phrase.match(/^(?:嗯|呃|啊|就是|那个)*(?:请|帮我)?(?:以|比)?([一二两三四1-4])号(?:无人机|机器|飞机|文集|机)?(?:为|作(?:为)?)(?:中心|基准|参考)(?:请)?(?:排成|排出|排列成|编成|组成|排)?(前后|上下|垂直)(?:队形|编队|阵型)[啊吧]?$/);
   if(!match)return null;
@@ -2265,8 +2359,13 @@ function relativeFormationSummary({center,shape}){
 }
 function showRelativeFormation(command){
   if($('cfm').classList.contains('show'))return '请先处理当前确认框';
-  const summary=previewFormation(command.center,command.shape);
-  return fbDraft&&fbDraft.center.i===command.center&&fbDraft.shape===command.shape
+  // AI/语音口令命中: 前后/上下队形均走动态场地(中心机实时位置+航向); 上下真机需统一椭球高基准
+  const dynamic=true;
+  const summary=previewFormation(command.center,command.shape,dynamic);
+  if(command.shape===VERTICAL&&/统一高程基准/.test(summary)&&requestEllipsoidCalibration(command.center))
+    return summary+' 已发起高程标定，约2秒后请再说一次口令';
+  return fbDraft&&fbDraft.center.i===command.center&&fbDraft.shape===command.shape&&
+    !!fbDraft.dynamic===dynamic
     ?confirmFormationFeed():relativeFormationSummary(command)+" · "+summary;
 }
 function looksLikeRelativeFormation(phrase){
@@ -3861,7 +3960,8 @@ function safetyThreshold(){return +$('safetyDist').value||2;}
 function dist3d(a,b){
   const dN=(a.lat-b.lat)*111320;
   const dE=(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180);
-  const dH=(a.alt||0)-(b.alt||0);
+  // 垂直分量: 双方都有椭球高时用统一基准(消除各机起飞点地面高差); 否则退回各自相对高(演示/未标定)
+  const dH=(Number.isFinite(a.ellAlt)&&Number.isFinite(b.ellAlt))?(a.ellAlt-b.ellAlt):(a.alt||0)-(b.alt||0);
   return Math.sqrt(dN*dN+dE*dE+dH*dH);
 }
 function taskRunning(d){

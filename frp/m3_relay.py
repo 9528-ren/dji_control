@@ -330,6 +330,8 @@ def observe_up(drone, line):
         if f[0] == "POS" and len(f) >= 6:
             s["lat"] = float(f[1]); s["lon"] = float(f[2]); s["alt"] = float(f[3])
             s["posAt"] = now
+            # POS 由 fleet_telemetry 从 STAT 椭球高(fields[15])生成, 对全部机是统一高程基准
+            s["altEll"] = float(f[3])
         elif f[0] == "FLT" and len(f) >= 2:
             s["flt"] = int(f[1])
         elif f[0] == "RTK" and len(f) >= 3:
@@ -680,7 +682,9 @@ def send_abort(drone, reason):
 def dist3(a, b):
     dN = (a["lat"] - b["lat"]) * 111320.0
     dE = (a["lon"] - b["lon"]) * 111320.0 * math.cos(math.radians(a["lat"]))
-    dU = (a["alt"] or 0) - (b["alt"] or 0)
+    # 垂直分量: 双方都有椭球高时用统一基准(消除各机起飞点地面高差), 否则退回各自相对高
+    ae, be = a.get("altEll"), b.get("altEll")
+    dU = (ae - be) if ae is not None and be is not None else (a["alt"] or 0) - (b["alt"] or 0)
     return math.sqrt(dN * dN + dE * dE + dU * dU)
 
 def needs_rtk(s):
