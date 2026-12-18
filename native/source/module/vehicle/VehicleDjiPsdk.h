@@ -44,7 +44,7 @@ public:
   int64_t FlightControlConfirmLanding(void);
   int64_t FlightControlGoHome(void);
   int64_t EmergencyBrake(void) override;
-  int64_t CancelEmergencyBrake(void) override;
+  int64_t CancelEmergencyBrake(bool force = false) override;
   int64_t FlyToPosition(const S_MaicroPosition &target,
                         float32_t minEnrouteHeight, uint8_t speed);
   uint8_t QueryFlyToMissionState(void) { return s_flyToMissionState; }

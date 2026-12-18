@@ -42,7 +42,7 @@ class YoloTrtDetector : public VisionDetectorBase {
   // PIMPL: 把 yolo::Detector 与 cv 相关成员藏在 .cc, 头文件保持零第三方依赖
   struct Impl;
   std::unique_ptr<Impl> impl_;
-  float conf_ = 0.35f;
+  float conf_ = kMinBoxConfidence;
   float nms_ = 0.45f;
   bool ready_ = false;
   bool registerLabels_ = false;

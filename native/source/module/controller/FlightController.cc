@@ -43,6 +43,7 @@ const char *FlightController::CmdName(FlightCmd cmd) {
   switch (cmd) {
     case FlightCmd::VISUAL_FOLLOW:return "VISUAL_FOLLOW";
     case FlightCmd::VISUAL_FOLLOW_STOP:return "VISUAL_FOLLOW_STOP";
+    case FlightCmd::BOX_MISSION:return "BOX_MISSION";
     case FlightCmd::TAKEOFF:
       return "TAKEOFF";
     case FlightCmd::LANDING:
@@ -137,7 +138,13 @@ int64_t FlightController::Init(VehicleBase *vehicle, const S_FlightConf &conf) {
 }
 
 /// 停止飞行执行线程。析构与 Pipeline 释放阶段都会调用。
-void FlightController::DeInit(void) { follow_.Cancel(); worker_.Stop(); }
+void FlightController::DeInit(void) {
+  follow_.Cancel();
+  box_.Cancel();
+  worker_.Stop();
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  safetyStopPending_ = false;
+}
 
 /**
  * 投递飞行命令(线程安全, 非阻塞), 并**抢占**正在执行的语音脚本。
@@ -170,6 +177,7 @@ bool FlightController::PostCmd(FlightCmd cmd, bool *ignored) {
     }
   }
   if(cmd!=FlightCmd::VISUAL_FOLLOW)follow_.Cancel();
+  if(cmd!=FlightCmd::BOX_MISSION)box_.Cancel();
   trackMission_.Abort();
   if (cmd!=FlightCmd::TRACK_RUN && cmd!=FlightCmd::TRACK_RETURN) MarkTrackInterrupted();
   ++voiceGeneration_;
@@ -208,20 +216,29 @@ void FlightController::Execute(int cmd) {
   MAICRO_INFO("flight cmd %s start", CmdName((FlightCmd)cmd));
   const auto flightCmd = static_cast<FlightCmd>(cmd);
   if(flightCmd!=FlightCmd::VISUAL_FOLLOW && followBusy_.exchange(false)){follow_.Cancel();follow_.ReportStopped();}
+  if(flightCmd!=FlightCmd::BOX_MISSION && boxBusy_.exchange(false)){box_.Cancel();box_.ReportStopped();}
   if (flightCmd == FlightCmd::VOICE_PREPARE || flightCmd == FlightCmd::VOICE_ASCEND ||
       flightCmd == FlightCmd::VOICE_DEPART || flightCmd == FlightCmd::VOICE_FORM_FRONT ||
       flightCmd == FlightCmd::VOICE_FORM_VERTICAL || flightCmd == FlightCmd::VOICE_FORM_ORIGIN ||
       flightCmd == FlightCmd::VOICE_STOP) {
+    struct StopPendingClearGuard {
+      FlightController *self;
+      bool active;
+      ~StopPendingClearGuard() {
+        if (!active) return;
+        std::lock_guard<std::mutex> lock(self->voiceMutex_);
+        if (self->worker_.ExecutingToken() == self->voiceGeneration_) {
+          self->safetyStopPending_ = false;
+        }
+      }
+    } stopGuard{this, flightCmd == FlightCmd::VOICE_STOP};
     voiceScript_.Execute(static_cast<int>(flightCmd));
-    if (flightCmd == FlightCmd::VOICE_STOP) {
-      std::lock_guard<std::mutex> lock(voiceMutex_);
-      if (worker_.ExecutingToken() == voiceGeneration_) safetyStopPending_ = false;
-    }
     return;
   }
   if (!vehicle_->IsFlightCtrlReady()) {
     Notify("飞控模块未初始化, 无法执行");
     if(flightCmd==FlightCmd::VISUAL_FOLLOW){follow_.Cancel();followBusy_=false;follow_.ReportStopped();}
+    if(flightCmd==FlightCmd::BOX_MISSION){box_.Cancel();boxBusy_=false;box_.ReportStopped();}
     if (flightCmd==FlightCmd::TRACK_RUN || flightCmd==FlightCmd::TRACK_RETURN) {
       trackReturnQueued_.store(false); trackRunning_.store(false);
       trackState_.store((int)TrackState::FAILED);
@@ -270,6 +287,10 @@ void FlightController::Execute(int cmd) {
       break;
     case FlightCmd::VISUAL_FOLLOW_STOP:
       ok=true;
+      break;
+    case FlightCmd::BOX_MISSION:
+      ok=box_.Run();
+      {std::lock_guard<std::mutex>l(voiceMutex_);if(worker_.ExecutingToken()==voiceGeneration_)boxBusy_=false;}
       break;
     case FlightCmd::TRACK_STOP:
       ok=trackMission_.Stop();
@@ -1222,8 +1243,8 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "corrupt";
     return -6;
   }
-  if (!conf_.simMode && (!nav.fixed ||
-      (name.compare(0, 3, "ud_") == 0 && !nav.frame.rtkPositionFresh))) {
+  if (!conf_.simMode && (!TrackRtkUsable(nav.frame) ||
+      (name.compare(0, 3, "ud_") == 0 && (!nav.fixed || !nav.frame.rtkPositionFresh)))) {
     MAICRO_WARN("TRACK_START_BLOCKED rtk=%u fresh=%d fleet_height=%d",
                 nav.frame.rtkSolution, nav.frame.rtkSolutionFresh, nav.frame.rtkPositionFresh);
     if (errToken) *errToken = "rtk_not_fixed_or_height_unavailable";
@@ -1444,7 +1465,7 @@ const char *FlightController::RequestVoiceFlight(FlightCmd cmd,
   bool posted = false;
   const char *err = voiceScript_.Request(static_cast<int>(cmd), request, out,
                                          latest, generation, aircraftId, &posted);
-  if (!err && posted) {follow_.Cancel();MarkTrackInterrupted();}
+  if (!err && posted) {follow_.Cancel();box_.Cancel();MarkTrackInterrupted();}
   if (err || !posted) {
     // 回滚: 仅当期间没有别的按键/语音推进过令牌时才退回, 否则会误抹新令牌。
     if (voiceGeneration_ == generation) {
@@ -1471,8 +1492,20 @@ const char *FlightController::RequestVisualFollow(uint64_t epoch,uint64_t id,con
   if(safetyStopPending_)return "stop_pending";
   if(IsTrackRunning())return "busy";
   if(const char*error=follow_.Reserve(epoch,id,settings))return error;
-  followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  followBusy_=true;box_.Cancel();trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
   voiceScript_.MarkInterrupted("VISUAL_FOLLOW");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
+  return nullptr;
+}
+const char *FlightController::RequestVisualFollowAuto(const AutoFollowRequest&request,const FollowSettings&settings){
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if(safetyStopPending_)return "stop_pending";
+  if(IsTrackRunning())return "busy";
+  if(const char*error=follow_.ReserveAuto(request,settings))return error;
+  followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  voiceScript_.MarkInterrupted("VISUAL_FOLLOW_AUTO");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
+  MAICRO_INFO("VISUAL_FOLLOW_V1 auto_queued epoch=%llu id=%llu speed=%.2f goal=%.3f",
+              (unsigned long long)request.epoch,(unsigned long long)request.preferredId,
+              settings.speed,settings.heightFraction);
   return nullptr;
 }
 const char *FlightController::RequestVisualRecon(const ReconRequest&request,const FollowSettings&settings){
@@ -1480,7 +1513,7 @@ const char *FlightController::RequestVisualRecon(const ReconRequest&request,cons
   if(safetyStopPending_)return "stop_pending";
   if(IsTrackRunning())return "busy";
   if(const char*error=follow_.ReserveRecon(request,settings))return error;
-  followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  followBusy_=true;box_.Cancel();trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
   voiceScript_.MarkInterrupted("VOICE_RECON_V1");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
   MAICRO_INFO("VOICE_RECON_V1 queued heading=%.1f speed=%.2f goal=%.3f",request.heading,settings.speed,settings.heightFraction);
   return nullptr;
@@ -1490,6 +1523,49 @@ bool FlightController::RequestVisualFollowStop(){
   if(!followBusy_)return true;
   if(safetyStopPending_)return false;
   follow_.Cancel();++voiceGeneration_;++trackGimbalEpoch_;
+  worker_.Post((int)FlightCmd::VISUAL_FOLLOW_STOP,voiceGeneration_);return true;
+}
+// 找箱拍照全流程请求: 与 RequestVisualRecon 同构 —— 同步预检(Reserve)通过后
+// 才抢占令牌并投递 BOX_MISSION。检测流的启动/状态回调由 VisionFollowBridge 提供。
+const char *FlightController::RequestBoxSearch(const BoxSearchSettings&settings,
+                                               std::function<void()> beginDetection,
+                                               std::function<int()> detectionState){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(safetyStopPending_)return "stop_pending";
+  if(IsTrackRunning()||IsVisualFollowing()||IsBoxSearching())return "busy";
+  if(const char*error=box_.Reserve(settings,std::move(beginDetection),std::move(detectionState)))return error;
+  boxBusy_=true;follow_.Cancel();trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+  voiceScript_.MarkInterrupted("BOX_MISSION");worker_.Post((int)FlightCmd::BOX_MISSION,voiceGeneration_);
+  MAICRO_INFO("BOX_MISSION_V1 queued heading=%.1f limit=%.1f speed=%.2f",settings.heading,settings.limitM,settings.speed);
+  return nullptr;
+}
+bool FlightController::ConfirmBoxSearch(){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(!boxBusy_||box_.Status().state!="WAIT_CONFIRM")return false;
+  box_.Confirm();
+  MAICRO_INFO("BOX_MISSION_V1 operator confirmed, proceeding to approach");
+  return true;
+}
+bool FlightController::PauseBoxSearch(){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(!boxBusy_)return false;
+  if(!box_.Pause())return false;
+  MAICRO_INFO("BOX_MISSION_V1 pause requested");
+  return true;
+}
+bool FlightController::ResumeBoxSearch(){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(!boxBusy_)return false;
+  if(!box_.Resume())return false;
+  MAICRO_INFO("BOX_MISSION_V1 resume requested");
+  return true;
+}
+bool FlightController::RequestBoxSearchStop(){
+  std::lock_guard<std::mutex> lock(voiceMutex_);
+  if(!boxBusy_)return true;
+  if(safetyStopPending_)return false;
+  box_.Cancel();++voiceGeneration_;++trackGimbalEpoch_;
+  // 复用 VISUAL_FOLLOW_STOP 空命令收尾: Execute 开头会清 boxBusy_ 并上报 STOPPED。
   worker_.Post((int)FlightCmd::VISUAL_FOLLOW_STOP,voiceGeneration_);return true;
 }
 }  // namespace maicro

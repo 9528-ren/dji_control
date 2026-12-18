@@ -145,6 +145,8 @@ private:
   std::chrono::steady_clock::time_point lastRtkPush_{};
   // 上次发送 P0/P1 的时刻, 用于 P2 空闲门控(距上次业务发送足够久才发高频)。
   std::chrono::steady_clock::time_point lastBusySend_{};
+  // 上次发送 DET/VDET 的时刻, 防止跟踪模式下高频轮询 FOLLOW_STAT/PING 把框饿死。
+  std::chrono::steady_clock::time_point lastDetSend_{};
   std::mutex sendMutex_;
   std::condition_variable sendCond_;
 

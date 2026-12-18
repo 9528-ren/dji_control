@@ -34,7 +34,8 @@ int YoloTrtDetector::Init(const std::string&engine,const std::string&labels){
     if(rc)MAICRO_WARN("FOLLOW_BACKEND_V1 optional Pilot label registration failed=0x%llx",(unsigned long long)rc);
   }
   char resolved[PATH_MAX];
-  const std::string logical="/home/dji/m3_follow_runtime/current";
+  const char*runtimeRoot=std::getenv("M3_FOLLOW_RUNTIME_ROOT");
+  const std::string logical=(runtimeRoot&&*runtimeRoot)?runtimeRoot:"/home/dji/m3_follow_runtime/current";
   if(!realpath(logical.c_str(),resolved)){MAICRO_ERROR("FOLLOW_BACKEND_V1 runtime not prepared");return -1;}
   const std::string root=resolved,library=root+"/lib/libm3_follow_backend.so";const char*path=library.c_str();
   impl_->library=dlopen(path,RTLD_NOW|RTLD_LOCAL);

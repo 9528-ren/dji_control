@@ -60,7 +60,10 @@ public:
   // PSDK 急停是"闩锁态": 只调 EmergencyBrake 而不调本接口, 飞控会一直禁止
   // 水平摇杆动作(表现为"只能升降、不能前后左右")。任何恢复飞行的路径都必须
   // 先解锁。
-  virtual int64_t CancelEmergencyBrake(void) { return -1; }
+  virtual int64_t CancelEmergencyBrake(bool force = false) {
+    (void)force;
+    return -1;
+  }
   virtual int64_t CancelAutoLanding() { return -1; }
   // Latched from fresh ground telemetry at this flight's takeoff; never an
   // execution-start position or a previous flight's origin.
