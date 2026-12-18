@@ -11,7 +11,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import com.airia.drone.R
-import dji.v5.ux.core.widget.battery.BatteryWidget
 
 /** Presentation/navigation and network RTK lifecycle; audio and MOP stay in the Activity. */
 internal class DiyuPilotUi(private val activity: AppCompatActivity, state: Bundle?) {
@@ -22,6 +21,8 @@ internal class DiyuPilotUi(private val activity: AppCompatActivity, state: Bundl
     private val sdkContent: View = activity.findViewById(R.id.diyu_settings_content)
     private val sections = listOf(
         Section("control", "快捷控制", 0, "控"),
+        Section("track", "航点与轨迹", 0, "迹"),
+        Section("follow", "人员跟踪", 0, "跟"),
         Section("flight", "飞行设置", dji.v5.ux.R.drawable.uxsdk_ic_setting_drone),
         Section("perception", "感知避障设置", dji.v5.ux.R.drawable.uxsdk_ic_setting_obstacl_avoidance),
         Section("remote", "遥控器设置", dji.v5.ux.R.drawable.uxsdk_ic_setting_rc),
@@ -49,13 +50,8 @@ internal class DiyuPilotUi(private val activity: AppCompatActivity, state: Bundl
         }
         null
     }
-    private val rtk = DiyuNetworkRtkAutoStart(activity) { status ->
-        activity.findViewById<TextView>(R.id.diyu_rtk_signal).apply {
-            text = status.text
-            contentDescription = status.description
-            setTextColor(status.color)
-        }
-    }
+    private val topBar = DiyuTopBar(activity, activity.findViewById(R.id.diyu_top_bar))
+    private val rtk = DiyuNetworkRtkAutoStart(activity) { status -> topBar.onNetworkRtkStatus(status) }
 
     init {
         activity.supportActionBar?.hide()
@@ -65,13 +61,10 @@ internal class DiyuPilotUi(private val activity: AppCompatActivity, state: Bundl
         activity.findViewById<View>(R.id.diyu_drawer_close).setOnClickListener { closeDrawer() }
         activity.findViewById<View>(R.id.diyu_drawer_scrim).setOnClickListener { closeDrawer() }
         activity.findViewById<TextView>(R.id.tv_voice_result).setOnClickListener { openSection("log") }
-        // Three independent status items and one overflow button. No full DJI top bar.
+        // Keep the original left-hand MOP badge; only the right-hand items are simplified.
         activity.findViewById<View>(R.id.diyu_rtk_signal).setOnClickListener { openSection("rtk") }
         activity.findViewById<View>(R.id.diyu_rc_signal).setOnClickListener { openSection("remote") }
-        activity.findViewById<BatteryWidget>(R.id.diyu_aircraft_battery).apply {
-            voltageVisibility = false
-            setOnClickListener { openSection("battery") }
-        }
+        activity.findViewById<View>(R.id.diyu_aircraft_battery).setOnClickListener { openSection("battery") }
         val nav = activity.findViewById<LinearLayout>(R.id.diyu_settings_navigation)
         for (section in sections) {
             val item: View = if (section.icon != 0) ImageButton(activity).apply {
@@ -95,6 +88,7 @@ internal class DiyuPilotUi(private val activity: AppCompatActivity, state: Bundl
                 drawer.layoutParams = (drawer.layoutParams as FrameLayout.LayoutParams).apply { this.width = width }
             }
         }
+        topBar.start()
         rtk.start()
         if (sections.none { it.key == selected }) selected = "control"
         // Keep the screen clear after launch; native settings are created only when opened.
@@ -121,6 +115,14 @@ internal class DiyuPilotUi(private val activity: AppCompatActivity, state: Bundl
     }
 
     private fun select(key: String) {
+        if (key == "track") {
+            activity.startActivity(android.content.Intent(activity, M3TrackActivity::class.java))
+            return
+        }
+        if (key == "follow") {
+            activity.startActivity(android.content.Intent(activity, VisualFollowActivity::class.java))
+            return
+        }
         val section = sections.firstOrNull { it.key == key } ?: return
         val manager = activity.supportFragmentManager
         if (manager.isStateSaved) return
@@ -170,6 +172,7 @@ internal class DiyuPilotUi(private val activity: AppCompatActivity, state: Bundl
     fun onSaveInstanceState(state: Bundle) { state.putString("diyu.section", selected); map?.onSaveInstanceState(state) }
     fun onDestroy() {
         rtk.close()
+        topBar.close()
         map?.onDestroy()
     }
 

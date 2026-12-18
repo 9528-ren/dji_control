@@ -29,7 +29,7 @@
     <!-- 设置启动页的 style -->
     <style name="Theme.Pager" parent="Theme.Aipatrol">
         <!-- 设置启动页背景图片 -->
-        <item name="android:windowBackground">@drawable/app_start</item>
+        <item name="android:windowBackground">@drawable/diyu_launch_background</item>
         <!-- 设置背景图片为全屏显示 -->
         <item name="android:windowFullscreen">true</item>
         <!-- 设置导航栏透明 -->

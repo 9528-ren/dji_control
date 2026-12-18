@@ -849,47 +849,18 @@ class RtkSettingsFragment : BaseFragment() {
     }
 
     private fun startCMCCNetworkService(coordinateSystem: CoordinateSystem) {
-        mCMCCRTKManager.stopNetworkRTKService(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() {
-                Log.i(Companion.TAG, "startCMCCNetworkService stop onSuccess :$coordinateSystem")
-                mCMCCRTKManager.startNetworkRTKService(
-                    coordinateSystem,
-                    object : CommonCallbacks.CompletionCallback {
-                        override fun onSuccess() {
-                            Log.i(
-                                Companion.TAG,
-                                "startCMCCNetworkService start onSuccess :$coordinateSystem"
-                            )
-                        }
-
-                        override fun onFailure(error: IDJIError) {
-                            Log.i(
-                                Companion.TAG,
-                                "startCMCCNetworkService start onFailure :$coordinateSystem $error"
-                            )
-                        }
-                    })
-            }
-
-            override fun onFailure(error: IDJIError) {
-                Log.i(
-                    Companion.TAG,
-                    "stopQXNetworkService stop onFailure :$coordinateSystem $error"
-                )
-            }
-        })
+        dji.v5.ux.accessory.RTKUtil.saveRTKCoordinateSystem(
+            RTKReferenceStationSource.NTRIP_NETWORK_SERVICE,coordinateSystem)
+        dji.v5.ux.accessory.RTKServiceCoordinator.start(
+            RTKReferenceStationSource.NTRIP_NETWORK_SERVICE,coordinateSystem,true){ok,detail->
+            Log.i(Companion.TAG,"CMCC coordinated accepted=$ok detail=$detail")
+        }
     }
 
     private fun stopCMCCNetworkService() {
-        mCMCCRTKManager.stopNetworkRTKService(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() {
-                Log.i(Companion.TAG, "stopCMCCNetworkService onSuccess ")
-            }
-
-            override fun onFailure(error: IDJIError) {
-                Log.i(Companion.TAG, "stopCMCCNetworkService onFailure: $error")
-            }
-        })
+        dji.v5.ux.accessory.RTKServiceCoordinator.stop(RTKReferenceStationSource.NTRIP_NETWORK_SERVICE){ok,detail->
+            Log.i(Companion.TAG,"CMCC coordinated stop=$ok detail=$detail")
+        }
     }
 
     @SuppressLint("SetTextI18n")

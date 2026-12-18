@@ -328,6 +328,21 @@ class M3WidgetControlActivity : AppCompatActivity() {
                 detOverlay.update(s)
             }
         })
+        // 任务中点选人员框 → 确认 → 跳跟踪页接管(FOLLOW_START 换目标 + 心跳续租都在跟踪页)。
+        detOverlay.onBoxTap = { b, s ->
+            if (!isFinishing && !isDestroyed) {
+                AlertDialog.Builder(this)
+                    .setTitle("跟踪这个人？")
+                    .setMessage("目标 #${b.id} · 置信度 ${b.conf}%\n确认后进入跟踪页，按当前参数开始跟踪；跟踪中再点其他框可换目标。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("跟踪") { _, _ ->
+                        startActivity(Intent(this, VisualFollowActivity::class.java)
+                            .putExtra("follow_epoch", s.epoch)
+                            .putExtra("follow_id", b.id))
+                    }
+                    .show()
+            }
+        }
 
         // 载荷 1Hz 上报的 RTK 星数与解状态(自旧树移植): 写入顶部状态栏的星数/RTK文本。
         // 语音树的 diyu_rtk_signal 是容器, 文本在子控件 diyu_satellite_count/diyu_rtk_state;

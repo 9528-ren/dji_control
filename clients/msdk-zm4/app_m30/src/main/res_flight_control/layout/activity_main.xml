@@ -1330,16 +1330,6 @@
                 android:scaleType="centerInside"
                 android:src="@drawable/setting_gimbal_nor_ic" />
 
-            <!-- MOP 通信状态标志: 放在 RTK 配置左侧, 与其余图标同规格(50dp/weight=1)保持对齐。
-                 复用 M3EntryStatusView 的四态订阅(未连接/连接中/预热中/已连接), 无需 Activity 加代码。
-                 点击可直接进入妙算3控制页。 -->
-            <com.airia.drone.m3.M3EntryStatusView
-                android:id="@+id/m3_link_flag"
-                android:layout_width="50dp"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:layout_margin="2dp" />
-
             <LinearLayout
                 android:id="@+id/ly_btn_rtk"
                 android:layout_width="50dp"

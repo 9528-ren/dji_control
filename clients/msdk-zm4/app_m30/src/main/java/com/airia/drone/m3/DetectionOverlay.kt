@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
 import java.util.concurrent.atomic.AtomicReference
 
@@ -37,23 +38,29 @@ class DetectionOverlay @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    /** 单个框: 归一化中心式坐标(0~10000) + 类型 + 置信度百分比。 */
+    /** 单个框: 归一化中心式坐标(0~10000) + 类型 + 置信度百分比。
+     *  [id]/[coco] 仅 VDET(跟踪流)有值: id 是跨帧目标号, coco=true 表示 type 为
+     *  COCO 类号(0=人,28=箱), 与 DET 的 DJI 类型(0=Car,3=Person)是两套语义。 */
     data class Box(
         val type: Int,
         val cx: Int,
         val cy: Int,
         val w: Int,
         val h: Int,
-        val conf: Int
+        val conf: Int,
+        val id: Long = 0L,
+        val coco: Boolean = false
     )
 
-    /** 一帧快照。fw/fh 是载荷解码帧尺寸, 用于宽高比换算。 */
+    /** 一帧快照。fw/fh 是载荷解码帧尺寸, 用于宽高比换算。
+     *  [epoch] 仅 VDET 有值: 检测流代号, 点选换目标时随框一起传给跟踪页。 */
     data class Snapshot(
         val frameId: Long,
         val fw: Int,
         val fh: Int,
         val boxes: List<Box>,
-        val atMs: Long
+        val atMs: Long,
+        val epoch: Long = 0L
     )
 
     private val snap = AtomicReference<Snapshot?>(null)
@@ -90,17 +97,25 @@ class DetectionOverlay @JvmOverloads constructor(
         isFocusable = false
     }
 
-    /** 类型 -> 显示名与颜色。与载荷 VisionLabels 常量严格对应。 */
-    private fun labelOf(type: Int): String = when (type) {
+    /** 类型 -> 显示名与颜色。DET 用 DJI 类型(VisionLabels), VDET 用 COCO 类号。 */
+    private fun labelOf(b: Box): String = if (b.coco) {
+        VisualFollowProtocol.label(b.type)
+    } else when (b.type) {
         0 -> "Car"
         1 -> "Truck"
         2 -> "Bus"
         3 -> "Person"
         4 -> "Bicycle"
-        else -> "Obj$type"
+        else -> "Obj${b.type}"
     }
 
-    private fun colorOf(type: Int): Int = when (type) {
+    private fun colorOf(b: Box): Int = if (b.coco) when (b.type) {
+        0 -> Color.rgb(255, 92, 92)      // 人 红
+        28 -> Color.rgb(255, 214, 0)     // 箱子 黄
+        2 -> Color.rgb(81, 214, 156)     // 汽车 绿
+        5, 7 -> Color.rgb(255, 176, 32)  // 公交/卡车 橙
+        else -> Color.rgb(120, 190, 255)
+    } else when (b.type) {
         3 -> Color.rgb(255, 92, 92)      // Person 用红色, 本次重点目标
         0 -> Color.rgb(81, 214, 156)     // Car 绿
         1, 2 -> Color.rgb(255, 176, 32)  // Truck/Bus 橙
@@ -132,6 +147,63 @@ class DetectionOverlay @JvmOverloads constructor(
         removeCallbacks(staleClear)
         snap.set(null)
         postInvalidate()
+    }
+
+    // ---- 点选目标(仅 VDET 人员框): 命中才消费触摸, 否则放行给下层 FPV/按钮 ----
+    /** 主线程回调: 点中一个可跟踪的人员框。由 Activity 设置, 弹确认后跳跟踪页。 */
+    var onBoxTap: ((Box, Snapshot) -> Unit)? = null
+    private var downBox: Box? = null
+    private var downX = 0f
+    private var downY = 0f
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val cb = onBoxTap ?: return false
+        if (!drawEnabled) return false
+        val s = snap.get() ?: return false
+        if (System.currentTimeMillis() - s.atMs > staleMs) return false
+        when (e.action) {
+            MotionEvent.ACTION_DOWN -> {
+                val hit = hitBox(s, e.x, e.y) ?: return false
+                downBox = hit; downX = e.x; downY = e.y
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                val hit = downBox ?: return false
+                downBox = null
+                if (kotlin.math.abs(e.x - downX) > 24f || kotlin.math.abs(e.y - downY) > 24f) return true
+                performClick()
+                cb(hit, s)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> { downBox = null; return true }
+        }
+        return downBox != null
+    }
+
+    override fun performClick(): Boolean { super.performClick(); return true }
+
+    /** 与 onDraw 同一套 letterbox 换算; 重叠时取最小框(与跟踪页 hit 语义一致)。 */
+    private fun hitBox(s: Snapshot, x: Float, y: Float): Box? {
+        if (s.fw <= 0 || s.fh <= 0 || width <= 0 || height <= 0) return null
+        val scale = minOf(width.toFloat() / s.fw, height.toFloat() / s.fh)
+        val drawW = s.fw * scale
+        val drawH = s.fh * scale
+        val offX = (width - drawW) / 2f
+        val offY = (height - drawH) / 2f
+        var best: Box? = null
+        var bestArea = Float.MAX_VALUE
+        for (b in s.boxes) {
+            if (!b.coco || b.type != 0 || b.id <= 0) continue
+            val cx = b.cx / 10000f * s.fw * scale + offX
+            val cy = b.cy / 10000f * s.fh * scale + offY
+            val bw = b.w / 10000f * s.fw * scale
+            val bh = b.h / 10000f * s.fh * scale
+            if (x >= cx - bw / 2f && x <= cx + bw / 2f && y >= cy - bh / 2f && y <= cy + bh / 2f) {
+                val area = bw * bh
+                if (area < bestArea) { bestArea = area; best = b }
+            }
+        }
+        return best
     }
 
     override fun onDetachedFromWindow() {
@@ -173,10 +245,11 @@ class DetectionOverlay @JvmOverloads constructor(
             if (bw <= 1f || bh <= 1f) continue
 
             rect.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f)
-            stroke.color = colorOf(b.type)
+            stroke.color = colorOf(b)
             canvas.drawRect(rect, stroke)
 
-            val text = "${labelOf(b.type)} ${b.conf}%"
+            val text = if (b.coco && b.id > 0) "${labelOf(b)} #${b.id} ${b.conf}%"
+            else "${labelOf(b)} ${b.conf}%"
             val tw = labelText.measureText(text)
             val th = 30f
             // 标签放框上方; 贴顶时改放框内, 避免画到 View 外面看不见
@@ -215,6 +288,41 @@ class DetectionOverlay @JvmOverloads constructor(
                 boxes.add(Box(t, cx, cy, w, h, c))
             }
             return Snapshot(fid, fw, fh, boxes, System.currentTimeMillis())
+        }
+
+        /**
+         * 解析跟踪流的 VDET 行(任务期间载荷抑制 DET, 只发 VDET)。
+         * 格式: VDET,<epoch>,<frame>,<ageMs>,<fw>,<fh>,<n>[,<id>,<klass>,<x>,<y>,<w>,<h>,<conf>]...
+         * 坐标已是 0~10000 中心式, 与 Box 同制。atMs 回拨 ageMs, 让过期判断
+         * 与跟踪页 fresh() 同语义(帧龄+链路延迟一起算)。
+         */
+        fun parseVdet(line: String): Snapshot? {
+            if (!line.startsWith("VDET,")) return null
+            val f = line.split(",")
+            if (f.size < 7) return null
+            val epoch = f[1].trim().toLongOrNull() ?: return null
+            val frame = f[2].trim().toLongOrNull() ?: return null
+            val age = f[3].trim().toLongOrNull() ?: return null
+            val fw = f[4].trim().toIntOrNull() ?: return null
+            val fh = f[5].trim().toIntOrNull() ?: return null
+            val n = f[6].trim().toIntOrNull() ?: return null
+            if (epoch <= 0 || age < 0 || age > 1200 || fw <= 0 || fh <= 0 || n < 0 || n > 32) return null
+            if (f.size != 7 + n * 7) return null
+            val boxes = ArrayList<Box>(n)
+            for (i in 0 until n) {
+                val o = 7 + i * 7
+                val id = f[o].trim().toLongOrNull() ?: return null
+                val klass = f[o + 1].trim().toIntOrNull() ?: return null
+                val cx = f[o + 2].trim().toIntOrNull() ?: return null
+                val cy = f[o + 3].trim().toIntOrNull() ?: return null
+                val w = f[o + 4].trim().toIntOrNull() ?: return null
+                val h = f[o + 5].trim().toIntOrNull() ?: return null
+                val c = f[o + 6].trim().toIntOrNull() ?: return null
+                if (id <= 0 || klass < 0 || klass >= 80 || cx < 0 || cx > 10000 ||
+                    cy < 0 || cy > 10000 || w <= 0 || h <= 0 || c < 0 || c > 100) return null
+                boxes.add(Box(klass, cx, cy, w, h, c, id, true))
+            }
+            return Snapshot(frame, fw, fh, boxes, System.currentTimeMillis() - age, epoch)
         }
     }
 }

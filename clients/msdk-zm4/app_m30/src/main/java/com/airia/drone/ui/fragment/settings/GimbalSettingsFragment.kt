@@ -1,5 +1,6 @@
 package com.airia.drone.ui.fragment.settings
 
+import dji.v5.ux.gimbal.GimbalTaskPriority
 import android.annotation.SuppressLint
 import android.app.ProgressDialog
 import android.os.Bundle
@@ -88,6 +89,7 @@ class GimbalSettingsFragment : BaseFragment() {
                 adapterView: AdapterView<*>?, view: View?,
                 position: Int, l: Long
             ) {
+                if(GimbalTaskPriority.isHeld())return
                 if (!mIsModeClicked) {
                     return
                 }
@@ -116,6 +118,7 @@ class GimbalSettingsFragment : BaseFragment() {
             post { mPitchLimitSwitch?.isChecked = false }
         }
         mPitchLimitSwitch?.setOnCheckedChangeListener(CompoundButton.OnCheckedChangeListener { compoundButton, check ->
+            if(GimbalTaskPriority.isHeld())return@OnCheckedChangeListener
             if (!compoundButton.isPressed) {
                 return@OnCheckedChangeListener
             }
@@ -142,6 +145,7 @@ class GimbalSettingsFragment : BaseFragment() {
         mPitchSmoothStartSeekBar?.setOnSeekBarChangeListener(object :
             SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                if(GimbalTaskPriority.isHeld())return
                 if (!seekBar.isPressed) {
                     return
                 }
@@ -159,6 +163,7 @@ class GimbalSettingsFragment : BaseFragment() {
     private fun initCameraForwardDown() {
         mTvCameraForward = mGimbalSettingView?.findViewById(R.id.camera_forward_down)
         mTvCameraForward?.setOnClickListener {
+            if(GimbalTaskPriority.isHeld())return@setOnClickListener
             GimbalKey.KeyGimbalReset.create()
                 .set(GimbalResetType.PITCH_UP_OR_DOWN_WITH_YAW_CENTER) {
                     Log.i(
@@ -172,6 +177,7 @@ class GimbalSettingsFragment : BaseFragment() {
     private fun initResetGimbal() {
         mTvResetGimbal = mGimbalSettingView?.findViewById(R.id.gimbal_reset)
         mTvResetGimbal?.setOnClickListener {
+            if(GimbalTaskPriority.isHeld())return@setOnClickListener
             GimbalKey.KeyResetControlParameters.create().set(EmptyMsg()) {
                 Log.i(Companion.TAG, "KeyResetControlParameters set error:$it")
             }
@@ -181,10 +187,12 @@ class GimbalSettingsFragment : BaseFragment() {
     private fun initCalibrateGimbal() {
         mTvCalibrationGimbal = mGimbalSettingView?.findViewById(R.id.gimbal_auto_calibrate)
         mTvCalibrationGimbal?.setOnClickListener {
+            if(GimbalTaskPriority.isHeld())return@setOnClickListener
             if (AiriaDroneController.isAircraftConnect()) {
                 AlertDialog.Builder(requireContext(), R.style.myDialogTheme)
                     .setMessage("请确保您的飞机在地面上，并保持水平，按确定后云台将会开始自动校准")
                     .setPositiveButton("确定") { _, _ ->
+                        if(GimbalTaskPriority.isHeld())return@setPositiveButton
                         GimbalKey.KeyGimbalCalibrate.create().set(EmptyMsg(), {
                             Log.i(Companion.TAG, "KeyGimbalCalibrate set success")
                             post { showCalibratingDialog() }

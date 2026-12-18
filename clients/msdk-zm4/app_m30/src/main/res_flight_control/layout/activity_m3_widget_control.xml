@@ -1,24 +1,111 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/diyu_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#060A10" android:keepScreenOn="true">
     <dji.v5.ux.core.widget.fpv.FPVWidget android:id="@+id/widget_m3_fpv" android:layout_width="match_parent" android:layout_height="match_parent" />
-    <!-- 检测框叠加层: 紧跟 FPV 之后, 与它同尺寸, 故覆盖整个画面。
-         放在小地图/HSI/顶栏之前, 保证那些 UI 仍画在框之上不被遮挡。
-         不拦截触摸(clickable/focusable 在代码里置 false)。 -->
+    <!-- 检测框叠加层(自旧版移植): 紧跟 FPV 同尺寸覆盖画面, 不拦截触摸 -->
     <com.airia.drone.m3.DetectionOverlay android:id="@+id/diyu_det_overlay" android:layout_width="match_parent" android:layout_height="match_parent" />
+    <!-- 右侧竖排: 变焦条(居中) + 圆形快门(其侧边下方)。镜头不手动切:
+         倍率1.0=广角流, >1.0 自动切变焦流(代码监听倍率键驱动)。 -->
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end|center_vertical" android:layout_marginEnd="8dp" android:orientation="vertical" android:gravity="center_horizontal">
+        <dji.v5.ux.visualcamera.zoom.FocalZoomWidget android:id="@+id/widget_focal_zoom" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <dji.v5.ux.cameracore.widget.cameracapture.shootphoto.ShootPhotoWidget android:id="@+id/widget_shoot_photo" android:layout_width="64dp" android:layout_height="64dp" android:layout_marginTop="16dp" />
+    </LinearLayout>
     <FrameLayout android:id="@+id/diyu_map_container" android:layout_width="220dp" android:layout_height="140dp" android:layout_gravity="bottom|start" android:layout_marginStart="12dp" android:layout_marginBottom="58dp" android:background="#DD101720" />
     <dji.v5.ux.core.ui.hsi.HSIView android:id="@+id/diyu_hsi" android:layout_width="148dp" android:layout_height="148dp" android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="56dp" />
-    <!-- Only RTK, RC signal, aircraft battery and the overflow menu at the top right. -->
-    <LinearLayout android:id="@+id/diyu_top_bar" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_gravity="top|end" android:orientation="horizontal" android:gravity="center_vertical" android:background="#C0131922" android:paddingStart="8dp">
-        <!-- MOP 通信状态: 放在 RTK 左侧, 一眼可见链路是否可用。
-             复用 M3EntryStatusView 的四态订阅(未连接/连接中/预热中/已连接)+预热倒计时,
-             自行注册监听, 无需 Activity 加代码。顶部栏高 44dp, 故用 30dp 高留边距。 -->
-        <com.airia.drone.m3.M3EntryStatusView android:id="@+id/diyu_mop_flag" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="8dp" android:contentDescription="妙算3通信状态，点击查看链路详情" />
-        <TextView android:id="@+id/diyu_rtk_signal" android:layout_width="100dp" android:layout_height="match_parent" android:gravity="center" android:text="RTK --" android:textSize="14sp" android:textStyle="bold" android:textColor="#B8C3CF" android:contentDescription="RTK状态，点击打开精准定位设置" />
-        <dji.v5.ux.core.widget.remotecontrollersignal.RemoteControllerSignalWidget android:id="@+id/diyu_rc_signal" android:layout_width="64dp" android:layout_height="24dp" android:layout_marginStart="8dp" android:layout_marginEnd="12dp" android:contentDescription="RC信号，点击打开遥控器设置" />
-        <dji.v5.ux.core.widget.battery.BatteryWidget android:id="@+id/diyu_aircraft_battery" android:layout_width="wrap_content" android:minWidth="76dp" android:layout_height="24dp" android:layout_marginEnd="8dp" android:contentDescription="飞行器电池电量，点击打开智能电池信息" />
-        <Button android:id="@+id/diyu_more" android:layout_width="48dp" android:layout_height="match_parent" android:minWidth="0dp" android:minHeight="0dp" android:padding="0dp" android:text="⋯" android:textSize="28sp" android:textColor="#FFFFFF" android:background="#00131922" android:contentDescription="打开控制与设置" />
-    </LinearLayout>
-    <FrameLayout android:id="@+id/diyu_drawer_overlay" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginTop="44dp" android:layout_marginBottom="48dp" android:visibility="gone">
+    <!-- Preserve the left MOP block; keep the aircraft connection text centered when space permits. -->
+    <FrameLayout android:id="@+id/diyu_top_bar"
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:layout_gravity="top" android:layoutDirection="ltr"
+        android:background="#E6181C22">
+        <LinearLayout android:id="@+id/layout_mop_status" android:layout_width="126dp" android:layout_height="match_parent" android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingEnd="6dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/app_name" android:textSize="15sp" android:textStyle="bold" android:textColor="#FFFFFF" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                <View android:id="@+id/view_mop_dot" android:layout_width="5dp" android:layout_height="5dp" android:background="@drawable/bg_m3_legend_dot" />
+                <TextView android:id="@+id/tv_m3_status" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="4dp" android:text="MOP 未连接" android:textSize="10sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView android:id="@+id/diyu_aircraft_connection"
+            android:layout_width="180dp" android:layout_height="match_parent"
+            android:layout_gravity="center" android:gravity="center"
+            android:text="飞行器未连接" android:textColor="#F4F6F8"
+            android:textSize="16sp" android:textStyle="bold"
+            android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+        <LinearLayout android:id="@+id/diyu_right_status"
+            android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:layout_gravity="end" android:orientation="horizontal"
+            android:gravity="center_vertical" android:paddingEnd="4dp">
+            <LinearLayout android:id="@+id/diyu_rtk_signal"
+                android:layout_width="80dp" android:layout_height="match_parent"
+                android:orientation="vertical" android:gravity="center"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="卫星数和RTK定位状态，点击打开精准定位">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="24dp"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <com.airia.drone.m3.DiyuStatusIconView android:id="@+id/diyu_satellite_icon"
+                        android:layout_width="22dp" android:layout_height="22dp"
+                        android:importantForAccessibility="no" />
+                    <TextView android:id="@+id/diyu_satellite_count"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:minWidth="24dp" android:layout_marginStart="4dp"
+                        android:text="0" android:textSize="15sp" android:textStyle="bold"
+                        android:textColor="#FF525E" android:includeFontPadding="false" />
+                </LinearLayout>
+                <TextView android:id="@+id/diyu_rtk_state"
+                    android:layout_width="match_parent" android:layout_height="16dp"
+                    android:gravity="center" android:text="RTK --" android:textSize="10sp"
+                    android:textColor="#FF525E" android:includeFontPadding="false"
+                    android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/diyu_rc_signal"
+                android:layout_width="76dp" android:layout_height="match_parent"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="遥控链路信号强度，点击打开遥控器设置">
+                <com.airia.drone.m3.DiyuStatusIconView android:id="@+id/diyu_rc_icon"
+                    android:layout_width="22dp" android:layout_height="22dp"
+                    android:importantForAccessibility="no" />
+                <TextView android:id="@+id/diyu_rc_value"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp" android:text="RC ×" android:textSize="12sp"
+                    android:textStyle="bold" android:textColor="#FF525E"
+                    android:maxLines="1" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/diyu_aircraft_battery"
+                android:layout_width="132dp" android:layout_height="match_parent"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="电池百分比和电压，点击打开智能电池信息">
+                <com.airia.drone.m3.DiyuStatusIconView android:id="@+id/diyu_battery_icon"
+                    android:layout_width="22dp" android:layout_height="30dp"
+                    android:importantForAccessibility="no" />
+                <LinearLayout android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="match_parent" android:layout_marginStart="5dp"
+                    android:orientation="vertical" android:gravity="center_vertical">
+                    <TextView android:id="@+id/diyu_battery_percent"
+                        android:layout_width="match_parent" android:layout_height="21dp"
+                        android:gravity="center_vertical" android:text="--%" android:textSize="14sp"
+                        android:textStyle="bold" android:textColor="#F4F6F8"
+                        android:maxLines="1" android:includeFontPadding="false" />
+                    <TextView android:id="@+id/diyu_battery_voltage"
+                        android:layout_width="match_parent" android:layout_height="16dp"
+                        android:gravity="center_vertical" android:text="--V" android:textSize="11sp"
+                        android:textColor="#F4F6F8" android:maxLines="1" android:includeFontPadding="false" />
+                </LinearLayout>
+            </LinearLayout>
+            <View android:layout_width="1dp" android:layout_height="24dp"
+                android:layout_marginStart="3dp" android:layout_marginEnd="7dp"
+                android:background="#55A9B2BD" />
+            <ImageButton android:id="@+id/diyu_more"
+                android:layout_width="44dp" android:layout_height="match_parent"
+                android:minWidth="0dp" android:minHeight="0dp" android:padding="10dp"
+                android:src="@drawable/diyu_ic_more" android:scaleType="centerInside"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="打开控制与设置" />
+        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:layout_gravity="bottom" android:background="#334D6478" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/diyu_drawer_overlay" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginTop="48dp" android:layout_marginBottom="48dp" android:visibility="gone">
         <View android:id="@+id/diyu_drawer_scrim" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#33000000" android:clickable="true" />
         <LinearLayout android:id="@+id/diyu_drawer" android:layout_width="600dp" android:layout_height="match_parent" android:layout_gravity="end" android:orientation="vertical" android:background="#F2202630" android:clickable="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp">
@@ -118,7 +205,7 @@
                 android:layout_margin="3dp"
                 android:text="RTK返航" />
         </GridLayout><LinearLayout android:layout_width="match_parent" android:layout_height="1dp"><View android:id="@+id/legend_flight" android:layout_width="1dp" android:layout_height="1dp" /><View android:id="@+id/legend_gimbal" android:layout_width="1dp" android:layout_height="1dp" /><View android:id="@+id/legend_move" android:layout_width="1dp" android:layout_height="1dp" /><View android:id="@+id/legend_home" android:layout_width="1dp" android:layout_height="1dp" /></LinearLayout></LinearLayout></ScrollView>
-                    <ScrollView android:id="@+id/diyu_voice_settings_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"><LinearLayout android:id="@+id/layout_mop_status" android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="12dp"><View android:id="@+id/view_mop_dot" android:layout_width="6dp" android:layout_height="6dp" android:background="@drawable/bg_m3_legend_dot" /><TextView android:id="@+id/tv_m3_status" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="8dp" android:gravity="center_vertical" android:text="MOP 未连接" android:textSize="13sp" android:textColor="#FFFFFF" /></LinearLayout><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="点击引擎按钮切换识别引擎；长按设置本机编号。" android:textSize="14sp" android:textColor="#BBC3CF" android:padding="12dp" /><Button android:id="@+id/btn_voice_engine" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="引擎:SenseVoice" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_voice_load" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="加载模型" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_voice_highrisk" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="飞往目标语音授权:关" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_detect" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="目标检测:关" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_map" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="建图:关" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_map_save" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="保存地图" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_connect" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="连接 MOP" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_disconnect" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="断开 MOP" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_heartbeat" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="启动监测" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_track" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="航迹" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_upgrade" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="升级载荷" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_float" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="浮窗模式" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_back" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="返回" android:textSize="13sp" android:textColor="#FFFFFF" /><TextView android:id="@+id/tv_m3_status_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#BEC7D4" android:textSize="12sp" android:padding="12dp" /></LinearLayout></ScrollView>
+                    <ScrollView android:id="@+id/diyu_voice_settings_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"><TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="点击引擎按钮切换识别引擎；长按设置本机编号。机号(网页控制)决定网页按几号机操控本机。" android:textSize="14sp" android:textColor="#BBC3CF" android:padding="12dp" /><Button android:id="@+id/btn_voice_engine" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="引擎:SenseVoice" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_bridge_drone" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="机号(网页控制):1 号" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_voice_load" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="加载模型" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_voice_highrisk" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="飞往目标语音授权:关" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_detect" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="目标检测:关" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_map" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="建图:关" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_map_save" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="保存地图" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_connect" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="连接 MOP" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_disconnect" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="断开 MOP" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_heartbeat" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="启动监测" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_track" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="航迹" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_upgrade" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="升级载荷" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_float" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="浮窗模式" android:textSize="13sp" android:textColor="#FFFFFF" /><Button android:id="@+id/btn_m3_back" style="@style/M3ActionButton" android:layout_width="match_parent" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="返回" android:textSize="13sp" android:textColor="#FFFFFF" /><TextView android:id="@+id/tv_m3_status_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#BEC7D4" android:textSize="12sp" android:padding="12dp" /></LinearLayout></ScrollView>
                     <LinearLayout android:id="@+id/diyu_log_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:visibility="gone">
                         <Button android:id="@+id/btn_m3_clear_log" style="@style/M3ActionButton" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_margin="3dp" android:minWidth="0dp" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="清空日志" android:textSize="13sp" android:textColor="#FFFFFF" />
                         <ScrollView android:id="@+id/scroll_m3_log" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true"><TextView android:id="@+id/tv_m3_log" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="10dp" android:textColor="#CED7E3" android:textSize="12sp" android:fontFamily="monospace" android:textIsSelectable="true" /></ScrollView>
@@ -139,7 +226,7 @@
             android:layout_height="44dp"
             android:layout_margin="3dp"
             android:minWidth="0dp"
-            android:text="AI 规划"
+            android:text="AI 语音"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />
         <ProgressBar android:id="@+id/bar_voice_level" style="?android:attr/progressBarStyleHorizontal" android:layout_width="36dp" android:layout_height="4dp" android:max="100" android:progress="0" android:layout_marginStart="5dp" android:layout_marginEnd="8dp" android:progressTint="#51D69C" />

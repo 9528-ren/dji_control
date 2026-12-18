@@ -1,5 +1,6 @@
 package com.airia.drone.core
 
+import dji.v5.ux.gimbal.GimbalTaskPriority
 import android.graphics.RectF
 import android.util.SparseArray
 import android.widget.TextView
@@ -536,6 +537,9 @@ class AiriaCamera {
 
         @JvmStatic
         fun forceRotateGimbal(absolutePitch: Float) {
+            val routeGimbalGeneration=GimbalTaskPriority.generation()
+            if(GimbalTaskPriority.isHeld())return
+
             Log.i(TAG_2, "云台角度矫正pitch=$absolutePitch")
             if (abs(absolutePitch - AiriaDroneStatus.getDroneStatus().gimbalPitch) < 1) {
                 Log.i(TAG_2, "云台角度无需矫正")
@@ -558,6 +562,7 @@ class AiriaCamera {
                 rotation.pitch = absolutePitch.toDouble()
                 rotation.rollIgnored = true
                 rotation.yawIgnored = true
+                if(GimbalTaskPriority.isHeld() || GimbalTaskPriority.generation()!=routeGimbalGeneration){isRotatingGimbal.set(false);return}
                 GimbalKeyKeyRotateByAngle?.action(rotation, onSuccess = {
                     Log.i(TAG_2, "云台角度矫正pitch=$absolutePitch" + "成功")
                     isRotatingGimbal.set(false)
@@ -570,6 +575,9 @@ class AiriaCamera {
 
         @JvmStatic
         fun rotateGimbal(targetPitch: Float?, targetYaw: Float?, relative: Boolean) {
+            val routeGimbalGeneration=GimbalTaskPriority.generation()
+            if(GimbalTaskPriority.isHeld())return
+
 //            if (AiriaDroneStatus.getDroneStatus().isShootingSinglePhoto) {
 //                Log.i(TAG_2, "正在拍照，不可执行云台角度旋转 p=$targetPitch y=$targetYaw")
 //                return
@@ -610,6 +618,7 @@ class AiriaCamera {
                     rotation.yawIgnored = false
                 }
                 rotation.rollIgnored = true
+                if(GimbalTaskPriority.isHeld() || GimbalTaskPriority.generation()!=routeGimbalGeneration){isRotatingGimbal.set(false);return}
                 GimbalKeyKeyRotateByAngle.action(rotation, onSuccess = {
                     Log.i(TAG_2, "云台角度矫正pitch=$targetPitch yaw=$targetYaw" + "执行成功")
                     isRotatingGimbal.set(false)
@@ -634,6 +643,9 @@ class AiriaCamera {
             relative: Boolean,
             tolerance: Float
         ): String? {
+            val routeGimbalGeneration=GimbalTaskPriority.generation()
+            if(GimbalTaskPriority.isHeld())return "航线任务正在控制云台"
+
             var yawErrorDes: String? = null
             var errorDes: String? = "云台调整失败"
             if (!gimbalConnect) {
@@ -689,6 +701,7 @@ class AiriaCamera {
                     }
                 }
                 rotation.rollIgnored = true
+                if(GimbalTaskPriority.isHeld() || GimbalTaskPriority.generation()!=routeGimbalGeneration){isRotatingGimbal.set(false);return "航线任务正在控制云台"}
                 GimbalKeyKeyRotateByAngle.action(rotation, onSuccess = {
                     Log.i(TAG_2, "云台角度矫正pitch=$targetPitch yaw=$targetYaw 发送成功")
                     completableFuture.complete(null)
@@ -744,6 +757,9 @@ class AiriaCamera {
             relative: Boolean,
             tolerance: Float
         ): String? {
+            val routeGimbalGeneration=GimbalTaskPriority.generation()
+            if(GimbalTaskPriority.isHeld())return "航线任务正在控制云台"
+
             var errorDes: String? = "云台调整失败"
             if (!gimbalConnect) {
                 errorDes = "云台未连接"
@@ -846,6 +862,7 @@ class AiriaCamera {
 
                     }
                     rotation.rollIgnored = true
+                    if(GimbalTaskPriority.isHeld() || GimbalTaskPriority.generation()!=routeGimbalGeneration){isRotatingGimbal.set(false);return "航线任务正在控制云台"}
                     GimbalKeyKeyRotateByAngle.action(rotation, onSuccess = {
                         Log.i(
                             TAG_2,
@@ -1018,6 +1035,9 @@ class AiriaCamera {
             targetYaw: Float?,
             ignoreVelocity: Boolean = false
         ) {
+            val routeGimbalGeneration=GimbalTaskPriority.generation()
+            if(GimbalTaskPriority.isHeld())return
+
             if (!gimbalConnect) {
                 Log.e(TAG_2, "Speed云台角度矫正 云台未连接")
                 return
@@ -1039,6 +1059,7 @@ class AiriaCamera {
                 rotation.roll = 0.0
                 rotation.ctrlInfo = CtrlInfo()
                 // 单位：0.1度/秒，范围：[-359.9, 359.9]
+                if(GimbalTaskPriority.isHeld() || GimbalTaskPriority.generation()!=routeGimbalGeneration){isRotatingGimbal.set(false);return}
                 GimbalKeyKeyRotateBySpeed?.action(rotation, onSuccess = {
                     Log.i(TAG_2, "Speed云台角度矫正pitch=$targetPitch yaw=$targetYaw" + "成功")
                     isRotatingGimbal.set(false)
@@ -3526,6 +3547,9 @@ class AiriaCamera {
 
         @JvmStatic
         fun resetGimbalDown() {
+            val routeGimbalGeneration=GimbalTaskPriority.generation()
+            if(GimbalTaskPriority.isHeld())return
+
             if (abs(AiriaDroneStatus.getDroneStatus().gimbalPitch + 90) < 3) {
                 return
             }
@@ -3536,6 +3560,7 @@ class AiriaCamera {
             rotation.pitch = -90.0
             rotation.rollIgnored = true
             rotation.yawIgnored = true
+            if(GimbalTaskPriority.isHeld() || GimbalTaskPriority.generation()!=routeGimbalGeneration){isRotatingGimbal.set(false);return}
             GimbalKeyKeyRotateByAngle?.set(rotation, {
                 Log.d(TAG, "收到回复->" + des + "执行成功")
             }) {

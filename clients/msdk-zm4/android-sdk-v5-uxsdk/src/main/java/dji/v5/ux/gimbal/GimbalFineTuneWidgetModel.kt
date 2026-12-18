@@ -41,6 +41,7 @@ open class GimbalFineTuneWidgetModel constructor(
     }
 
     fun fineTunePosture(axis: PostureFineTuneAxis, value: Double): Completable {
+        if(GimbalTaskPriority.isHeld())return Completable.error(IllegalStateException("航线任务正在控制云台"))
         return djiSdkModel.performActionWithOutResult(
             KeyTools.createKey(GimbalKey.KeyFineTunePosture, gimbalIndex),
             FineTunePostureMsg(axis, value)

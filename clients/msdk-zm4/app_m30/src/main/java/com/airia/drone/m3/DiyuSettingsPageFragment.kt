@@ -1,5 +1,6 @@
 package com.airia.drone.m3
 
+import dji.v5.ux.accessory.RTKServiceCoordinator
 import android.os.Bundle
 import android.graphics.Color
 import android.view.LayoutInflater
@@ -15,6 +16,15 @@ import dji.v5.ux.core.ui.setting.ui.MenuFragmentFactory
 
 /** Public no-arg constructor and child FragmentManager make Android process restoration safe. */
 class DiyuSettingsPageFragment : Fragment(), FragmentManager.OnBackStackChangedListener {
+    private var networkStatus:TextView?=null
+    private val networkListener:(RTKServiceCoordinator.Status)->Unit={value->
+        activity?.runOnUiThread{
+            networkStatus?.text=value.text
+            childFragmentManager.findFragmentById(dji.v5.ux.R.id.fragment_content)?.view
+                ?.findViewById<dji.v5.ux.accessory.RTKWidget>(dji.v5.ux.R.id.rtk_widget)
+                ?.rtkTypeSwitchWidget?.refreshSavedCoordinate()
+        }
+    }
     private var header: TextView? = null
     private var childHeader: View? = null
 
@@ -38,6 +48,11 @@ class DiyuSettingsPageFragment : Fragment(), FragmentManager.OnBackStackChangedL
                     DiyuNetworkRtkAutoStart.setEnabled(context, checked)
                 }
             }, LinearLayout.LayoutParams(-1, (48 * density).toInt()))
+        }
+        if(arguments?.getString("section")=="rtk"){
+            networkStatus=TextView(context).apply{text="等待网络RTK状态";textSize=12f;setTextColor(Color.WHITE);setPadding((16*density).toInt(),0,(12*density).toInt(),0)}
+            layout.addView(networkStatus,LinearLayout.LayoutParams(-1,-2))
+            RTKServiceCoordinator.addStatusListener(networkListener)
         }
         header = TextView(context).apply {
             textSize = 15f; setTextColor(Color.WHITE)
@@ -95,7 +110,7 @@ class DiyuSettingsPageFragment : Fragment(), FragmentManager.OnBackStackChangedL
         if (count > 1) header?.text = "‹  " + childFragmentManager.getBackStackEntryAt(count - 1).name.orEmpty()
     }
 
-    override fun onDestroyView() { header = null; childHeader = null; super.onDestroyView() }
+    override fun onDestroyView() { RTKServiceCoordinator.removeStatusListener(networkListener);networkStatus=null;header = null; childHeader = null; super.onDestroyView() }
     override fun onDestroy() {
         childFragmentManager.removeOnBackStackChangedListener(this)
         super.onDestroy()

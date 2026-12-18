@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
+import java.io.File
 import java.net.URI
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
@@ -23,6 +24,12 @@ internal enum class M3AiStep(val label: String) {
     PREPARE("准备（载荷预设）"),
     ASCEND("上升（载荷预设高度）"),
     DEPART("出发（载荷预设目的地）"),
+    FORM_FRONT("切换前后队形"),
+    FORM_VERTICAL("切换上下队形"),
+    FORM_ORIGIN("编队回原点"),
+    RECENTER("云台回中"),
+    PITCH_UP("云台上仰"),
+    PITCH_DOWN("云台下俯"),
     STATUS("查询语音飞行状态")
 }
 
@@ -34,6 +41,12 @@ internal class M3AiPlanner(
 ) {
     private val settings = activity.getSharedPreferences("m3_ai_planner", Context.MODE_PRIVATE)
     private var token = ""
+    private val provisionedAccess by lazy {
+        runCatching { File(activity.filesDir, "m3_ai_access").readText(Charsets.US_ASCII).trim() }
+            .getOrDefault("")
+            .takeIf { it.length in 24..256 && it.all { ch -> ch in '!'..'~' } }
+            .orEmpty()
+    }
     private var endpoint = settings.getString("endpoint", "https://$SERVER_HOST") ?: "https://$SERVER_HOST"
 
     fun show(initialText: String = "") {
@@ -55,7 +68,7 @@ internal class M3AiPlanner(
             hint = "规划服务 HTTPS 地址"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine()
-            setText(endpoint)
+            setText(if (provisionedAccess.isNotEmpty()) "https://$SERVER_HOST" else endpoint)
         }
         val secret = EditText(activity).apply {
             hint = "大模型访问令牌"
@@ -67,7 +80,12 @@ internal class M3AiPlanner(
         val status = TextView(activity)
         val generate = Button(activity).apply { text = "生成计划" }
         val next = Button(activity).apply { text = "确认下一步" }
-        listOf(phrase, address, secret, generate, status, next).forEach { content.addView(it) }
+        content.addView(phrase)
+        if (provisionedAccess.isEmpty()) {
+            content.addView(address)
+            content.addView(secret)
+        }
+        listOf(generate, status, next).forEach { content.addView(it) }
         val dialog = AlertDialog.Builder(activity)
             .setTitle("AI 任务规划 · $targetAtOpen")
             .setView(ScrollView(activity).apply { addView(content) })
@@ -205,8 +223,11 @@ internal class M3AiPlanner(
             connection.readTimeout = 45000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
-            if (access.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $access")
-            val body = JSONObject().put("text", phrase).toString().toByteArray(Charsets.UTF_8)
+            val supplied = if (base.host == SERVER_HOST && (base.port == -1 || base.port == 443) && access.isEmpty()) provisionedAccess else access
+            if (supplied.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $supplied")
+            // Reuse the shared action vocabulary and validate each step against the App enum.
+            val body = JSONObject().put("text", phrase).put("surface", "web")
+                .toString().toByteArray(Charsets.UTF_8)
             connection.setFixedLengthStreamingMode(body.size)
             connection.outputStream.use { it.write(body) }
             val code = connection.responseCode
@@ -232,8 +253,12 @@ internal class M3AiPlanner(
                 ?: throw PlanRequestException("服务返回的计划格式无效。")
             if (steps.length() > 6) throw PlanRequestException("服务返回的步骤过多。")
             val plan = List(steps.length()) { index ->
-                M3AiStep.values().firstOrNull { it.name == steps.opt(index) }
-                    ?: throw PlanRequestException("服务返回了未知的计划步骤。")
+                val action = steps.optString(index)
+                if (action.startsWith("CH_")) {
+                    throw PlanRequestException("航迹编排请在网页的任务编排面板中确认。")
+                }
+                M3AiStep.values().firstOrNull { it.name == action }
+                    ?: throw PlanRequestException("服务返回了本机不支持的计划步骤。")
             }
             if (note.isNotBlank()) return emptyList<M3AiStep>() to note
             return plan to if (plan.isEmpty()) "没有可提交的阶段。" else ""

@@ -46,6 +46,7 @@ open class GimbalSettingWidgetModel constructor(
     }
 
     fun resetGimbal(): Completable {
+        if(GimbalTaskPriority.isHeld())return Completable.error(IllegalStateException("航线任务正在控制云台"))
         return djiSdkModel.performActionWithOutResult(
             KeyTools.createKey(GimbalKey.KeyRestoreFactorySettings, gimbalIndex),
             EmptyMsg()
@@ -53,6 +54,7 @@ open class GimbalSettingWidgetModel constructor(
     }
 
     fun calibrateGimbal(): Completable {
+        if(GimbalTaskPriority.isHeld())return Completable.error(IllegalStateException("航线任务正在控制云台"))
         return djiSdkModel.performActionWithOutResult(
             KeyTools.createKey(GimbalKey.KeyGimbalCalibrate, gimbalIndex),
             EmptyMsg()

@@ -13,8 +13,6 @@ internal class VoiceInputGain {
     companion object {
         private const val TARGET_PEAK = 8000.0f
         private const val PEAK_SMOOTH = 0.15f
-        private const val SOFT_CLIP_START = 26000.0
-        private const val SOFT_CLIP_RANGE = 32767.0 - SOFT_CLIP_START
     }
 
     private var peakEstimate = 0.0f
@@ -34,12 +32,9 @@ internal class VoiceInputGain {
     fun applyTo(pcm: ShortArray, start: Int, end: Int) {
         for (index in start until end) {
             val amplified = pcm[index] * factor
-            if (amplified > Short.MAX_VALUE || amplified < Short.MIN_VALUE) clippedSamples++
-            val magnitude = abs(amplified).toDouble()
-            val shaped = if (magnitude > SOFT_CLIP_START) {
-                val compressed = SOFT_CLIP_START +
-                    SOFT_CLIP_RANGE * Math.tanh((magnitude - SOFT_CLIP_START) / SOFT_CLIP_RANGE)
-                Math.copySign(compressed, amplified.toDouble()).toInt().toShort()
+            val shaped = if (amplified > Short.MAX_VALUE || amplified < Short.MIN_VALUE) {
+                clippedSamples++
+                (Math.tanh(amplified / 32768.0) * 32767.0).toInt().toShort()
             } else {
                 amplified.toInt().toShort()
             }

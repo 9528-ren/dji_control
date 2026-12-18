@@ -6,7 +6,7 @@ import java.util.Locale
 /** Deterministic intent extraction, never generates flight-control samples with an LLM. */
 internal object VoiceObjectSearchMatcher {
     data class Command(val aircraft:Int,val heading:Double,val targetClass:Int,val target:String,
-                       val limit:Double=20.0,val speed:Double=0.3,val stop:Boolean=false)
+                       val limit:Double=20.0,val speed:Double=1.0,val stop:Boolean=false)
     data class Result(val command:Command?=null,val error:String?=null)
     // Filled from the same checked-in COCO80 catalogue as the web selector.
     private val catalog = listOf(
@@ -155,7 +155,7 @@ internal object VoiceObjectSearchMatcher {
         val id=candidates.sortedByDescending{it.first.length}.firstOrNull{tail.startsWith(it.first)}?.second
             ?:return fail("目标不在当前COCO类别表内；箱子当前指行李箱")
         val limit=Regex("(?:上限|最多|不超过|范围|距离)([0-9.]+)米").find(s)?.groupValues?.get(1)?.toDoubleOrNull()?:20.0
-        val speed=Regex("速度([0-9.]+)(?:米每秒|m/s)").find(s)?.groupValues?.get(1)?.toDoubleOrNull()?:0.3
+        val speed=Regex("速度([0-9.]+)(?:米每秒|m/s)").find(s)?.groupValues?.get(1)?.toDoubleOrNull()?:1.0
         if(!limit.isFinite()||!speed.isFinite()||limit<5||limit>100||speed<0.2||speed>2)return fail("搜索距离须为5至100米，速度0.2至2米/秒")
         return Result(Command(calls.single(),heading,id,catalog[id].second,limit,speed))
     }

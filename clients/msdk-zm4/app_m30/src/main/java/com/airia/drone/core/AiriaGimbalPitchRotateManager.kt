@@ -1,5 +1,6 @@
 package com.airia.drone.core
 
+import dji.v5.ux.gimbal.GimbalTaskPriority
 import android.os.Handler
 import android.os.HandlerThread
 import com.airia.drone.data.AiriaDroneStatus
@@ -47,6 +48,8 @@ class AiriaGimbalPitchRotateManager {
     private var mHandlerThread: HandlerThread? = null
     private var mHandler: Handler? = null
 
+    private data class Target(val value:Float?,val generation:Long)
+    private var targetGeneration=0L
     private var mPreferGimbalPitch: Float? = null
     private var mStopRotateBySpeed = false
 
@@ -56,6 +59,9 @@ class AiriaGimbalPitchRotateManager {
         mHandlerThread!!.start()
         mHandler = Handler(mHandlerThread!!.looper) {
             if (it.what == WHAT_ROTATE) {
+                if(GimbalTaskPriority.isHeld() || targetGeneration!=GimbalTaskPriority.generation()){
+                    mPreferGimbalPitch=null;return@Handler true
+                }
                 if (mPreferGimbalPitch == null) {
                     return@Handler true
                 }
@@ -93,7 +99,12 @@ class AiriaGimbalPitchRotateManager {
                     mPreferGimbalPitch = null
                     return@Handler true
                 }
-                mPreferGimbalPitch = it.obj as Float?
+                val target=it.obj as? Target ?: return@Handler true
+                if(GimbalTaskPriority.isHeld() || target.generation!=GimbalTaskPriority.generation()){
+                    mPreferGimbalPitch=null;return@Handler true
+                }
+                targetGeneration=target.generation
+                mPreferGimbalPitch = target.value
                 Log.i(TAG, "rotate by speed, prefer update: " + mPreferGimbalPitch)
 
                 if (mPreferGimbalPitch != null) {
@@ -167,7 +178,7 @@ class AiriaGimbalPitchRotateManager {
                 removeMessages(WHAT_ROTATE)
             }
             removeMessages(WHAT_UPDATE_TARGET)
-            obtainMessage(WHAT_UPDATE_TARGET, target).sendToTarget()
+            obtainMessage(WHAT_UPDATE_TARGET, Target(target,GimbalTaskPriority.generation())).sendToTarget()
         }
     }
 

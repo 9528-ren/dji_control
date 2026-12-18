@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal object VoiceToneMatcher {
     private val cache = ConcurrentHashMap<Char, String>()
     fun literalText(raw: String): String = Regex(
-        "(yi|yao|er|liang|san|zhun|bei|chu|fa|fan|hang|hao|ji)[1-5](?![a-z0-9])",
+        "(yi|yao|er|liang|san|zhun|bei|chu|fa|fan|hang|hao|ji|qian|hou|shang|xia|yuan|dian|ting|zhi)[1-5](?![a-z0-9])",
         RegexOption.IGNORE_CASE
     ).replace(raw) { it.value.dropLast(1) }
     // Core words also work when Android ICU is unavailable. Different tones share a key.
@@ -26,6 +26,24 @@ internal object VoiceToneMatcher {
         add("hang", "航杭夯沆")
         add("hao", "号號好浩豪毫郝耗")
         add("ji", "机機鸡雞基几幾级級及即己纪紀记記计計技季际際")
+        add("qian", "前千牵牽签簽钱錢潜潛浅淺遣欠倩歉")
+        add("hou", "后後侯喉猴吼厚候")
+        add("shang", "上商伤傷赏賞尚")
+        add("xia", "下虾蝦霞峡峽侠俠夏厦廈吓嚇")
+        add("yuan", "原元圆圓园園源缘緣远遠院愿願怨")
+        add("dian", "点點典碘电電店甸垫墊颠顛")
+        add("ting", "停听聽厅廳亭庭挺艇")
+        add("zhi", "止只指纸紙之知支直值执執志至治制智置致")
+        // Unsupported numbered addresses must be rejected as such, rather
+        // than accidentally becoming an unaddressed broadcast formation.
+        add("ling", "零〇")
+        add("si", "四肆")
+        add("wu", "五伍")
+        add("liu", "六陆陸")
+        add("qi", "七柒")
+        add("ba", "八捌")
+        add("jiu", "九玖")
+        add("shi", "十拾")
     }
 
     private fun latin(raw: String): String = Normalizer.normalize(
@@ -59,6 +77,8 @@ internal object VoiceToneMatcher {
         }
         return out
     }
+
+    internal fun syllables(raw: String): List<String> = tokens(raw)
 
     fun same(a: String, b: String): Boolean {
         val left=tokens(a)

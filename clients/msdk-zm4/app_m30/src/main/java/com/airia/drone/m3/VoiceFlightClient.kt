@@ -10,7 +10,7 @@ import java.util.UUID
 /** Send immediately; matching server events provide progress without STATUS polling. */
 internal class VoiceFlightClient(private val report: (String) -> Unit) {
     private class Pending(val action: VoiceFlightAction, val id: String, val deadline: Long,
-        val onComplete: ((Boolean, String) -> Unit)?) {
+        val complete: ((Boolean, String) -> Unit)?) {
         var stage = ""
     }
     private val main = Handler(Looper.getMainLooper())
@@ -25,20 +25,38 @@ internal class VoiceFlightClient(private val report: (String) -> Unit) {
         }
     }
 
-    @Synchronized fun submit(action: VoiceFlightAction, role: Int? = null,
-                             onComplete: ((Boolean, String) -> Unit)? = null) {
-        if (disposed) return
+    @Synchronized fun isStopPending(): Boolean = pending?.action == VoiceFlightAction.STOP
+
+    @Synchronized fun submit(action: VoiceFlightAction, aircraftId: Int = 0,
+                             complete: ((Boolean, String) -> Unit)? = null): Boolean {
+        if (disposed) return false
+        if ((action.isFormation || action==VoiceFlightAction.DEPART) && aircraftId !in 1..3) {
+            report("请先设置本机编号1号、2号或3号")
+            return false
+        }
+        val previous = pending
+        if (previous?.action == VoiceFlightAction.STOP && action != VoiceFlightAction.STOP) {
+            report("停止请求尚未确认，暂不发送新的飞行动作")
+            return false
+        }
+        if (previous?.action?.isFormation == true && action != VoiceFlightAction.STOP) {
+            report("本次变阵尚未确认到位；可说停止中断")
+            return false
+        }
         main.removeCallbacksAndMessages(null)
-        pending?.onComplete?.let { callback -> main.post { callback(false, "已由新的飞行指令接替") } }
+        previous?.complete?.let { callback -> main.post { callback(false, "已由新的飞行指令接替") } }
         val active = Pending(action, UUID.randomUUID().toString().replace("-", ""),
-            SystemClock.elapsedRealtime() + if (action == VoiceFlightAction.PREPARE) 110_000 else 55_000, onComplete)
+            SystemClock.elapsedRealtime() + if (action == VoiceFlightAction.PREPARE) 110_000 else 55_000, complete)
         pending = active
         M3WidgetController.registerVoiceStatusListener(statusListener, true)
         M3WidgetController.setVoiceActionActive(true)
         Log.i("VoiceFlightClient", "submit action=${action.name} id=${active.id} t=${SystemClock.elapsedRealtime()}")
         VoiceLatencyTrace.event("voice.submit action=${action.name} id=${active.id}")
         // This is safe on the keyword audio thread: no UI message is needed to send.
-        val args = listOf(action.name, active.id) + listOfNotNull(role?.toString())
+        if(action==VoiceFlightAction.DEPART)
+            Log.i("VoiceFlightClient","FLEET_FIXED_REFERENCE_V1 departure role=$aircraftId")
+        val args = listOf(action.name, active.id) +
+            if (action.isFormation || action==VoiceFlightAction.DEPART) listOf(aircraftId.toString()) else emptyList()
         M3WidgetController.sendTrackRequest(M3TrackProtocol.Verb.VOICE_LATEST,
             args, { pending === active }) { result ->
             main.post {
@@ -62,13 +80,14 @@ internal class VoiceFlightClient(private val report: (String) -> Unit) {
                 }, maxOf(0L, active.deadline - SystemClock.elapsedRealtime()))
             }
         }
+        return true
     }
 
     @Synchronized fun close() {
-        val callback = pending?.onComplete
+        val callback = pending?.complete
         pending = null
         main.removeCallbacksAndMessages(null)
-        if (callback != null) main.post { callback(false, "飞行请求已关闭") }
+        callback?.let { main.post { it(false, "飞行请求已关闭") } }
         M3WidgetController.setVoiceActionActive(false)
         M3WidgetController.registerVoiceStatusListener(statusListener, false)
     }
@@ -89,14 +108,10 @@ internal class VoiceFlightClient(private val report: (String) -> Unit) {
         active.stage = stage
         VoiceLatencyTrace.event("voice.status id=${active.id} stage=$stage detail=${fields[3]}")
         when (stage) {
-            "PREPARING", "ASCENDING", "DEPARTING" -> report("${active.action.label}已送达，执行中")
+            "PREPARING", "ASCENDING", "DEPARTING", "FORMING", "HOLDING" -> report("${active.action.label}已送达，执行中")
             "FAILED" -> finish(active, errorMessage(fields[3]))
-            "PREPARED", "READY", "COMPLETE" -> {
-                val expected = when (active.action) {
-                    VoiceFlightAction.PREPARE -> "PREPARED"
-                    VoiceFlightAction.ASCEND -> "READY"
-                    VoiceFlightAction.DEPART -> "COMPLETE"
-                }
+            "PREPARED", "READY", "COMPLETE", "HELD" -> {
+                val expected = active.action.completedStage
                 finish(active, if (stage == expected) active.action.completed else "动作完成状态不符", stage == expected)
             }
             else -> finish(active, "脚本状态异常")
@@ -115,11 +130,25 @@ internal class VoiceFlightClient(private val report: (String) -> Unit) {
         // deadline callbacks check identity, so no new request's callback is erased.
         if (finished) {
             report(message)
-            active.onComplete?.invoke(success, message)
+            active.complete?.invoke(success, message)
         }
     }
 
     private fun errorMessage(code: String): String = when (code) {
+        "badcmd" -> "配套妙算程序不支持本次动作，请更新本次语音编队版本"
+        "formation_busy" -> "变阵进行中，请等待到位或说停止"
+        "formation_role" -> "本机编号无效或本轮编号发生变化，请核对各机编号"
+        "formation_need_depart" -> "请先完成本轮准备、升高和出发，再开始变阵"
+        "formation_reset" -> "本轮变阵已中断，重新落地准备前禁止继续变阵"
+        "formation_sequence" -> "变阵顺序应为前后、上下、原点，请先等上一动作到位"
+        "formation_start" -> "当前位置偏离本阶段起点，变阵已拦截"
+        "formation_rtk" -> "精确编队的RTK位置或固定解未就绪，未继续移动"
+        "fleet_site" -> "当前位置不在本次固定编队演示场地内，出发未执行"
+        "formation_heading" -> "机头偏离本轮参考航向，变阵已停止"
+        "formation_height" -> "下降后高度不足或高度数据无效，变阵已拦截"
+        "formation_corridor", "formation_jump" -> "位置偏离变阵航线或发生跳变，变阵已停止"
+        "stop_pending" -> "停止请求执行中，暂不接受新的飞行动作"
+        "brake_failed" -> "飞控未受理悬停请求，请立即使用遥控器暂停或接管"
         "unknown", "nostore" -> "请更新配套妙算程序"
         "superseded", "interrupted" -> "本次动作已被新指令接替"
         "ground" -> "准备动作需要飞机在地面且电机停止"

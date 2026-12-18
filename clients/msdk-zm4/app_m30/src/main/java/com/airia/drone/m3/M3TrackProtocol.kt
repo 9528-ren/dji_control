@@ -32,6 +32,9 @@ object M3TrackProtocol {
      *                 查询类幂等可重发 1 次; ABORT 幂等且重要, 重发 ≤2 次。
      */
     enum class Verb(val text: String, val expect: Expect, val maxRetry: Int, val label: String) {
+        TASK_START("TASK_START", Expect.SINGLE, 0, "参数化视觉任务"),
+        TASK_SPEED("TASK_SPEED", Expect.SINGLE, 0, "任务调速"),
+        ROI_SET("ROI_SET", Expect.SINGLE, 0, "框选目标区域"),
         FOLLOW_RECON_V2("FOLLOW_RECON_V2", Expect.SINGLE, 0, "移动搜索并跟踪人"),
         FOLLOW_RECON("FOLLOW_RECON", Expect.SINGLE, 0, "语音侦察航迹"),
         FOLLOW_DETECT("FOLLOW_DETECT", Expect.SINGLE, 0, "启动视觉检测"),

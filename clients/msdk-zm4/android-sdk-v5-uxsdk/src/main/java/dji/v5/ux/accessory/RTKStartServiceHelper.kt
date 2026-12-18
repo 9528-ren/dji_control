@@ -132,16 +132,14 @@ object RTKStartServiceHelper {
             return
         }
         LogUtils.i(TAG, "rtkSource=$rtkSource")
-        when (rtkSource) {
-            RTKReferenceStationSource.CUSTOM_NETWORK_SERVICE -> startRtkCustomNetworkService()
-            RTKReferenceStationSource.QX_NETWORK_SERVICE -> startQxRtkService()
-            RTKReferenceStationSource.NTRIP_NETWORK_SERVICE -> startCMCCRtkService()
-            RTKReferenceStationSource.BASE_STATION -> {
-                LogUtils.i(TAG, "D-RTK2 固件底层已实现自动重连，不需要外部手动重连")
-            }
-            else -> {
-                LogUtils.e(TAG, "UnKnown rtkSource:$rtkSource")
-            }
+        val selected=rtkSource
+        setStartRTKState(true)
+        RTKServiceCoordinator.start(selected,force=isStartByUser,isCurrent={
+            selected==rtkSource && NetworkUtils.isNetworkAvailable() && !isChannelB()
+        }) {ok,detail->
+            setStartRTKState(false);isHasStartRTK.set(ok)
+            LogUtils.i(TAG,"RTK_SETTINGS_COORDINATED_V1 source=$selected accepted=$ok detail=$detail")
+            if(!ok && isStartByUser)showToast(detail)
         }
     }
 

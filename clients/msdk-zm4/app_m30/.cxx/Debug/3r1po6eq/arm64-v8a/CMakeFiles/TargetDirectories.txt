@@ -1,0 +1,6 @@
+/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a/CMakeFiles/ztgeography.dir
+/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a/CMakeFiles/pcd_parser.dir
+/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a/CMakeFiles/pcd_compressor.dir
+/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a/CMakeFiles/rtk.dir
+/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a/CMakeFiles/edit_cache.dir
+/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a/CMakeFiles/rebuild_cache.dir

@@ -25,6 +25,9 @@ import dji.v5.network.DJINetworkManager
 import dji.v5.network.IDJINetworkStatusListener
 import dji.v5.utils.common.NetworkUtils
 import dji.v5.ux.accessory.RTKUtil
+import dji.v5.ux.accessory.RTKServiceCoordinator
+import dji.v5.manager.aircraft.rtk.RTKLocationInfoListener
+import dji.sdk.keyvalue.value.rtkmobilestation.RTKPositioningSolution
 
 /** Restores the selected network RTK service using the same saved settings as the DJI RTK page. */
 internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (Status) -> Unit) {
@@ -37,6 +40,17 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
     private var online = false
     private var wasConnected = false
     private var systemState: RTKSystemState? = null
+    private var positioning=RTKPositioningSolution.UNKNOWN
+    private var locationAt=0L
+    private var serviceError=""
+    private val locationListener=RTKLocationInfoListener { info -> dispatch {
+        val next=info.rtkLocation?.positioningSolution ?: RTKPositioningSolution.UNKNOWN
+        locationAt=SystemClock.elapsedRealtime()
+        if(next!=positioning){positioning=next;refresh()}
+    } }
+    private val coordinatorListener:(RTKServiceCoordinator.Status)->Unit={value->dispatch{
+        if(value.source==source){if(value.error)serviceError=value.text;refresh()}
+    }}
     private var source = RTKReferenceStationSource.UNKNOWN
     private var serviceState = RTKServiceState.UNKNOWN
     private var lastStatus: Status? = null
@@ -85,6 +99,8 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
             keys.listen(KeyTools.createKey(FlightControllerKey.KeyAreMotorsOn), this) { _, _ -> dispatch { refresh() } }
             keys.listen(KeyTools.createKey(RemoteControllerKey.KeyRcMachineMode), this) { _, _ -> dispatch { refresh() } }
             center.addRTKSystemStateListener(systemListener)
+            center.addRTKLocationInfoListener(locationListener)
+            RTKServiceCoordinator.addStatusListener(coordinatorListener)
             observe(center.customRTKManager, RTKReferenceStationSource.CUSTOM_NETWORK_SERVICE)
             observe(center.qxrtkManager, RTKReferenceStationSource.QX_NETWORK_SERVICE)
             observe(center.cmccrtkManager, RTKReferenceStationSource.NTRIP_NETWORK_SERVICE)
@@ -104,10 +120,10 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
         val listener = object : INetworkServiceInfoListener {
             override fun onServiceStateUpdate(state: RTKServiceState?) = dispatch {
                 // Other providers must not mark the currently selected service as connected.
-                if (state != null) serviceStates[provider] = state
+                if (state != null) {serviceStates[provider] = state;RTKServiceCoordinator.recordServiceState(provider,state)}
                 if (provider == source && state != null) {
                     serviceState = state
-                    if (isTransportReady()) retryDelay = 20_000L
+                    if (isTransportReady()) { retryDelay = 20_000L;serviceError="" }
                     refresh()
                 }
             }
@@ -115,6 +131,8 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
                 if (provider == source && code != null) {
                     serviceState = RTKServiceState.UNKNOWN
                     serviceStates[provider] = RTKServiceState.UNKNOWN
+                    RTKServiceCoordinator.recordServiceState(provider,RTKServiceState.UNKNOWN)
+                    serviceError="网络RTK错误：${code.description()}"
                     Log.w(TAG, "Network RTK error: $code")
                     refresh()
                 }
@@ -131,6 +149,7 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
         // Discard a stale TRANSMITTING state when the internet connection is lost/restored.
         serviceState = RTKServiceState.UNKNOWN
         serviceStates.clear()
+        RTKServiceCoordinator.clearServiceStates()
         if (available) { nextAttemptAt = 0L; retryDelay = 20_000L }
     }
 
@@ -146,6 +165,8 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
                     source = RTKReferenceStationSource.UNKNOWN
                     serviceState = RTKServiceState.UNKNOWN
                     serviceStates.clear()
+                    RTKServiceCoordinator.clearServiceStates()
+                    positioning=RTKPositioningSolution.UNKNOWN;locationAt=0L
                     generation++
                     nextAttemptAt = 0L
                     quietUntil = 0L
@@ -188,10 +209,13 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
             }
             val ready = isTransportReady()
             when {
-                state.rtkHealthy && (source == RTKReferenceStationSource.BASE_STATION || ready) ->
-                    show("RTK 就绪", "飞行器RTK状态正常", GREEN)
+                state.rtkHealthy && positioning==RTKPositioningSolution.FIXED_POINT &&
+                    locationAt>0 && now-locationAt<5000 &&
+                    (source == RTKReferenceStationSource.BASE_STATION || ready) ->
+                    show("RTK 固定解", "差分服务正常，飞机当前为RTK固定解", GREEN)
                 networkSource && !configured() -> show("RTK 待配置", "请先在精准定位中保存网络RTK配置", AMBER)
-                networkSource && ready -> show("RTK 定位中", "差分服务已连接，等待飞行器RTK定位", AMBER)
+                networkSource && ready -> show("RTK 定位中", "差分服务已连接 · ${positionName()}", AMBER)
+                networkSource && serviceError.isNotEmpty() -> show("RTK 连接失败", serviceError, AMBER)
                 networkSource && !enabled -> show("RTK 未连接", "网络RTK自动连接已关闭，可在精准定位中手动连接", GREY)
                 networkSource -> show("RTK 连接中", "等待网络RTK服务：${serviceState.name}", AMBER)
                 else -> show("RTK 未就绪", "等待RTK差分定位", AMBER)
@@ -216,63 +240,27 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
     private var lastErrorClass = ""
 
     private fun startService() {
-        val provider = source
-        val token = ++generation
-        val manager = when (provider) {
-            RTKReferenceStationSource.CUSTOM_NETWORK_SERVICE -> center.customRTKManager
-            RTKReferenceStationSource.QX_NETWORK_SERVICE -> center.qxrtkManager
-            RTKReferenceStationSource.NTRIP_NETWORK_SERVICE -> center.cmccrtkManager
-            else -> return
-        }
-        val coordinate = if (provider == RTKReferenceStationSource.CUSTOM_NETWORK_SERVICE) null
-            else RTKUtil.getNetRTKCoordinateSystem(provider)
-        if (provider == RTKReferenceStationSource.QX_NETWORK_SERVICE && coordinate == null) {
-            // Reuse the service's own coordinate system instead of inventing a coordinate setting.
-            manager.getNetworkRTKCoordinateSystem(object : CommonCallbacks.CompletionCallbackWithParam<CoordinateSystem> {
-                override fun onSuccess(value: CoordinateSystem?) = dispatch {
-                    if (value != null && validAttempt(token, provider)) reconnect(manager, provider, token, value)
-                }
-                override fun onFailure(error: IDJIError) = dispatch {
-                    Log.w(TAG, "RTK coordinate query failed: $error")
-                }
-            })
-        } else reconnect(manager, provider, token, coordinate)
+        val provider=source
+        serviceError=""
+        val token=++generation
+        RTKServiceCoordinator.start(provider,isCurrent={
+            active && token==generation && source==provider && online &&
+                preferences.getBoolean(ENABLED,true) && systemState?.isRTKEnabled==true &&
+                KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyConnection))==true
+        }) {ok,detail->dispatch{
+            if(active && token==generation && source==provider){
+                if(!ok)serviceError=detail
+                Log.i(TAG,"RTK_AUTO_COORDINATED_V1 accepted=$ok provider=$provider detail=$detail")
+                refresh()
+            }
+        }}
     }
 
-    private fun validAttempt(token: Long, provider: RTKReferenceStationSource): Boolean =
-        active && generation == token && source == provider && online &&
-            preferences.getBoolean(ENABLED, true) && systemState?.isRTKEnabled == true &&
-            !isTransportReady() && NetworkUtils.isNetworkAvailable() &&
-            KeyManager.getInstance().getValue(KeyTools.createKey(RemoteControllerKey.KeyRcMachineMode)) != RCMode.CHANNEL_B &&
-            KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyConnection)) == true
-
-    private fun reconnect(manager: INetworkRTKManager, provider: RTKReferenceStationSource,
-                          token: Long, coordinate: CoordinateSystem?) {
-        if (!validAttempt(token, provider)) return
-        // Reset a failed session once per attempt, never a transmitting session on each timer tick.
-        manager.stopNetworkRTKService(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() = dispatch {
-                if (validAttempt(token, provider)) {
-                    if (provider == RTKReferenceStationSource.CUSTOM_NETWORK_SERVICE) {
-                        val settings = RTKUtil.getRtkCustomNetworkSetting() ?: return@dispatch
-                        if (settings.serverAddress.isNullOrBlank() || (settings.port ?: 0) !in 1..65535) return@dispatch
-                        manager.customNetworkRTKSettings = settings
-                    }
-                    manager.startNetworkRTKService(coordinate, object : CommonCallbacks.CompletionCallback {
-                        override fun onSuccess() = dispatch {
-                            // The actual service/aircraft callbacks, rather than this return, drive the indicator.
-                            Log.i(TAG, "rtk.auto.request.accepted provider=${provider.name}")
-                        }
-                        override fun onFailure(error: IDJIError) = dispatch {
-                            Log.w(TAG, "Network RTK start failed: $error")
-                        }
-                    })
-                }
-            }
-            override fun onFailure(error: IDJIError) = dispatch {
-                Log.w(TAG, "Network RTK reset failed: $error")
-            }
-        })
+    private fun positionName()=when(positioning){
+        RTKPositioningSolution.FIXED_POINT->"固定解，等待健康状态确认"
+        RTKPositioningSolution.FLOAT->"浮点解，等待收敛"
+        RTKPositioningSolution.SINGLE_POINT->"单点解，等待差分定位"
+        else->"等待有效定位数据"
     }
 
     private fun configured(): Boolean = when (source) {
@@ -281,15 +269,12 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
             settings != null && !settings.serverAddress.isNullOrBlank() &&
                 (settings.port ?: 0) in 1..65535
         }
-        RTKReferenceStationSource.NTRIP_NETWORK_SERVICE -> RTKUtil.getNetRTKCoordinateSystem(source) != null
+        RTKReferenceStationSource.NTRIP_NETWORK_SERVICE -> true // Coordinator resolves and persists the first-use coordinate.
         RTKReferenceStationSource.QX_NETWORK_SERVICE -> true // Existing activated DJI service/account.
         else -> false
     }
 
-    private fun isTransportReady() = serviceState.name in setOf(
-        "TRANSMITTING", "RTCM_CONNECTED", "RTCM_NORMAL", "RTCM_USER_HAS_ACTIVATE",
-        "RTCM_USER_ACCOUNT_EXPIRES_SOON", "RTCM_USE_DEFAULT_MOUNT_POINT"
-    )
+    private fun isTransportReady()=RTKServiceCoordinator.isTransmitting(serviceState)
 
     private fun show(text: String, description: String, color: Int) {
         val status = Status(text, description, color)
@@ -316,7 +301,9 @@ internal class DiyuNetworkRtkAutoStart(context: Context, private val render: (St
             catch (error: Exception) { Log.w(TAG, "Network listener cleanup failed", error) }
             networkRegistered = false
         }
-        try { center.removeRTKSystemStateListener(systemListener) }
+        try { center.removeRTKSystemStateListener(systemListener)
+            center.removeRTKLocationInfoListener(locationListener)
+            RTKServiceCoordinator.removeStatusListener(coordinatorListener) }
         catch (error: Exception) { Log.w(TAG, "RTK listener cleanup failed", error) }
         services.forEach { (manager, listener) ->
             try { manager.removeNetworkRTKServiceInfoListener(listener) }

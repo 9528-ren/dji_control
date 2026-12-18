@@ -1,0 +1,49 @@
+{
+  "buildFiles": [
+    "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/home/sura/Android/Sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/home/sura/Android/Sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "pcd_parser::@6890427a1f51a3e7e1df": {
+      "artifactName": "pcd_parser",
+      "abi": "arm64-v8a",
+      "output": "/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/libpcd_parser.so",
+      "runtimeFiles": [
+        "/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/libztgeography.so"
+      ]
+    },
+    "rtk::@6890427a1f51a3e7e1df": {
+      "artifactName": "rtk",
+      "abi": "arm64-v8a",
+      "output": "/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/librtk.so",
+      "runtimeFiles": [
+        "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/jniLibs/arm64-v8a/libmaicro_rtk.so"
+      ]
+    },
+    "pcd_compressor::@6890427a1f51a3e7e1df": {
+      "artifactName": "pcd_compressor",
+      "abi": "arm64-v8a",
+      "output": "/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/libpcd_compressor.so",
+      "runtimeFiles": []
+    },
+    "ztgeography::@6890427a1f51a3e7e1df": {
+      "artifactName": "ztgeography",
+      "abi": "arm64-v8a",
+      "output": "/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/libztgeography.so",
+      "runtimeFiles": []
+    }
+  }
+}

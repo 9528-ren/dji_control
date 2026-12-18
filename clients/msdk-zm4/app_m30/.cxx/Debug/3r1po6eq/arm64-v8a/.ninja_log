@@ -1,0 +1,12 @@
+# ninja log v5
+0	57	1794975721700205894	CMakeFiles/ztgeography.dir/ztgeography_jni.cpp.o	1159301a0547e26e
+0	60	1794975721703205931	CMakeFiles/ztgeography.dir/pcd/src/ztgeographycoordinatetransform.cpp.o	485ffa67e7818ead
+60	82	1794975721723206175	/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/libztgeography.so	5e59fe3787f4bac4
+1	203	1794975721845207668	CMakeFiles/rtk.dir/native-lib.cpp.o	d3c5e597749d803d
+204	220	1794975721862207876	/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/librtk.so	e24293bd495267d4
+1	721	1794975722360213969	CMakeFiles/pcd_compressor.dir/compress_data_jni.cpp.o	fa9b8abd1405187e
+1	772	1794975722408214557	CMakeFiles/pcd_compressor.dir/pcd/src/compress_data.cpp.o	f4cbd6725d6b50c8
+772	816	1794975722456215144	/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/libpcd_compressor.so	5913ad677bcc1924
+1	934	1794975722573216576	CMakeFiles/pcd_parser.dir/pcd_parser_jni.cpp.o	dad5d4acc7e4f7d9
+0	1376	1794975723012221949	CMakeFiles/pcd_parser.dir/pcd/src/pcd_parser.cpp.o	39d488430157ae66
+1376	1405	1794975723045222353	/home/sura/project/zm4_build_1118_voice/app_m30/build/intermediates/cxx/Debug/3r1po6eq/obj/arm64-v8a/libpcd_parser.so	4a25bdfa5da4e2d2

@@ -1,9 +1,16 @@
 package com.airia.drone.m3
 
-internal enum class VoiceFlightAction(val label: String, val completed: String) {
-    PREPARE("准备", "停在起飞点上方约 1 m"),
-    ASCEND("升高", "本机已升高 1 m，等待出发"),
-    DEPART("出发", "已完成20米斜升及10米平飞并悬停")
+internal enum class VoiceFlightAction(
+    val label: String, val completed: String,
+    val completedStage: String = "COMPLETE", val isFormation: Boolean = false
+) {
+    PREPARE("准备", "准备完成，停在起飞点上方约1米", "PREPARED"),
+    ASCEND("升高", "本机已升高1米，等待出发", "READY"),
+    DEPART("出发", "已完成斜升和向前平飞10米并悬停"),
+    FORM_FRONT("前后", "前后变阵分段到位", isFormation = true),
+    FORM_VERTICAL("上下", "上下变阵分段到位", isFormation = true),
+    FORM_ORIGIN("原点", "已回到本轮出发完成后的原点", isFormation = true),
+    STOP("停止", "旧动作已撤销，飞控已受理原地悬停请求", "HELD")
 }
 
 internal data class VoiceFlightUtterance(
@@ -12,85 +19,87 @@ internal data class VoiceFlightUtterance(
     val corrected: Boolean = false
 )
 
+internal data class VoiceFlightParse(
+    val script: VoiceFlightUtterance? = null,
+    val returnHome: Boolean = false,
+    val target: VoiceCommandMatcher.Aircraft? = null,
+    val rejection: String? = null
+)
+
+/** One full-utterance parser for BOTH recording modes. No streaming numeric KWS. */
 internal object VoiceFlightMatcher {
-    private val prepare = listOf("各无人机准备", "全体无人机准备")
-    private val depart = setOf("出发", "出发吧")
-    private val aircraft = mapOf(
-        '1' to VoiceCommandMatcher.Aircraft.ONE, '一' to VoiceCommandMatcher.Aircraft.ONE,
-        '幺' to VoiceCommandMatcher.Aircraft.ONE, '2' to VoiceCommandMatcher.Aircraft.TWO,
-        '二' to VoiceCommandMatcher.Aircraft.TWO, '两' to VoiceCommandMatcher.Aircraft.TWO,
-        '3' to VoiceCommandMatcher.Aircraft.THREE, '三' to VoiceCommandMatcher.Aircraft.THREE
+    private val commands = listOf(
+        "准备" to VoiceFlightAction.PREPARE,
+        "出发" to VoiceFlightAction.DEPART,
+        "前后" to VoiceFlightAction.FORM_FRONT,
+        "上下" to VoiceFlightAction.FORM_VERTICAL,
+        "原点" to VoiceFlightAction.FORM_ORIGIN
     )
+    val hints: List<String> = (commands.map { it.first } + listOf(
+        "各无人机准备", "前后1字型编队", "上下一字型编队", "回到原点", "停止", "返航"
+    ) + VoiceCommandMatcher.Aircraft.values().flatMap { it.prefixes }).distinct()
 
-    val hints: List<String> = (
-        prepare + depart + listOf("准备", "出", "发") +
-            aircraft.keys.flatMap { listOf(it.toString(), "${it}号机") }
-        ).distinct()
+    private fun aircraft(s: String) = when (s) {
+        "1", "yi", "yao" -> VoiceCommandMatcher.Aircraft.ONE
+        "2", "er", "liang" -> VoiceCommandMatcher.Aircraft.TWO
+        "3", "san" -> VoiceCommandMatcher.Aircraft.THREE
+        else -> null
+    }
+    private val numberTokens = setOf("0","1","2","3","4","5","6","7","8","9",
+        "ling","yi","yao","er","liang","san","si","wu","liu","qi","ba","jiu","shi")
 
-    /**
-     * 整句包含关键词即触发；一句只返回一个动作。
-     * 同时命中时按 准备 → 1号机 → 2号机 → 3号机 → 出/发 的顺序选择。
-     * 机号选择仍由页面按 target 与本机编号比较，广播口令的 target 为 null。
-     */
-    fun match(raw: String): VoiceFlightUtterance? {
-        // 含返航音节时交给页面现有返航入口，不让机号或出发口令抢先。
-        if (isReturnHome(raw)) return null
+    fun parse(raw: String): VoiceFlightParse {
+        val words = VoiceToneMatcher.syllables(raw)
+        val addressed = linkedSetOf<VoiceCommandMatcher.Aircraft>()
+        val consumed = hashSetOf<Int>()
+        var invalidAddress = false
+        for (i in 0 until (words.size - 1).coerceAtLeast(0)) {
+            if (words[i+1] != "hao" || words[i] !in numberTokens) continue
+            val target = aircraft(words[i])
+            if (target == null || (i > 0 && words[i-1] in numberTokens)) invalidAddress = true
+            else addressed += target
+            consumed += i; consumed += i+1
+            if (words.getOrNull(i+2) == "ji") consumed += i+2
+        }
+        val target = addressed.singleOrNull()
+        // Invalid/multiple addresses must not suppress an emergency STOP.
+        if (VoiceToneMatcher.contains(raw, "停止")) {
+            return VoiceFlightParse(script = VoiceFlightUtterance(
+                VoiceFlightAction.STOP, if (invalidAddress || addressed.size > 1) null else target
+            ))
+        }
+        if (invalidAddress || addressed.size > 1)
+            return VoiceFlightParse(rejection = "一句只呼叫一个有效机号；本句未执行")
+        if (VoiceToneMatcher.contains(raw, "不要", "取消", "不执行", "别执行"))
+            return VoiceFlightParse(rejection = "已取消，本句未执行")
+
+        val hits = commands.filter { VoiceToneMatcher.contains(raw, it.first) }
         val text = VoiceCommandMatcher.normalize(VoiceToneMatcher.literalText(raw))
-        if ("准备" in text || "準備" in text || VoiceToneMatcher.contains(raw, "准备")) {
-            return VoiceFlightUtterance(
-                VoiceFlightAction.PREPARE, corrected = text !in prepare
-            )
+        val rtkReturn = "rtk" in text || "精准" in text || "精準" in text
+        val fullReturn = VoiceToneMatcher.contains(raw, "返航", "回家", "飞回来")
+        if (hits.size > 1 || (hits.isNotEmpty() && fullReturn))
+            return VoiceFlightParse(rejection = "同句包含多个动作；请分开说，本句未执行")
+        if (hits.size == 1) {
+            // Complete words precede the old fan/hang fallback. In particular
+            // 返回原点 means FORM_ORIGIN, never GO_HOME.
+            return VoiceFlightParse(script = VoiceFlightUtterance(hits.single().second, target))
         }
+        if (!rtkReturn && (fullReturn || VoiceToneMatcher.contains(raw, "fan", "hang")))
+            return VoiceFlightParse(returnHome = true, target = target)
 
-        // Full ordinary commands such as 右移 must not become "1" because 移 is yi.
-        // The existing literal 1/一/幺 rule keeps its original priority.
-        val ordinary = VoiceCommandMatcher.matchForAircraft(raw, null, null)
-        val allowNumberTone = ordinary !is VoiceCommandMatcher.Match.Execute &&
-            ordinary !is VoiceCommandMatcher.Match.NeedConfirm
-        for ((number, target) in aircraft) {
-            if (number in text || (allowNumberTone && VoiceToneMatcher.containsNumber(raw, target.number))) {
-                return VoiceFlightUtterance(
-                    VoiceFlightAction.ASCEND, target,
-                    corrected = text != "${number}号机"
-                )
-            }
+        // Preserve complete addressed commands: 1号降落 is not an ascent.
+        val ordinary = VoiceCommandMatcher.matchForAircraft(raw, target, null)
+        if (ordinary is VoiceCommandMatcher.Match.Execute ||
+            ordinary is VoiceCommandMatcher.Match.NeedConfirm) return VoiceFlightParse()
+        if (target != null) {
+            val remaining = words.filterIndexed { index, _ -> index !in consumed }
+            val polite = listOf("", "请", "现在", "请执行", "呼叫")
+            if (polite.any { VoiceToneMatcher.syllables(it) == remaining })
+                return VoiceFlightParse(script = VoiceFlightUtterance(VoiceFlightAction.ASCEND, target))
         }
-        if (text.any { it == '出' || it == '发' || it == '發' } || VoiceToneMatcher.contains(raw, "出", "发")) {
-            return VoiceFlightUtterance(
-                VoiceFlightAction.DEPART, corrected = text !in depart
-            )
-        }
-
-        // 保留原来整句“准备”口令的近音纠错。
-        if (prepare.any { text.length == it.length && soundsLike(text, it) }) {
-            return VoiceFlightUtterance(VoiceFlightAction.PREPARE, corrected = true)
-        }
-        return null
+        return VoiceFlightParse()
     }
 
-    fun isReturnHome(raw: String): Boolean {
-        val normalized = VoiceCommandMatcher.normalize(raw)
-        // Keep the distinct RTK return-home path in the ordinary command matcher.
-        if ("rtk" in normalized || "精准" in normalized || "精準" in normalized) return false
-        // 整句识别后，fan / hang 任意一个完整音节即可；复用已有去声调匹配。
-        return VoiceToneMatcher.contains(raw, "返航", "回家", "飞回来", "fan", "hang")
-    }
-
-    private fun soundsLike(text: String, command: String): Boolean {
-        val heard = VoiceCommandMatcher.toPinyinKey(text).split(' ')
-        val expected = VoiceCommandMatcher.toPinyinKey(command).split(' ')
-        if (heard.size != expected.size || heard.size != command.length) return false
-        val different = heard.zip(expected).filter { (a, b) -> a != b }
-        return different.size <= 1 && different.all { (a, b) -> fold(a) == fold(b) }
-    }
-
-    private fun fold(syllable: String): String {
-        val initial = when {
-            syllable.startsWith("zh") || syllable.startsWith("ch") ||
-                syllable.startsWith("sh") -> syllable.removeRange(1, 2)
-            syllable.startsWith("n") -> "l" + syllable.drop(1)
-            else -> syllable
-        }
-        return if (initial.endsWith("ng")) initial.dropLast(1) else initial
-    }
+    fun match(raw: String): VoiceFlightUtterance? = parse(raw).script
+    fun isReturnHome(raw: String): Boolean = parse(raw).returnHome
 }

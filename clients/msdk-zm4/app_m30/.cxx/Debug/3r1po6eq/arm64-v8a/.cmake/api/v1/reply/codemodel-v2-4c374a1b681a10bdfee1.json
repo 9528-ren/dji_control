@@ -1,0 +1,87 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"jsonFile" : "directory-.-Debug-f5ebdc15457944623624.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6.0"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2,
+						3
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "rtk",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2,
+						3
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "pcd_compressor::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-pcd_compressor-Debug-53292ba661b442f09e99.json",
+					"name" : "pcd_compressor",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "pcd_parser::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-pcd_parser-Debug-1aba2def811325232e2c.json",
+					"name" : "pcd_parser",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "rtk::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-rtk-Debug-b5cc26bff9efb4c52d81.json",
+					"name" : "rtk",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ztgeography::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ztgeography-Debug-1b67347b6fae1ea00bf3.json",
+					"name" : "ztgeography",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+		"source" : "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 3
+	}
+}

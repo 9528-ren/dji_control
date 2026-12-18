@@ -419,6 +419,9 @@ open class RTKTypeSwitchWidget @JvmOverloads constructor(
         isTextEmptyChanged()
     }
 
+    /** Reconcile a coordinate persisted by the shared background startup. */
+    fun refreshSavedCoordinate(){initDefaultNetRtkUI()}
+
     private fun initDefaultNetRtkUI() {
         //初始化用户上次选择的RTK服务类型
         if (currentRTKSource != RTKReferenceStationSource.UNKNOWN && rtkSourceList.isNotEmpty()) {

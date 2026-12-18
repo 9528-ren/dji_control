@@ -1,5 +1,6 @@
 package com.airia.drone.core
 
+import dji.v5.ux.gimbal.GimbalTaskPriority
 import com.fczw.aipatrol.autopilot.AiProvider
 import com.fczw.aipatrol.autopilot.manualhelp.data.AiriaGunLunOperateData
 import com.fczw.aipatrol.util.ToastUtils
@@ -227,6 +228,7 @@ object AiriaRcButtonController {
     }
 
     private fun actionButton(rcButtonAction: RcButtonAction) {
+        if(GimbalTaskPriority.isHeld() && rcButtonAction.name.startsWith("GIMBAL"))return
         if (customButtonActionTempForbidden) {
             Log.i(TAG, "custom button action forbidden")
             return
@@ -602,6 +604,7 @@ object AiriaRcButtonController {
 
     @JvmStatic
     fun gimbalCenter(): Boolean {
+        if(GimbalTaskPriority.isHeld())return false
         val completableFuture = CompletableFuture<Boolean>()
         GimbalKey.KeyGimbalReset.create().action(GimbalResetType.PITCH_YAW, {
             Log.i(TAG, "云台回中 成功")
@@ -620,6 +623,7 @@ object AiriaRcButtonController {
 
     @JvmStatic
     fun gimbalDown(): Boolean {
+        if(GimbalTaskPriority.isHeld())return false
         val completableFuture = CompletableFuture<Boolean>()
         GimbalKey.KeyGimbalReset.create()
             .action(GimbalResetType.PITCH_UP_OR_DOWN_WITH_YAW_CENTER, {
@@ -639,9 +643,12 @@ object AiriaRcButtonController {
 
     @JvmStatic
     fun gimbalYawCenterSync(): Boolean? {
+        if(GimbalTaskPriority.isHeld())return false
+        val routeGimbalGeneration=GimbalTaskPriority.generation()
         var count = 3;
         var result: Boolean? = null
         while (count-- > 0) {
+            if(GimbalTaskPriority.isHeld() || GimbalTaskPriority.generation()!=routeGimbalGeneration)return false
             try {
                 val completableFuture=CompletableFuture<Boolean>()
                 GimbalKey.KeyGimbalReset.create().action(GimbalResetType.ONLY_YAW, {
@@ -667,6 +674,7 @@ object AiriaRcButtonController {
 
     @JvmStatic
     fun gimbalYawCenter(): Boolean {
+        if(GimbalTaskPriority.isHeld())return false
         val completableFuture = CompletableFuture<Boolean>()
         GimbalKey.KeyGimbalReset.create().action(GimbalResetType.ONLY_YAW, {
             Log.i(TAG, "云台偏航回中 成功")

@@ -1,6 +1,14 @@
 package com.airia.drone.m3
 
 import android.content.Context
+import android.content.Intent
+import dji.sdk.keyvalue.key.CameraKey
+import dji.sdk.keyvalue.key.KeyTools
+import dji.sdk.keyvalue.value.camera.CameraVideoStreamSourceType
+import dji.sdk.keyvalue.value.common.ComponentIndexType
+import dji.v5.manager.KeyManager
+import dji.v5.common.callback.CommonCallbacks
+import dji.v5.common.error.IDJIError
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -30,6 +38,7 @@ internal class M3CloudStatusRelay private constructor(
     private val aircraft: Int,
     private val gimbalKey: ByteArray?
 ) {
+    private val appContext=context.applicationContext
     private val client = OkHttpClient.Builder().apply {
         val certificate = context.assets.open("m3-ai-server.cer").use {
             CertificateFactory.getInstance("X.509").generateCertificate(it)
@@ -151,7 +160,7 @@ internal class M3CloudStatusRelay private constructor(
                     current.queriesInWindow++
                     val command = if (query.startsWith("TRK,"))
                         current.prefix + query.removePrefix("TRK,") else query
-                    M3WidgetController.sendCloudStatusQuery(command) { link === current && current.ready }
+                    sendTaskAware(current,query,command){link===current&&current.ready}
                 }
             }
 
@@ -216,8 +225,31 @@ internal class M3CloudStatusRelay private constructor(
             authorizedTrack.matches(command) -> current.prefix + command.removePrefix("TRK,")
             else -> return
         }
-        M3WidgetController.sendCloudStatusQuery(request) {
-            link === current && current.ready && System.currentTimeMillis() <= issued + CONTROL_MAX_AGE_MS
+        sendTaskAware(current,command,request){link===current&&current.ready&&System.currentTimeMillis()<=issued+CONTROL_MAX_AGE_MS}
+    }
+
+    private fun sendTaskAware(current:Link,original:String,forwarded:String,valid:()->Boolean){
+        val verb=original.split(',').getOrNull(2)
+        if(verb!="TASK_START"){
+            if(verb in listOf("BOX_STOP","FOLLOW_STOP","FOLLOW_DETECT_STOP","ABORT","TRACK_STOP") || original in flightControls)cancelPendingVisualStart()
+            M3WidgetController.sendCloudStatusQuery(forwarded,valid);return
+        }
+        val ticket=visualStarts.begin()
+        fun currentRequest()=valid()&&ticket()
+        val rid=original.split(',').getOrNull(1)?:return
+        handler.post{
+            if(!currentRequest())return@post
+            try{
+                val key=KeyTools.createKey(CameraKey.KeyCameraVideoStreamSource,ComponentIndexType.LEFT_OR_MAIN)
+                KeyManager.getInstance().setValue(key,CameraVideoStreamSourceType.WIDE_CAMERA,object:CommonCallbacks.CompletionCallback{
+                    override fun onSuccess(){handler.post{
+                        if(!currentRequest()){if(valid())current.socket?.send("TRK,$rid,ERROR:camera_source_unconfirmed\n");return@post}
+                        try{appContext.startActivity(Intent(appContext,VisualFollowActivity::class.java).putExtra("external_task",true).putExtra("task_speed",original.split(',').getOrNull(5)?.toDoubleOrNull()?:1.0).putExtra("task_limit",original.split(',').getOrNull(7)?.toDoubleOrNull()?:20.0).putExtra("task_navigation",original.split(',').getOrNull(9)?.toIntOrNull()?:0).putExtra("task_goal",original.split(',').getOrNull(10)?.toDoubleOrNull()?:.35).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))}catch(e:Exception){Log.w(TAG,"Tracking UI launch: ${e.javaClass.simpleName}")}
+                        M3WidgetController.sendCloudStatusQuery(forwarded,::currentRequest)
+                    }}
+                    override fun onFailure(e:IDJIError){if(valid())current.socket?.send("TRK,$rid,ERROR:camera_source_unconfirmed\n")}
+                })
+            }catch(e:Exception){if(valid())current.socket?.send("TRK,$rid,ERROR:camera_source_unconfirmed\n")}
         }
     }
 
@@ -235,7 +267,7 @@ internal class M3CloudStatusRelay private constructor(
             line == "HB" || line.startsWith("RTK,") || line.startsWith("FLT,") ||
                 line.startsWith("POS,") || line.startsWith("VIS,OK,STAT,") ||
                 line.startsWith("MAP,OK,STAT,") || line.startsWith("TRK,VOICE_EVT,") || line.startsWith("TRK,BOX_EVT,") ||
-                line.startsWith("TRK,EVT,") || line.startsWith("TRK,FOLLOW_EVT,") || line.startsWith("VDET,") -> line
+                line.startsWith("TRK,TASK_EVT,") || line.startsWith("TRK,EVT,") || line.startsWith("TRK,FOLLOW_EVT,") || line.startsWith("VDET,") || line.startsWith("RFRAME,") -> line
             else -> return
         }
         current.socket?.send(outbound + "\n")
@@ -259,6 +291,8 @@ internal class M3CloudStatusRelay private constructor(
     }
 
     companion object {
+        private val visualStarts=VisualTaskStartGate{SystemClock.elapsedRealtime()}
+        fun cancelPendingVisualStart(){visualStarts.cancel()}
         private const val TAG = "M3CloudStatusRelay"
         private const val CONTROL_MAX_AGE_MS = 8_000L
         private const val CONTROL_FUTURE_MS = 3_000L
@@ -269,9 +303,9 @@ internal class M3CloudStatusRelay private constructor(
         )
         private val gimbalControls = setOf("PITCH_UP", "PITCH_DOWN", "RECENTER")
         private val authorizedTrack = Regex(
-            "TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BEGIN|CLEAR|CAPTURE|" +
+            "TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BOX_GO|BEGIN|CLEAR|CAPTURE|" +
                 "FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|" +
-                "(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|VOICE_LATEST|" +
+                "(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|TASK_START|TASK_SPEED|ROI_SET|VOICE_LATEST|" +
                 "FOLLOW_RECON|FOLLOW_RECON_V2|FOLLOW_START),[ -~]+)"
         )
         private const val GIMBAL_MAX_AGE_MS = 12_000L

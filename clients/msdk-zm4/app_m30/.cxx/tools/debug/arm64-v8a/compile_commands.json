@@ -1,0 +1,37 @@
+[
+{
+  "directory": "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+  "command": "/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android24 --sysroot=/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dztgeography_EXPORTS -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/include -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/eigen -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/include -std=c++11 -frtti -fexceptions -g  -fno-limit-debug-info -fPIC -o CMakeFiles/ztgeography.dir/ztgeography_jni.cpp.o -c /home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/ztgeography_jni.cpp",
+  "file": "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/ztgeography_jni.cpp"
+},
+{
+  "directory": "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+  "command": "/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android24 --sysroot=/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dztgeography_EXPORTS -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/include -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/eigen -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/include -std=c++11 -frtti -fexceptions -g  -fno-limit-debug-info -fPIC -o CMakeFiles/ztgeography.dir/pcd/src/ztgeographycoordinatetransform.cpp.o -c /home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/src/ztgeographycoordinatetransform.cpp",
+  "file": "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/src/ztgeographycoordinatetransform.cpp"
+},
+{
+  "directory": "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+  "command": "/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android24 --sysroot=/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dpcd_parser_EXPORTS -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/include -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/eigen -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/include -std=c++11 -frtti -fexceptions -g  -fno-limit-debug-info -fPIC -o CMakeFiles/pcd_parser.dir/pcd_parser_jni.cpp.o -c /home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd_parser_jni.cpp",
+  "file": "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd_parser_jni.cpp"
+},
+{
+  "directory": "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+  "command": "/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android24 --sysroot=/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dpcd_parser_EXPORTS -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/include -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/eigen -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/include -std=c++11 -frtti -fexceptions -g  -fno-limit-debug-info -fPIC -o CMakeFiles/pcd_parser.dir/pcd/src/pcd_parser.cpp.o -c /home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/src/pcd_parser.cpp",
+  "file": "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/src/pcd_parser.cpp"
+},
+{
+  "directory": "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+  "command": "/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android24 --sysroot=/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dpcd_compressor_EXPORTS -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/include -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/eigen -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/include -std=c++11 -frtti -fexceptions -g  -fno-limit-debug-info -fPIC -o CMakeFiles/pcd_compressor.dir/compress_data_jni.cpp.o -c /home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/compress_data_jni.cpp",
+  "file": "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/compress_data_jni.cpp"
+},
+{
+  "directory": "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+  "command": "/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android24 --sysroot=/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Dpcd_compressor_EXPORTS -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/include -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/eigen -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/include -std=c++11 -frtti -fexceptions -g  -fno-limit-debug-info -fPIC -o CMakeFiles/pcd_compressor.dir/pcd/src/compress_data.cpp.o -c /home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/src/compress_data.cpp",
+  "file": "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/pcd/src/compress_data.cpp"
+},
+{
+  "directory": "/home/sura/project/zm4_build_1118_voice/app_m30/.cxx/Debug/3r1po6eq/arm64-v8a",
+  "command": "/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++ --target=aarch64-none-linux-android24 --sysroot=/home/sura/Android/Sdk/ndk/23.1.7779620/toolchains/llvm/prebuilt/linux-x86_64/sysroot -Drtk_EXPORTS -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/include -I/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/eigen -std=c++11 -frtti -fexceptions -g  -fno-limit-debug-info -fPIC -o CMakeFiles/rtk.dir/native-lib.cpp.o -c /home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/native-lib.cpp",
+  "file": "/home/sura/project/zm4_build_1118_voice/app_m30/src/main/cpp/native-lib.cpp"
+}
+]
