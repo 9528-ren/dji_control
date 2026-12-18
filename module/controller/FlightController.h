@@ -236,6 +236,8 @@ class FlightController : public FlightContext {
   bool IsBoxSearching()const{return boxBusy_.load();}
   BoxSearchStatus GetBoxSearchStatus()const{return box_.Status();}
   bool ConfirmBoxSearch(); // BOX_GO: 仅 WAIT_CONFIRM 态放行接近阶段
+  bool PauseBoxSearch();   // BOX_PAUSE: 悬停保留现场, SHOOT 及收尾阶段拒绝
+  bool ResumeBoxSearch();  // BOX_RESUME: 从暂停处继续
   bool IsGimbalTaskRunning()const{return IsTrackRunning()||IsVisualFollowing()||IsBoxSearching();}
 
 

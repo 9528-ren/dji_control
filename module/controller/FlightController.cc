@@ -1546,6 +1546,20 @@ bool FlightController::ConfirmBoxSearch(){
   MAICRO_INFO("BOX_MISSION_V1 operator confirmed, proceeding to approach");
   return true;
 }
+bool FlightController::PauseBoxSearch(){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(!boxBusy_)return false;
+  if(!box_.Pause())return false;
+  MAICRO_INFO("BOX_MISSION_V1 pause requested");
+  return true;
+}
+bool FlightController::ResumeBoxSearch(){
+  std::lock_guard<std::mutex>lock(voiceMutex_);
+  if(!boxBusy_)return false;
+  if(!box_.Resume())return false;
+  MAICRO_INFO("BOX_MISSION_V1 resume requested");
+  return true;
+}
 bool FlightController::RequestBoxSearchStop(){
   std::lock_guard<std::mutex> lock(voiceMutex_);
   if(!boxBusy_)return true;

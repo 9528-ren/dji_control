@@ -40,7 +40,7 @@ struct BoxSearchSettings {
 };
 
 struct BoxSearchStatus {
-  std::string state = "IDLE"; // IDLE/TURN/AIM/SEARCH/FOUND/WAIT_CONFIRM/APPROACH/HOVER/LEVEL/PITCH_DOWN/SHOOT/WAIT_PHOTO/RECENTER/SUCCESS/NOT_FOUND/FAILED/STOPPED
+  std::string state = "IDLE"; // IDLE/TURN/AIM/SEARCH/FOUND/WAIT_CONFIRM/PAUSED/APPROACH/HOVER/LEVEL/PITCH_DOWN/SHOOT/WAIT_PHOTO/RECENTER/SUCCESS/NOT_FOUND/FAILED/STOPPED
   float heading = 0, limitM = 0, flownM = 0;
   uint64_t id = 0, epoch = 0;
   std::string detail = "-";
@@ -145,7 +145,7 @@ class BoxSearchMission {
     {
       std::lock_guard<std::mutex> l(m_);
       settings_ = s; beginDetection_ = std::move(beginDetection); detectionState_ = std::move(detectionState);
-      id_ = epoch_ = 0; flownM_ = 0; state_ = "QUEUED"; detail_ = "-"; confirm_ = false;
+      id_ = epoch_ = 0; flownM_ = 0; state_ = "QUEUED"; detail_ = "-"; confirm_ = false; pause_ = false;
     }
     ++request_; lease_ = FollowNowMs() + 3500; active_ = true;
     return nullptr;
@@ -154,6 +154,23 @@ class BoxSearchMission {
   void KeepAlive() { if (active_) lease_ = FollowNowMs() + 3500; }
   // BOX_GO：仅在 WAIT_CONFIRM 悬停等待时放行接近阶段（状态由桥/控制器校验）。
   void Confirm() { confirm_ = true; }
+  // BOX_PAUSE/BOX_RESUME：飞行中暂停=原地悬停、任务保留，恢复从暂停处继续。
+  // 暂停期间租约/控制权/落地检查照旧：网页仍须续租，失联一样安全刹停。
+  // SHOOT 之后(含 WAIT_PHOTO/RECENTER)不可暂停：快门已触发，必须走完收尾。
+  bool Pause() {
+    if (!active_.load()) return false;
+    std::lock_guard<std::mutex> l(m_);
+    if (state_ == "SHOOT" || state_ == "WAIT_PHOTO" || state_ == "RECENTER" ||
+        state_ == "SUCCESS" || state_ == "NOT_FOUND" || state_ == "FAILED" || state_ == "STOPPED") return false;
+    pause_ = true; return true;
+  }
+  bool Resume() {
+    if (!active_.load()) return false;
+    std::lock_guard<std::mutex> l(m_);
+    if (!pause_) return false;
+    pause_ = false; return true;
+  }
+  bool Paused() const { return pause_.load(); }
   bool Active() const { return active_.load(); }
   void ReportStopped() { SetState("STOPPED", "cancelled"); Publish(); }
 
@@ -206,6 +223,26 @@ class BoxSearchMission {
       if (v->ControlLossCount() != loss || v->ControlOwnerSnapshot() != FlightControlOwner::PSDK) return "authority";
       return nullptr;
     };
+    // 暂停等待：原地悬停，租约/控制权/落地照查；返回非空=须立即收尾。
+    // 恢复后把暂停时长补回阶段时限，避免"暂停一会儿就超时"。
+    auto pauseWait = [&](const char *phase, uint64_t &deadline, bool *didPause = nullptr) -> const char * {
+      if (!pause_.load()) return nullptr;
+      std::string saved;
+      { std::lock_guard<std::mutex> l(m_); saved = state_; }
+      const uint64_t start = FollowNowMs();
+      setState("PAUSED", phase); publish();
+      MAICRO_INFO("BOX_MISSION_V1 paused phase=%s", phase);
+      while (pause_.load()) {
+        if (const char *e = check()) return e;
+        if (v->FeedVelocity(VelocityVector{}, ScriptVelocityLimits())) return "joystick";
+        if (!ctx_->Worker().SleepMs(50)) return "STOPPED";
+      }
+      deadline += FollowNowMs() - start;
+      if (didPause) *didPause = true;
+      setState(saved.c_str(), "resumed"); publish();
+      MAICRO_INFO("BOX_MISSION_V1 resumed phase=%s", phase);
+      return nullptr;
+    };
     if (v->StartFlightControl()) return done("authority", false);
     if (const char *err = WaitForTrackControl(v, &ctx_->Worker())) return done(err, true);
     if (v->SetVelocityControlGround()) return done("mode", true);
@@ -218,9 +255,10 @@ class BoxSearchMission {
     v->SetGimbalMode(mount, MAICRO_GIMBAL_MODE_YAW_FOLLOW);
     v->ResetGimbal(mount);
     {
-      const auto deadline = FollowNowMs() + 30000; uint64_t stable = 0; bool turned = false;
+      auto deadline = FollowNowMs() + 30000; uint64_t stable = 0; bool turned = false;
       while (FollowNowMs() < deadline) {
         if (const char *e = check()) return done(e, true);
+        if (const char *e = pauseWait("TURN", deadline)) return done(e, true);
         VehicleTelemetry t{};
         if (!v->ReadTelemetry(t) || !std::isfinite(t.yawDeg)) return done("telemetry", true);
         const float error = std::remainder(settings.heading - t.yawDeg, 360.f);
@@ -246,9 +284,10 @@ class BoxSearchMission {
       const auto rc = v->RotateGimbal(mount, settings.cameraPitch-angle.pitch, 0,
           std::remainder(settings.heading - angle.yaw, 360.f), 1.0, true);
       if (rc) return done("gimbal_authority",true);
-      const auto deadline = FollowNowMs() + 1100;
+      auto deadline = FollowNowMs() + 1100;
       while (FollowNowMs() < deadline) {
         if (const char *e = check()) return done(e, true);
+        if (const char *e = pauseWait("AIM", deadline)) return done(e, true);
         VelocityVector out{};
         if (v->FeedVelocity(out, ScriptVelocityLimits())) return done("joystick", true);
         if (!ctx_->Worker().SleepMs(50)) return done("STOPPED", true);
@@ -258,9 +297,10 @@ class BoxSearchMission {
     if(const char*e=check())return done(e,true);
     beginDetection();
     setState("DETECT_START","waiting_fresh_video");publish();
-    {const auto readyDeadline=FollowNowMs()+20000;bool ready=false;
+    {auto readyDeadline=FollowNowMs()+20000;bool ready=false;
       while(FollowNowMs()<readyDeadline){
         if(const char*e=check())return done(e,true);
+        if(const char*e=pauseWait("DETECT_START",readyDeadline))return done(e,true);
         if(v->FeedVelocity(VelocityVector{},ScriptVelocityLimits()))return done("joystick",true);
         const int state=detectionState();if(state<0)return done("box_detection_failed",true);
         const auto frame=tracks_->Snapshot();const auto now=FollowNowMs();
@@ -274,9 +314,10 @@ class BoxSearchMission {
     BoxTargetSelector selector(settings.targetClass);
     uint64_t lastTick = FollowNowMs();
     {
-      const auto deadline = FollowNowMs() + 120000; // Independent 120s search timeout, even when distance budget remains.
+      auto deadline = FollowNowMs() + 120000; // Independent 120s search timeout, even when distance budget remains.
       while (FollowNowMs() < deadline) {
         if (const char *e = check()) return done(e, true);
+        if (const char *e = pauseWait("SEARCH", deadline)) return done(e, true);
         const uint64_t now = FollowNowMs();
         VehicleTelemetry t{};
         if (!v->ReadTelemetry(t) || !std::isfinite(t.yawDeg)) return done("telemetry", true);
@@ -311,6 +352,7 @@ class BoxSearchMission {
       setState("WAIT_CONFIRM", "await_operator"); publish();
       while (!confirm_.load()) {
         if (const char *e = check()) return done(e, true);
+        if (pause_.load()) { uint64_t noDeadline = 0; if (const char *e = pauseWait("WAIT_CONFIRM", noDeadline)) return done(e, true); }
         if (v->FeedVelocity(VelocityVector{}, ScriptVelocityLimits())) return done("joystick", true);
         if (!ctx_->Worker().SleepMs(50)) return done("STOPPED", true);
       }
@@ -326,10 +368,13 @@ class BoxSearchMission {
     uint64_t nadirSince=0;
     VisionMotionRamp approachRamp;
     uint64_t approachTick=FollowNowMs();float approachDistance=0;
-    const auto approachDeadline = FollowNowMs() + 90000;
+    auto approachDeadline = FollowNowMs() + 90000;
     bool reached = false;
     while (FollowNowMs() < approachDeadline) {
       if (const char *e = check()) return done(e, true);
+      bool paused = false;
+      if (const char *e = pauseWait("APPROACH", approachDeadline, &paused)) return done(e, true);
+      if (paused) { approachTick = FollowNowMs(); nadirSince = 0; }
       const uint64_t now = FollowNowMs();
       VehicleTelemetry t{}; VisualBox target;
       if (!v->ReadTelemetry(t) || !std::isfinite(t.yawDeg)) return done("telemetry", true);
@@ -438,6 +483,7 @@ class BoxSearchMission {
   FlightContext *ctx_ = nullptr; VisualTrackStore *tracks_ = nullptr; Event event_;
   std::atomic<bool> active_{false};
   std::atomic<bool> confirm_{false}; // BOX_GO 放行标志（仅 WAIT_CONFIRM 有意义）
+  std::atomic<bool> pause_{false};   // BOX_PAUSE 请求标志：飞行阶段原地悬停等 BOX_RESUME
   mutable std::mutex m_;
   BoxSearchSettings settings_;
   std::function<void()> beginDetection_; std::function<int()> detectionState_;

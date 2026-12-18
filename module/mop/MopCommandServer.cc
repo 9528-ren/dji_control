@@ -952,7 +952,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
   // 找箱拍照全流程: BOX_START,<航向>,<上限米>,<速度> / BOX_STAT / BOX_STOP
   // BOX_START_V3 追加 <类别>,<confirm 0|1>; confirm=1 时 FOUND 后 WAIT_CONFIRM 悬停,
   // 操作员 BOX_GO 放行才接近拍照。BOX_STAT 顺带续租(3.5s 租约), 网页 1s 轮询即可保活; 终态后网页应调 BOX_STOP。
-  if(verb=="BOX_START" || verb=="BOX_START_V2" || verb=="BOX_START_V3" || verb=="BOX_GO" || verb=="BOX_STAT" || verb=="BOX_STOP"){
+  if(verb=="BOX_START" || verb=="BOX_START_V2" || verb=="BOX_START_V3" || verb=="BOX_GO" || verb=="BOX_STAT" || verb=="BOX_STOP" || verb=="BOX_PAUSE" || verb=="BOX_RESUME"){
     auto*bridge=followBridge_.load();
     if(!bridge){emitErr("vision_unavailable");return;}
     if(verb=="BOX_START" || verb=="BOX_START_V2" || verb=="BOX_START_V3"){
@@ -978,6 +978,8 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     }
     if(f.size()!=3){emitErr("box_args");return;}
     if(verb=="BOX_GO"){if(const char*error=bridge->BoxGo()){emitErr(error);return;}emit("OK,QUEUED");return;}
+    if(verb=="BOX_PAUSE"){if(const char*error=bridge->BoxPause()){emitErr(error);return;}emit("OK,QUEUED");return;}
+    if(verb=="BOX_RESUME"){if(const char*error=bridge->BoxResume()){emitErr(error);return;}emit("OK,QUEUED");return;}
     if(verb=="BOX_STOP"){bridge->BoxStop();emit("OK,QUEUED");return;}
     flight_->KeepBoxSearchAlive();
     emit("OK,BOX,"+bridge->BoxStatus());return;
@@ -1135,7 +1137,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
-  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1,observation_framing_v1,box_search_photo_v1,target_search_photo_v2,person_search_follow_v2,vision_task_settings_v3,box_confirm_v1"+std::string(followBridge_.load()&&followBridge_.load()->ManualAvailable()?",manual_region_v1":"")); return; }
+  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1,observation_framing_v1,box_search_photo_v1,target_search_photo_v2,person_search_follow_v2,vision_task_settings_v3,box_confirm_v1,box_pause_v1"+std::string(followBridge_.load()&&followBridge_.load()->ManualAvailable()?",manual_region_v1":"")); return; }
   if (verb == "LOAD_SESSION") {
     if(f.size()!=4){emitErr("badcmd");return;}
     if(flight_->IsTrackRunning()){emitErr("busy");return;}

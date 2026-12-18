@@ -212,6 +212,18 @@ class VisionFollowBridge {
     if(flight_->GetBoxSearchStatus().state!="WAIT_CONFIRM")return "box_not_waiting";
     return flight_->ConfirmBoxSearch()?nullptr:"box_not_waiting";
   }
+  // BOX_PAUSE / BOX_RESUME: 只动任务暂停标志, 不改检测流与在飞语义;
+  // 暂停中仍要求 BOX_STAT 续租, 失联保护(3.5s 租约)照常刹停。
+  const char*BoxPause(){
+    if(!flight_)return "vision_unavailable";
+    if(!flight_->IsBoxSearching())return "box_inactive";
+    return flight_->PauseBoxSearch()?nullptr:"box_not_pausable";
+  }
+  const char*BoxResume(){
+    if(!flight_)return "vision_unavailable";
+    if(!flight_->IsBoxSearching())return "box_inactive";
+    return flight_->ResumeBoxSearch()?nullptr:"box_not_paused";
+  }
   void BoxStop(){
     ++boxRequest_;const bool owned=boxDesired_.exchange(false)||(flight_&&flight_->IsBoxSearching());
     if(owned){desiredClass_=0;tracks_.Reset(++epoch_,0);}boxState_=-1;
