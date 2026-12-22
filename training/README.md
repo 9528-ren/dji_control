@@ -14,6 +14,8 @@
 | `training/build_skill_dataset.py` | 生成覆盖 13 个技能 + 7 个基础飞行动作 + `multi_step` + `negative`（共 20 类）的去重 SFT 数据集；每条正/负样本均经 `skill.planner.validate_steps()` 与 `validate_intent()` 校验。`--v11` 模式支持 clean labels、扩充负样本与 `--exclude-meta` 零泄漏排除 |
 | `training/train_mlx_lora.py` | 基于 `mlx_lm` 的精确 prompt-masking LoRA 训练脚本（绕开 `mlx_lm 0.29.1` `CompletionsDataset` bug），限制 Metal 缓存为 256 MB 并在 report/eval 时清理缓存 |
 | `training/fuse_and_export_gguf.py` | 将训练好的 MLX LoRA 适配器（`scale * B^T @ A^T`）直接融合回未量化的 BF16 HF 基座，避免二次量化误差 |
+| `training/mlx_to_peft_lora.py` | 将 MLX `adapters.safetensors` 转为 Hugging Face PEFT 格式，供 `llama.cpp` 的 `convert_lora_to_gguf.py` 导出 GGUF LoRA 补丁 |
+| `models/lora/qwen3-1.7b-skills-v11-lora-f16.gguf` | **`v11` LoRA `F16` 增量补丁**（`34,892,064` B / **`33.28 MiB`**，仅融合整包的 1/52.6，可随 Git 直接分发并由 `llama-server --lora` 直接加载） |
 | `training/eval_skill_gguf.py` | 通过本地 `llama-server` 在 **RAW `json_object` 模式**（关闭正则 Schema 强约束）下评估导出 GGUF 的 Exact / Schema / Intent 准确率与平均时延 |
 | `training/README.md` | 本说明文档 |
 
@@ -58,8 +60,13 @@
 | **`v11` + `v11` Prompt（984 字符）** | **246 条（旧共享，0 重叠）** | **`235/246` (95.53%)** | **`245/246` (99.59%)** | **`245/246` (99.59%)** | **`866.5 ms`** |
 | **`v11` + `v11` Prompt（984 字符）** | **213 条（新留出）** | **`208/213` (97.65%)** | **`211/213` (99.06%)** | **`211/213` (99.06%)** | **`812.8 ms`** |
 | **`v11` + `v11` Prompt（984 字符）** | **12 条核心用例** | **`11/12` (91.67%)** | **`12/12` (100%)** | **`12/12` (100%)** | **`801.9 ms`** |
+| **`v9` + `v11` LoRA `F16` 补丁（33.28 MiB）** | **213 条（新留出）** | **`208/213` (97.65%)** | **`211/213` (99.06%)** | **`211/213` (99.06%)** | **`643.5 ms`** |
+| **`v9` + `v11` LoRA `F16` 补丁（33.28 MiB）** | **12 条核心用例** | **`11/12` (91.67%)** | **`12/12` (100%)** | **`12/12` (100%)** | **`574.8 ms`** |
 
-本地导出产物 SHA-256（未入库）：
+已入库的 LoRA 增量补丁（SHA-256）：
+- `models/lora/qwen3-1.7b-skills-v11-lora-f16.gguf`（`34,892,064` B / `33.28 MiB`）：`4b21c0512172abd81931d21bc37e293005d8b2474c16327990b5fd61833b0041`
+
+本地完整融合产物 SHA-256（未入库）：
 - `dist/qwen3-1.7b-skills-v10-Q8_0.gguf`（1,743.77 MiB）：`0052f9ce50ba4c5ab897f7329eb8148a2a6c230ca1697f3fa0f460dd17053914`
 - `dist/qwen3-1.7b-skills-v11-Q8_0.gguf`（1,743.77 MiB）：`eebe5f08dcf04954434646822fe66039502e1298482b99cdc3b80c3cc494a020`
 
@@ -69,6 +76,24 @@
 - 新 213 条测试集中的 5 条非字面匹配：2 条 `directional_recon` 多填了默认 `speed_mps`、1 条 `person_follow` 多机混写被拆节点并拒绝、1 条 `让4号机降落` 输出 `ids:[4]`（被 `invalid_model_aircraft` 拦截）、1 条等价 `escort` `side: "both"`。
 
 ## 5. 复现步骤
+
+### 直接使用仓库里的 `v11` LoRA 补丁（无需重新训练）
+
+前提：本地已有原 `v9` 基座 `Qwen3-1.7B-emerge-planner-v9-Q8_0.gguf`（SHA-256 `d04f0452fe0c9b7f5c5911be005f8a4a3e19fb358d3a65fc92d7c5d6a0aa1c75`）。
+
+```bash
+# 运行时直接挂载（每次启动服务带上 --lora，不修改原 v9 文件）
+llama-server \
+  -m /path/to/Qwen3-1.7B-emerge-planner-v9-Q8_0.gguf \
+  --lora models/lora/qwen3-1.7b-skills-v11-lora-f16.gguf \
+  -c 2048 -ngl 99 --parallel 1 -t 4 \
+  --reasoning off --reasoning-budget 0 \
+  --chat-template-kwargs '{"enable_thinking":false}'
+```
+
+配合 `prompts/skill-compact-system-v11.txt` 使用。注意：该 `F16` 补丁在 213 条新留出测试集和 12 条核心用例上与融合版 `v11` 得分完全一致（`208/213` Exact、`211/213` Schema/Intent、`12/12` 核心语义通过）。
+
+### 从头训练与导出
 
 在具备 `mlx_lm`、`transformers`、`torch`、`safetensors`、`gguf-py` 与 `llama-quantize` 的 Apple Silicon 环境中执行（以下用 `$WORK` 表示临时工作目录，`$BASE_GGUF` 表示基座 `v9` GGUF，`$LLAMA_CPP` 表示 `llama.cpp` 源码目录，`$PY` 表示 MLX Python 解释器）：
 
