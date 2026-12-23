@@ -1,0 +1,40 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -699,7 +699,20 @@
+     }
+     private static final int CONTROL=6471;
+     private volatile long minimumEpoch=-1;
++    private static final class UnsentClear extends IOException {}
+     private synchronized Reply control(int op,long sequence,int item,int generation) throws IOException {
++        try {
++            return controlOnce(op,sequence,item,generation);
++        } catch(UnsentClear closed) {
++            // One retry, only for a clear with zero bytes written. Never retry a select or an ambiguous ACK.
++            if(op!=3 || generation!=session.get() || !registered || !connected) throw closed;
++            SystemClock.sleep(60);
++            Reply response=controlOnce(op,sequence,item,generation);
++            response.clearRetried=true;
++            return response;
++        }
++    }
++    private Reply controlOnce(int op,long sequence,int item,int generation) throws IOException {
+         IPipelineManager manager=PipelineManager.getInstance();
+         if (!connected || !registered || generation!=session.get()) throw new IOException("offline");
+         Pipeline link=manager.getPipelines().get(CONTROL);
+@@ -726,6 +739,7 @@
+         } catch(IOException | RuntimeException error) {
+             manager.disconnectPipeline(CONTROL,PipelineDeviceType.PAYLOAD,RELIABLE);
+             Log.w(TAG,"control_failure "+error);
++            if(error instanceof UnsentClear) throw (UnsentClear)error;
+             throw new IOException(error);
+         }
+     }
+@@ -845,6 +859,8 @@
+         long start = SystemClock.elapsedRealtimeNanos();
+         DataResult sent = link.writeData(request);
+         long written = SystemClock.elapsedRealtimeNanos();
++        if (BuildConfig.CAPTURE_ONLY && operation==3 && reader==controls && sent.getLength()==0
++                && "CLOSED".equals(code(sent.getError()))) throw new UnsentClear();
+         if (sent.getError() != null || sent.getLength() != request.length)
+             throw new IOException("MOP 发送失败 " + code(sent.getError()));
+         long deadline = SystemClock.elapsedRealtime() + 5000;

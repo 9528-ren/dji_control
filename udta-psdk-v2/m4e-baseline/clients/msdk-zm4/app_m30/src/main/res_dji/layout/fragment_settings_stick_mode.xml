@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:id="@+id/ly_mode_select"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:background="@drawable/shape_rectf_white"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:id="@+id/mode_1"
+                android:layout_width="0dp"
+                android:text="日本手"
+                android:padding="@dimen/dp_5"
+                android:textColor="@color/white"
+                android:textAlignment="center"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/mode_2"
+                android:layout_width="0dp"
+                android:text="美国手"
+                android:padding="@dimen/dp_5"
+                android:background="@color/white"
+                android:textColor="@color/black"
+                android:textAlignment="center"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/mode_3"
+                android:layout_width="0dp"
+                android:text="中国手"
+                android:padding="@dimen/dp_5"
+                android:textColor="@color/white"
+                android:textAlignment="center"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_stick_left"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/dp_20"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/shape_rectf_white"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintTop_toBottomOf="@+id/ly_mode_select"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/ly_stick_right">
+
+            <TextView
+                android:id="@+id/left_stick"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                android:text="左摇杆"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <ImageView
+                android:id="@+id/mode_left_v"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_up"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/left_stick" />
+
+            <ImageView
+                android:id="@+id/mode_left_h"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_turn_left"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/left_stick" />
+
+            <TextView
+                android:id="@+id/left_v_to"
+                app:layout_constraintTop_toBottomOf="@+id/mode_left_v"
+                app:layout_constraintStart_toStartOf="@+id/mode_left_v"
+                app:layout_constraintEnd_toEndOf="@+id/mode_left_v"
+                android:text=" |\n |"
+                android:layout_marginTop="@dimen/dp_10"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/left_h_to"
+                app:layout_constraintTop_toBottomOf="@+id/mode_left_h"
+                app:layout_constraintStart_toStartOf="@+id/mode_left_h"
+                app:layout_constraintEnd_toEndOf="@+id/mode_left_h"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text=" |\n |"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <ImageView
+                android:id="@+id/stick_left_v"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_stick_up"
+                app:layout_constraintStart_toStartOf="@+id/left_v_to"
+                app:layout_constraintEnd_toEndOf="@+id/left_v_to"
+                app:layout_constraintTop_toBottomOf="@+id/left_v_to" />
+
+            <ImageView
+                android:id="@+id/stick_left_h"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_stick_left"
+                app:layout_constraintStart_toStartOf="@+id/left_h_to"
+                app:layout_constraintEnd_toEndOf="@+id/left_h_to"
+                app:layout_constraintTop_toBottomOf="@+id/left_h_to" />
+
+            <TextView
+                android:id="@+id/left_msg_v"
+                app:layout_constraintTop_toBottomOf="@+id/stick_left_v"
+                app:layout_constraintStart_toStartOf="@+id/stick_left_v"
+                app:layout_constraintEnd_toEndOf="@+id/stick_left_v"
+                android:text="上升/下降"
+                android:layout_marginTop="@dimen/dp_10"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/left_msg_h"
+                app:layout_constraintTop_toBottomOf="@+id/stick_left_h"
+                app:layout_constraintStart_toStartOf="@+id/stick_left_h"
+                app:layout_constraintEnd_toEndOf="@+id/stick_left_h"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="左转/右转"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_stick_right"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/dp_20"
+            android:layout_marginStart="@dimen/dp_10"
+            android:background="@drawable/shape_rectf_white"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintTop_toBottomOf="@+id/ly_mode_select"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/ly_stick_left">
+
+            <TextView
+                android:id="@+id/right_stick"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                android:text="右摇杆"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <ImageView
+                android:id="@+id/mode_right_v"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_forward"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/right_stick" />
+
+            <ImageView
+                android:id="@+id/mode_right_h"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_move_left"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/right_stick" />
+
+            <TextView
+                android:id="@+id/right_v_to"
+                app:layout_constraintTop_toBottomOf="@+id/mode_right_v"
+                app:layout_constraintStart_toStartOf="@+id/mode_right_v"
+                app:layout_constraintEnd_toEndOf="@+id/mode_right_v"
+                android:text=" |\n |"
+                android:layout_marginTop="@dimen/dp_10"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/right_h_to"
+                app:layout_constraintTop_toBottomOf="@+id/mode_right_h"
+                app:layout_constraintStart_toStartOf="@+id/mode_right_h"
+                app:layout_constraintEnd_toEndOf="@+id/mode_right_h"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text=" |\n |"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <ImageView
+                android:id="@+id/stick_right_v"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_stick_up"
+                app:layout_constraintStart_toStartOf="@+id/right_v_to"
+                app:layout_constraintEnd_toEndOf="@+id/right_v_to"
+                app:layout_constraintTop_toBottomOf="@+id/right_v_to" />
+
+            <ImageView
+                android:id="@+id/stick_right_h"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/setting_ui_rc_mode_stick_left"
+                app:layout_constraintStart_toStartOf="@+id/right_h_to"
+                app:layout_constraintEnd_toEndOf="@+id/right_h_to"
+                app:layout_constraintTop_toBottomOf="@+id/right_h_to" />
+
+            <TextView
+                android:id="@+id/right_msg_v"
+                app:layout_constraintTop_toBottomOf="@+id/stick_right_v"
+                app:layout_constraintStart_toStartOf="@+id/stick_right_v"
+                app:layout_constraintEnd_toEndOf="@+id/stick_right_v"
+                android:text="前进/后退"
+                android:layout_marginTop="@dimen/dp_10"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+            <TextView
+                android:id="@+id/right_msg_h"
+                app:layout_constraintTop_toBottomOf="@+id/stick_right_h"
+                app:layout_constraintStart_toStartOf="@+id/stick_right_h"
+                app:layout_constraintEnd_toEndOf="@+id/stick_right_h"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="向左/向右"
+                android:textColor="@color/white"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

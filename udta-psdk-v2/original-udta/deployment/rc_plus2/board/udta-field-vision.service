@@ -1,0 +1,14 @@
+[Unit]
+Description=UDTA field preview, detection, and selected target tracking
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /open_app/m3_home_archive/udta_indoor_bench/2026-12-02/field_vision_v1/run_live.sh
+Restart=on-failure
+RestartSec=4
+KillMode=mixed
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

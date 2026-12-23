@@ -1,0 +1,57 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -723,14 +723,23 @@
+         }
+     }
+     private Reply controlOnce(int op,long sequence,int item,int generation) throws IOException {
++        long startControl=SystemClock.elapsedRealtimeNanos();
++        int port=activePort;
+         IPipelineManager manager=PipelineManager.getInstance();
+         if (!connected || !registered || generation!=session.get()) throw new IOException("offline");
+         Pipeline link=commandSession==generation ? commandLink : null;
++        boolean cached=link!=null;
+         if(link==null) link=manager.getPipelines().get(activePort);
++        long found=SystemClock.elapsedRealtimeNanos(),checked=0,connectedAt=0,ready=0,returned=0;
++        String prior="null",failure="";
+         try {
+-            if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) {
++            PipelineState state=link==null?null:link.getPipelineState();
++            prior=String.valueOf(state);
++            checked=SystemClock.elapsedRealtimeNanos();
++            if(state!=PipelineState.CONNECTED) {
+                 controls.received=controls.cursor=0;
+                 IDJIError error=manager.connectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
++                connectedAt=SystemClock.elapsedRealtimeNanos();
+                 if(error!=null) throw new IOException(code(error));
+                 long until=SystemClock.elapsedRealtime()+2000;
+                 do {
+@@ -742,7 +751,9 @@
+             }
+             commandLink=link;
+             commandSession=generation;
++            ready=SystemClock.elapsedRealtimeNanos();
+             Reply ack=transmit(link,op,sequence,item,generation,controls);
++            returned=SystemClock.elapsedRealtimeNanos();
+             if(op!=4 && ack.status==200) {
+                 long epoch=Long.parseLong(new String(ack.payload,java.nio.charset.StandardCharsets.US_ASCII));
+                 if(epoch<0 || session.get()!=generation) throw new IOException("stale ack");
+@@ -752,11 +763,19 @@
+             }
+             return ack;
+         } catch(IOException | RuntimeException error) {
++            failure=error.toString();
+             commandLink=null;
+             manager.disconnectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
+             Log.w(TAG,"control_failure "+error);
+ 
+             throw new IOException(error);
++        } finally {
++            BiConsumer<String,JSONObject> sink=audit;
++            if(sink!=null) try {
++                sink.accept("command_stage",new JSONObject().put("op",op).put("id",sequence).put("port",port)
++                    .put("start",startControl).put("found",found).put("checked",checked).put("connectedAt",connectedAt)
++                    .put("ready",ready).put("returned",returned).put("cached",cached).put("prior",prior).put("failure",failure));
++            } catch(org.json.JSONException ignored) {}
+         }
+     }
+     @Override public Reply exchange(int operation, long sequence, int item) throws IOException {

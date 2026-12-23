@@ -1,0 +1,141 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -66,8 +66,7 @@
+     private final ReentrantLock exchangeLock = new ReentrantLock(true);
+     private Pipeline checkedPipeline;
+     private volatile PipelineDeviceType route;
+-    private final byte[] receive = new byte[16384];
+-    private int received, cursor;
++    private final Reader observations=new Reader(), controls=new Reader();
+     private int requestsInSession = -1;
+     private final Handler main = new Handler(Looper.getMainLooper());
+     private Surface requestedSurface;
+@@ -667,6 +666,9 @@
+         throw new IOException("等待妙算 3 的 MOP 通道");
+     }
+ 
++    private final class Reader {
++    private final byte[] receive = new byte[16384];
++    private int received, cursor;
+     private byte[] read(Pipeline link, int length, long deadline, int generation) throws IOException {
+         byte[] bytes = new byte[length];
+         int total = 0;
+@@ -694,7 +696,42 @@
+         return bytes;
+     }
+ 
++    }
++    private static final int CONTROL=6471;
++    private volatile long minimumEpoch=-1;
++    private synchronized Reply control(int op,long sequence,int item,int generation) throws IOException {
++        IPipelineManager manager=PipelineManager.getInstance();
++        if (!connected || !registered || generation!=session.get()) throw new IOException("offline");
++        Pipeline link=manager.getPipelines().get(CONTROL);
++        try {
++            if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) {
++                controls.received=controls.cursor=0;
++                IDJIError error=manager.connectPipeline(CONTROL,PipelineDeviceType.PAYLOAD,RELIABLE);
++                if(error!=null) throw new IOException(code(error));
++                long until=SystemClock.elapsedRealtime()+2000;
++                do {
++                    link=manager.getPipelines().get(CONTROL);
++                    if(link!=null && link.getPipelineState()==PipelineState.CONNECTED) break;
++                    SystemClock.sleep(30);
++                } while(SystemClock.elapsedRealtime()<until && generation==session.get());
++                if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) throw new IOException("control timeout");
++            }
++            Reply ack=transmit(link,op,sequence,item,generation,controls);
++            if(op!=4 && ack.status==200) {
++                long epoch=Long.parseLong(new String(ack.payload,java.nio.charset.StandardCharsets.US_ASCII));
++                if(epoch<0 || session.get()!=generation) throw new IOException("stale ack");
++                minimumEpoch=epoch;
++            }
++            return ack;
++        } catch(IOException | RuntimeException error) {
++            manager.disconnectPipeline(CONTROL,PipelineDeviceType.PAYLOAD,RELIABLE);
++            Log.w(TAG,"control_failure "+error);
++            throw new IOException(error);
++        }
++    }
+     @Override public Reply exchange(int operation, long sequence, int item) throws IOException {
++        if(BuildConfig.CAPTURE_ONLY && (operation==2 || operation==3))
++            return control(operation,sequence,item,session.get());
+         long waiting = SystemClock.elapsedRealtimeNanos();
+         exchangeLock.lock();
+         double lockMs = (SystemClock.elapsedRealtimeNanos()-waiting)/1e6;
+@@ -702,7 +739,7 @@
+             if (!registered || !connected) throw new IOException(status);
+             int generation = session.get();
+             if (requestsInSession != generation) {
+-                received = cursor = 0;
++                observations.received = observations.cursor = 0;
+                 requestsInSession = generation;
+                 checkedPipeline = null;
+             }
+@@ -713,6 +750,10 @@
+                     throw new IOException("妙算 3 双向测试失败");
+                 }
+                 checkedPipeline = link;
++                if(BuildConfig.CAPTURE_ONLY) new Thread(()->{
++                    try { Log.i(TAG,"control_ready "+control(4,-1,-1,generation).status); }
++                    catch(IOException ignored) {}
++                },"ground-control").start();
+                 Log.i(TAG, "mop_roundtrip_ok");
+             }
+             if(BuildConfig.CAPTURE_ONLY) {
+@@ -754,11 +795,11 @@
+     }
+     private Reply readGround(Pipeline link,int generation) throws IOException {
+         long deadline=SystemClock.elapsedRealtime()+2500;
+-        ByteBuffer header=ByteBuffer.wrap(read(link,12,deadline,generation));
++        ByteBuffer header=ByteBuffer.wrap(observations.read(link,12,deadline,generation));
+         if(header.getInt()!=MAGIC) throw new IOException("ground header");
+         int status=header.getInt(),n=header.getInt();
+         if(n<0 || n>LIMIT) throw new IOException("ground length");
+-        byte[] body=read(link,n,deadline,generation);
++        byte[] body=observations.read(link,n,deadline,generation);
+         long now=SystemClock.elapsedRealtimeNanos(), expected=ticket++;
+         int index=batchWidth-pending--;
+         if(status!=200) {
+@@ -773,6 +814,7 @@
+             if(!id.equals(board)) {board=id; seq=-1;bound=Long.MIN_VALUE;}
+             if(current<=seq) throw new IOException("ground regression");
+             seq=current;
++            if(d.getLong("selection_epoch")<minimumEpoch) return new Reply(204,new byte[0]);
+             trackingWindow=d.has("track_id") && "person".equals(d.optString("selected_kind"));
+             d.put("ground_width",batchWidth);
+             if(index==0 && (requestAt-served>bound || now-boundAt>5000000000L)) {
+@@ -788,6 +830,9 @@
+ 
+     private Reply transmit(Pipeline link, int operation, long sequence, int item, int generation)
+             throws IOException {
++        return transmit(link,operation,sequence,item,generation,observations);
++    }
++    private Reply transmit(Pipeline link,int operation,long sequence,int item,int generation,Reader reader) throws IOException {
+         if (session.get() != generation) throw new IOException("MOP 会话已关闭");
+         byte[] request = ByteBuffer.allocate(20).putInt(MAGIC).putInt(operation)
+             .putLong(sequence).putInt(item).array();
+@@ -797,12 +842,12 @@
+         if (sent.getError() != null || sent.getLength() != request.length)
+             throw new IOException("MOP 发送失败 " + code(sent.getError()));
+         long deadline = SystemClock.elapsedRealtime() + 5000;
+-        ByteBuffer header = ByteBuffer.wrap(read(link, 12, deadline, generation));
++        ByteBuffer header = ByteBuffer.wrap(reader.read(link, 12, deadline, generation));
+         if (header.getInt() != MAGIC) throw new IOException("MOP 响应格式异常");
+         int statusCode = header.getInt(), size = header.getInt();
+         if (size < 0 || size > LIMIT) throw new IOException("MOP 响应长度异常");
+         long headerAt = SystemClock.elapsedRealtimeNanos();
+-        Reply response = new Reply(statusCode, read(link, size, deadline, generation));
++        Reply response = new Reply(statusCode, reader.read(link, size, deadline, generation));
+         response.writeMs = (written-start)/1e6;
+         response.headerMs = (headerAt-written)/1e6;
+         response.bodyMs = (SystemClock.elapsedRealtimeNanos()-headerAt)/1e6;
+@@ -811,6 +856,8 @@
+ 
+     @Override public void closeLink() {
+         session.incrementAndGet();
++        minimumEpoch=-1;
++        if(BuildConfig.CAPTURE_ONLY) PipelineManager.getInstance().disconnectPipeline(CONTROL,PipelineDeviceType.PAYLOAD,RELIABLE);
+         PipelineDeviceType type = route;
+         route = null;
+         if (type != null) PipelineManager.getInstance().disconnectPipeline(CHANNEL, type, RELIABLE);

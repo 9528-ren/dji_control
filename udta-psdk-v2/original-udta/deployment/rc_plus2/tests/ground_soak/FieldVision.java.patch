@@ -1,0 +1,13 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -1238,8 +1238,8 @@
+         while (connection == generation) {
+             if (awaitingSelection) {
+                 zoomStream.reset();
+-                // Let the queued point-selection command use the serial MOP channel.
+-                SystemClock.sleep(25);
++                // Do not contend for the SDK during a control roundtrip.
++                SystemClock.sleep(groundSurface==null ? 25 : 4);
+                 continue;
+             }
+             if (nativeReviewOnly) {

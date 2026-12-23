@@ -1,0 +1,11 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -945,7 +945,7 @@
+             if(age<0 || now-bound<served-5000000L) throw new IOException("ground clock");
+             double schedulingAge=d.optDouble("ingress_age_ms",age);
+             if(trackingWindow && d.getLong("selection_epoch")==lastEpoch)
+-                readNotBefore=now+(long)(Math.max(0,72-Math.max(0,schedulingAge-168))*1e6);
++                readNotBefore=now+(long)(Math.max(0,72-2*Math.max(0,schedulingAge-156))*1e6);
+             d.put("paced_ms",pacedNs/1e6).put("observation_link",observationLinkId);
+             d.put("read_at_ns",readAt).put("ground_age_ms",age).put("batch_index",index).put("ground_rx_ns",now).put("ground_request_ns",requestAt);
+             return new Reply(200,d.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));

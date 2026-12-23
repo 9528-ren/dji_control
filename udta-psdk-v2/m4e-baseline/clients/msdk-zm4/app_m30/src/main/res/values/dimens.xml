@@ -1,0 +1,32 @@
+<resources>
+    <!-- Default screen margins, per the Android Design guidelines. -->
+    <dimen name="activity_horizontal_margin">16dp</dimen>
+    <dimen name="activity_vertical_margin">16dp</dimen>
+    <dimen name="dp_40">40dp</dimen>
+    <dimen name="dp_10">10dp</dimen>
+    <dimen name="dp_155">155dp</dimen>
+    <dimen name="dp_33">33dp</dimen>
+    <dimen name="dp_5">5dp</dimen>
+    <dimen name="dp_60">60dp</dimen>
+    <dimen name="dp_20">20dp</dimen>
+    <dimen name="dp_70">70dp</dimen>
+    <dimen name="dp_180">180dp</dimen>
+    <dimen name="dp_200">200dp</dimen>
+    <dimen name="dp_100">100dp</dimen>
+    <dimen name="dp_165">165dp</dimen>
+    <dimen name="dp_80">80dp</dimen>
+    <dimen name="dp_400">400dp</dimen>
+    <dimen name="dp_18">18dp</dimen>
+    <dimen name="dp_25">25dp</dimen>
+
+    <dimen name="status_bar_height">38dip</dimen>
+    <!-- Height of the status bar -->
+    <dimen name="status_bar_icon_size">38dip</dimen>
+
+
+    <dimen name="filechoose_barheight">50dp</dimen>
+    <dimen name="filechoose_height">30dp</dimen>
+    <dimen name="filechoose_martop">5dp</dimen>
+    <dimen name="dp_16">16dp</dimen>
+    <dimen name="dp_12">12dp</dimen>
+</resources>

@@ -1,0 +1,28 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -788,7 +788,7 @@
+     private String board="";
+     private Reply nextGround(Pipeline link,int generation) throws IOException {
+         if(pending==0) {
+-            batchWidth=trackingWindow?12:2;
++            batchWidth=trackingWindow?10:2;
+             if(ticket>2000009900L) ticket=2000000000L;
+             byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(6).putLong(ticket).putInt(batchWidth).array();
+             requestAt=SystemClock.elapsedRealtimeNanos();
+@@ -799,6 +799,7 @@
+         return readGround(link,generation);
+     }
+     private Reply readGround(Pipeline link,int generation) throws IOException {
++        long readAt=SystemClock.elapsedRealtimeNanos();
+         long deadline=SystemClock.elapsedRealtime()+2500;
+         ByteBuffer header=ByteBuffer.wrap(observations.read(link,12,deadline,generation));
+         if(header.getInt()!=MAGIC) throw new IOException("ground header");
+@@ -828,7 +829,7 @@
+             if(bound==Long.MIN_VALUE || now-boundAt>6000000000L) return new Reply(204,new byte[0]);
+             double age=(now-bound-captured)/1e6+5;
+             if(age<0 || now-bound<served-5000000L) throw new IOException("ground clock");
+-            d.put("ground_age_ms",age).put("batch_index",index).put("ground_rx_ns",now).put("ground_request_ns",requestAt);
++            d.put("read_at_ns",readAt).put("ground_age_ms",age).put("batch_index",index).put("ground_rx_ns",now).put("ground_request_ns",requestAt);
+             return new Reply(200,d.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+         } catch(org.json.JSONException e) { throw new IOException(e); }
+     }

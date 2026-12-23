@@ -1,0 +1,48 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -126,6 +126,7 @@
+     private volatile boolean awaitingSelection;
+     private FieldLink radio;
+     private TextureView nativeVideo;
++    private android.view.SurfaceView groundSurface;
+     private Surface nativeSurface;
+     private boolean foreground;
+     private volatile boolean preferNative = true;
+@@ -272,9 +273,25 @@
+         page.addView(toolbar);
+         FrameLayout views = new FrameLayout(this);
+         if (radio != null) {
++            if (radio.captureOnly()) {
++                groundSurface=new android.view.SurfaceView(this);
++                groundSurface.getHolder().addCallback(new android.view.SurfaceHolder.Callback(){
++                    public void surfaceCreated(android.view.SurfaceHolder holder) {}
++                    public void surfaceChanged(android.view.SurfaceHolder holder,int format,int w,int h) {
++                        nativeSurface=holder.getSurface();
++                        attachNativeSurface();
++                    }
++                    public void surfaceDestroyed(android.view.SurfaceHolder holder) {
++                        radio.videoSurface(null,0,0);
++                        nativeSurface=null;
++                    }
++                });
++                views.addView(groundSurface,new FrameLayout.LayoutParams(-1,-1));
++            } else {
+             nativeVideo = new TextureView(this);
+             setupNativeVideo();
+             views.addView(nativeVideo, new FrameLayout.LayoutParams(-1, -1));
++            }
+         }
+         preview = new Preview();
+         views.addView(preview, new FrameLayout.LayoutParams(-1, -1));
+@@ -349,6 +366,11 @@
+     }
+ 
+     private void attachNativeSurface() {
++        if (groundSurface!=null) {
++            if (foreground && nativeSurface!=null && groundSurface.getWidth()>0 && groundSurface.getHeight()>0)
++                radio.videoSurface(nativeSurface,groundSurface.getWidth(),groundSurface.getHeight());
++            return;
++        }
+         if (foreground && radio != null && nativeSurface != null && nativeVideo.getWidth() > 0
+                 && nativeVideo.getHeight() > 0) {
+             if (lastNativeFrame==0) previewStartedAt=SystemClock.elapsedRealtime();

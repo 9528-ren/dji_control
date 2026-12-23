@@ -1,0 +1,140 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -171,12 +171,14 @@
+     };
+     private ICameraStreamManager.ReceiveStreamListener streamListener;
+ 
++    private volatile long streamAt;
+     private void receiveVideo(ICameraStreamManager camera, long token) {
+         long[] raw = new long[4];
+         streamListener = (data, offset, length, info) -> {
+             if (!previewSession.current(token)) return;
+             if (BuildConfig.CAPTURE_ONLY) {
+                 long now=SystemClock.elapsedRealtime();
++                streamAt=now;
+                 if (raw[0]==0) raw[0]=now;
+                 if(raw[2]>0) raw[3]=Math.max(raw[3],now-raw[2]);
+                 raw[2]=now;
+@@ -518,7 +520,7 @@
+         refreshVideo();
+     }
+ 
+-    @Override public int[] videoSize() { return previewSession.size(); }
++    @Override public int[] videoSize() { return BuildConfig.CAPTURE_ONLY && SystemClock.elapsedRealtime()-streamAt>500 ? null : previewSession.size(); }
+ 
+     @Override public void setAudit(BiConsumer<String, JSONObject> recorder) {
+         audit = recorder;
+@@ -713,56 +715,75 @@
+                 checkedPipeline = link;
+                 Log.i(TAG, "mop_roundtrip_ok");
+             }
+-            if (BuildConfig.CAPTURE_ONLY && operation==5 && sequence>=0 && !testedWindow) {
+-                testedWindow=true;
+-                for (int i=0;i<4;i++) probeWindow(link,generation,(i==0 || i==3)?1:12,i);
++            if(BuildConfig.CAPTURE_ONLY) {
++                if (batchLink!=link || batchSession!=generation) {
++                    batchLink=link; batchSession=generation; pending=0; trackingWindow=false;
++                    bound=Long.MIN_VALUE; board=""; seq=-1;
++                }
++                if(operation==5 && sequence>=-1) return nextGround(link,generation);
++                while(pending>0) readGround(link,generation);
++                trackingWindow=false;
+             }
+             Reply response = transmit(link, operation, sequence, item, generation);
+             response.lockMs = lockMs;
+             return response;
+         } catch (IOException error) {
+-            if (route != null) closeLink();
++            if (BuildConfig.CAPTURE_ONLY || route != null) closeLink();
+             throw error;
+         } finally {
+             exchangeLock.unlock();
+         }
+     }
+ 
+-    // Dedicated capture-only test. No packet is submitted to the controller.
+-    private boolean testedWindow;
+-    private void probeWindow(Pipeline link,int generation,int width,int phase) throws IOException {
+-        final int count=96;
+-        long[] started=new long[count], written=new long[count];
+-        int sent=0;
+-        for(int done=0;done<count;done++) {
+-            if (done==sent) {
+-                if(session.get()!=generation) throw new IOException("probe stopped");
+-                int n=Math.min(width,count-sent);
+-                byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(n==1?5:6)
+-                    .putLong(2000000000L+phase*1000+sent).putInt(n).array();
+-                long before=SystemClock.elapsedRealtimeNanos();
+-                DataResult result=link.writeData(request);
+-                if(result.getError()!=null || result.getLength()!=20) throw new IOException("probe write");
+-                long after=SystemClock.elapsedRealtimeNanos();
+-                for(int j=0;j<n;j++) { started[sent]=before; written[sent++]=after; }
+-            }
+-            long deadline=SystemClock.elapsedRealtime()+4000;
+-            ByteBuffer header=ByteBuffer.wrap(read(link,12,deadline,generation));
+-            if(header.getInt()!=MAGIC) throw new IOException("probe header");
+-            int status=header.getInt(), size=header.getInt();
+-            if(size<0 || size>LIMIT) throw new IOException("probe length");
+-            byte[] body=read(link,size,deadline,generation);
+-            long end=SystemClock.elapsedRealtimeNanos();
+-            try {
+-                JSONObject d=status==200 ? new JSONObject(new String(body, java.nio.charset.StandardCharsets.UTF_8)) : new JSONObject();
+-                if(status==200 && d.optLong("ticket")!=2000000000L+phase*1000+done)
+-                    throw new IOException("probe order");
+-                d.put("phase",phase).put("window",width).put("status",status).put("bytes",size)
+-                    .put("start_ns",started[done]).put("end_ns",end).put("batch_index",done%width).put("rtt_ms",(end-started[done])/1e6).put("write_ms",(written[done]-started[done])/1e6);
+-                BiConsumer<String,JSONObject> sink=audit;
+-                if(sink!=null) sink.accept("window_probe",d);
+-            } catch(org.json.JSONException e) { throw new IOException(e); }
++    private Pipeline batchLink;
++    private int batchSession, pending, batchWidth;
++    private boolean trackingWindow;
++    private long requestAt, ticket=2000000000L, bound, boundAt, seq=-1;
++    private String board="";
++    private Reply nextGround(Pipeline link,int generation) throws IOException {
++        if(pending==0) {
++            batchWidth=trackingWindow?6:2;
++            if(ticket>2000009900L) ticket=2000000000L;
++            byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(6).putLong(ticket).putInt(batchWidth).array();
++            requestAt=SystemClock.elapsedRealtimeNanos();
++            DataResult result=link.writeData(request);
++            if(result.getError()!=null || result.getLength()!=20) throw new IOException("ground write");
++            pending=batchWidth;
++        }
++        return readGround(link,generation);
++    }
++    private Reply readGround(Pipeline link,int generation) throws IOException {
++        long deadline=SystemClock.elapsedRealtime()+2500;
++        ByteBuffer header=ByteBuffer.wrap(read(link,12,deadline,generation));
++        if(header.getInt()!=MAGIC) throw new IOException("ground header");
++        int status=header.getInt(),n=header.getInt();
++        if(n<0 || n>LIMIT) throw new IOException("ground length");
++        byte[] body=read(link,n,deadline,generation);
++        long now=SystemClock.elapsedRealtimeNanos(), expected=ticket++;
++        int index=batchWidth-pending--;
++        if(status!=200) {
++            if(status!=204) throw new IOException("ground status "+status);
++            return new Reply(status,body);
+         }
++        try {
++            JSONObject d=new JSONObject(new String(body,java.nio.charset.StandardCharsets.UTF_8));
++            String id=d.getString("board_id");
++            long served=d.getLong("served_ns"),captured=d.getLong("decoded_at_monotonic_ns"),current=d.getLong("seq");
++            if(id.isEmpty() || d.getLong("ticket")!=expected || served<captured || captured<=0) throw new IOException("ground order");
++            if(!id.equals(board)) {board=id; seq=-1;bound=Long.MIN_VALUE;}
++            if(current<=seq) throw new IOException("ground regression");
++            seq=current;
++            trackingWindow=d.has("track_id") && "person".equals(d.optString("selected_kind"));
++            d.put("ground_width",batchWidth);
++            if(index==0 && (requestAt-served>bound || now-boundAt>5000000000L)) {
++                bound=requestAt-served; boundAt=now;
++            }
++            if(bound==Long.MIN_VALUE || now-boundAt>6000000000L) return new Reply(204,new byte[0]);
++            double age=(now-bound-captured)/1e6+5;
++            if(age<0 || now-bound<served-5000000L) throw new IOException("ground clock");
++            d.put("ground_age_ms",age).put("batch_index",index).put("ground_rx_ns",now).put("ground_request_ns",requestAt);
++            return new Reply(200,d.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
++        } catch(org.json.JSONException e) { throw new IOException(e); }
+     }
+ 
+     private Reply transmit(Pipeline link, int operation, long sequence, int item, int generation)

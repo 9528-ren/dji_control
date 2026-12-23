@@ -1,0 +1,35 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -724,6 +724,7 @@
+         self.packet = None
+         self.preview_epoch = 0
+         self.last_clear = None
++        self.selection_seed=None
+         self.pending = None
+         self.audit = audit
+         self.mode = mode
+@@ -771,6 +772,8 @@
+             self.proposal_history.append((index,now,image,proposals))
+             self.review_history.append((index,now,image,data,captured_at))
+             data["selection_epoch"]=self.preview_epoch
++            if self.selection_seed and data.get("track_id"):
++                data["seed_seq"],data["seed_item"]=self.selection_seed
+             self.packet = (index, now, jpeg,
+                            data, captured_at)
+             self.condition.notify_all()
+@@ -875,6 +878,7 @@
+                     return False
+             if action == "clear":
+                 self.preview_epoch += 1
++                self.selection_seed=None
+                 self.pending = (action, None, None)
+                 self.log("clear_request")
+                 return True
+@@ -905,6 +909,7 @@
+                     self.preview_epoch += 1
+                     past=[(stamp-t,frame,people) for num,t,frame,people in reversed(self.history)
+                           if num<seq and 0<stamp-t<=1.05]
++                    self.selection_seed=(seq,item)
+                     self.pending = (action, image, (*objects[item],past))
+                     self.log("selection_request", seq=seq, item=item, kind=objects[item][0],
+                              reference_published_age_ms=round(age * 1000, 2))

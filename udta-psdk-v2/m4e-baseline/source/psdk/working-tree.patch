@@ -1,0 +1,710 @@
+diff --git a/native/runtime/cfg/m3_gimbal.cfg b/native/runtime/cfg/m3_gimbal.cfg
+index 047398b..39cf4f2 100644
+--- a/native/runtime/cfg/m3_gimbal.cfg
++++ b/native/runtime/cfg/m3_gimbal.cfg
+@@ -85,3 +85,6 @@ track_stop_on_rtk_loss=false;
+ # 真机必须 false; 失联自动刹停默认开
+ sim_mode=false;
+ track_linkloss_abort=true;
++
++[Follow Info]
++udta_runtime=/home/dji/m3_follow_runtime/udta;
+diff --git a/native/source/CMakeLists.txt b/native/source/CMakeLists.txt
+index 5045932..69cd7f6 100644
+--- a/native/source/CMakeLists.txt
++++ b/native/source/CMakeLists.txt
+@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.5)
+ project(m3_widget_gimbal CXX C)
+ 
+ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -std=gnu99")
+-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14")
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+ add_definitions(-D_GNU_SOURCE -DSYSTEM_ARCH_LINUX)
+ 
+@@ -98,4 +98,8 @@ add_executable(${APP_NAME} app/m3_widget_gimbal.cc
+     ${MODULES_MOP_SRC} ${MODULES_VISION_SRC} ${MODULES_RECON_SRC} ${PM3D_SRC}
+     ${PSDK_OSAL_SRC} ${PSDK_HAL_SRC})
+ 
++# The UDTA controller uses C++17 (optional and clamp).
++target_compile_features(${APP_NAME} PRIVATE cxx_std_17)
++target_sources(${APP_NAME} PRIVATE module/udta/image_follow.cc)
++
+ target_link_libraries(${APP_NAME} ${DJI_PSDK_LIBS} ${COM_LIBS} ${MAICRO_VISION_LIBS} ${MAICRO_RECON_LIBS})
+diff --git a/native/source/cfg/m3_gimbal.cfg b/native/source/cfg/m3_gimbal.cfg
+index 1cb7dfe..bc18d70 100644
+--- a/native/source/cfg/m3_gimbal.cfg
++++ b/native/source/cfg/m3_gimbal.cfg
+@@ -89,3 +89,6 @@ conf_threshold=0.15;
+ nms_threshold=0.45;
+ # 每 N 帧打一条 FOLLOW_PERF_V1(检测帧数/丢弃/耗时), 排查检测率时用
+ perf_log_every_n=60;
++
++[Follow Info]
++udta_runtime=/home/dji/m3_follow_runtime/udta;
+diff --git a/native/source/module/controller/FlightController.cc b/native/source/module/controller/FlightController.cc
+index 2e7b008..aa4f88e 100644
+--- a/native/source/module/controller/FlightController.cc
++++ b/native/source/module/controller/FlightController.cc
+@@ -1469,7 +1469,8 @@ const char *FlightController::VoiceStageName(VoiceFlightStage stage) {
+ const char *FlightController::RequestVisualFollow(uint64_t epoch,uint64_t id,const FollowSettings&settings) {
+   std::lock_guard<std::mutex> lock(voiceMutex_);
+   if(safetyStopPending_)return "stop_pending";
+-  if(IsTrackRunning())return "busy";
++  if(IsTrackRunning()|| (settings.udtaStopPercent && IsVisualFollowing()))return "busy";
++  if(settings.udtaStopPercent && !follow_.UdtaPilotHealthy())return "udta_pilot_health";
+   if(const char*error=follow_.Reserve(epoch,id,settings))return error;
+   followBusy_=true;trackMission_.Abort();MarkTrackInterrupted();++voiceGeneration_;++trackGimbalEpoch_;
+   voiceScript_.MarkInterrupted("VISUAL_FOLLOW");worker_.Post((int)FlightCmd::VISUAL_FOLLOW,voiceGeneration_);
+diff --git a/native/source/module/controller/FlightController.h b/native/source/module/controller/FlightController.h
+index abc28c3..2d2695d 100644
+--- a/native/source/module/controller/FlightController.h
++++ b/native/source/module/controller/FlightController.h
+@@ -224,6 +224,7 @@ class FlightController : public FlightContext {
+   const char *RequestVisualRecon(const ReconRequest&,const FollowSettings&);
+   bool RequestVisualFollowStop();
+   void KeepVisualFollowAlive(){follow_.KeepAlive();}
++  void UpdateUdtaPilotHealth(bool healthy){follow_.UpdateUdtaPilotHealth(healthy);}
+   bool IsVisualFollowing()const{return followBusy_.load();}
+   bool IsGimbalTaskRunning()const{return IsTrackRunning()||IsVisualFollowing();}
+ 
+diff --git a/native/source/module/controller/VisualFollowMission.h b/native/source/module/controller/VisualFollowMission.h
+index 6e5e768..b95897f 100644
+--- a/native/source/module/controller/VisualFollowMission.h
++++ b/native/source/module/controller/VisualFollowMission.h
+@@ -8,12 +8,14 @@
+ #include "controller/FlightContext.h"
+ #include "controller/ReconPreparation.h"
+ #include "vision/VisualTrackStore.h"
++#include "udta/image_follow.h"
+ namespace maicro {
+ inline uint64_t FollowNowMs(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
+ struct FollowSettings {
+   float speed=1.0f,heightFraction=0.35f;
+   unsigned lossMs=3000;
+-  bool Valid()const{return std::isfinite(speed)&&std::isfinite(heightFraction)&&speed>=0.2f&&speed<=2.f&&heightFraction>=0.15f&&heightFraction<=0.65f&&lossMs<=3000;}
++  int udtaStopPercent=0;
++  bool Valid()const{return udtaStopPercent>=0&&udtaStopPercent<=90&&std::isfinite(speed)&&std::isfinite(heightFraction)&&speed>=0.2f&&speed<=2.f&&heightFraction>=0.15f&&heightFraction<=0.65f&&lossMs<=3000;}
+ };
+ struct FollowMotion {
+   VelocityVector velocity{};float pitchStep=0,yawStep=0;bool coast=false,hold=false,expired=false,overheadHold=false;
+@@ -93,6 +95,8 @@ class VisualFollowMission {
+   }
+   void Cancel(){active_=false;++request_;if(tracks_)tracks_->ClearSelection();}
+   void KeepAlive(){if(active_)lease_=FollowNowMs()+3500;}
++  void UpdateUdtaPilotHealth(bool healthy) {udtaHealthUntil_=healthy?FollowNowMs()+1100:0;}
++  bool UdtaPilotHealthy()const{return FollowNowMs()<udtaHealthUntil_.load();}
+   bool Active()const{return active_.load();}
+   void ReportStopped(){if(event_)event_("TRK,FOLLOW_EVT,STOPPED,0\n");}
+   bool Run(){
+@@ -103,11 +107,30 @@ class VisualFollowMission {
+     const auto ownerLoss=v->ControlLossCount();
+     std::string phase;auto publish=[&](const std::string&s){if(s!=phase){phase=s;if(event_)event_("TRK,FOLLOW_EVT,"+s+","+std::to_string(id)+","+std::to_string(epoch)+"\n");}};
+     auto done=[&](const char*reason,bool acquired){
+-      if(acquired && v->ControlLossCount()==ownerLoss && v->ControlOwnerSnapshot()==FlightControlOwner::PSDK){if(const char*error=StopAndReleaseControl(v,&ctx_->Worker()))reason=error;}
++      const auto owner=v->ControlOwnerSnapshot();
++      if(acquired && v->ControlLossCount()==ownerLoss &&
++         (owner==FlightControlOwner::PSDK || (settings.udtaStopPercent && owner==FlightControlOwner::UNKNOWN))){
++        if(const char*error=StopAndReleaseControl(v,&ctx_->Worker()))reason=error;
++      }
+       if(token==request_.load()){active_=false;tracks_->ClearSelection();}publish(reason);return false;
+     };
+     VehicleTelemetry first{};
+     if(!v->ReadTelemetry(first)||first.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return done("telemetry",false);
++    std::optional<udta::ImageFollow> udtaMission;
++    if(settings.udtaStopPercent){
++      S_MaicroGimbalAngles angle{};
++      VisualBox seed{};
++      if(!UdtaPilotHealthy() || v->QueryTrackGimbalAngles(angle) ||
++         !std::isfinite(angle.pitch) || !std::isfinite(angle.yaw) ||
++         !std::isfinite(angle.roll) || std::abs(angle.roll)>4 || angle.pitch<=-87 ||
++         !tracks_->Target(id,seed) || !seed.visible)return done("udta_start_invalid",false);
++      const auto now=FollowNowMs();
++      const auto box=MakeUdtaBox(seed,settings.udtaStopPercent);
++      if(!box || now<seed.seen || now-seed.seen>450)return done("target_stale",false);
++      udtaMission.emplace(now,*box);
++      if(udtaMission->termination(&*box,angle.pitch)!=udta::FollowStop::None)
++        return done("udta_threshold_stop",false);
++    }
+     const auto loss=v->ControlLossCount();
+     if(v->StartFlightControl())return done("authority",false);
+     if(const char*err=WaitForTrackControl(v,&ctx_->Worker()))return done(err,true);
+@@ -134,7 +157,7 @@ class VisualFollowMission {
+     bool loggedOverhead=false;
+     while(active_&&request_.load()==token&&!ctx_->Worker().HasPending()){
+       const uint64_t now=FollowNowMs();VehicleTelemetry t{};VisualBox target;
+-      if(now>lease_.load())return done("link_lost",true);
++      if(now>lease_.load() || (udtaMission && !UdtaPilotHealthy()))return done("link_lost",true);
+       if(!v->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return done("telemetry",true);
+       if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return done("landed",true);
+       if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return done("authority",false);
+@@ -143,7 +166,31 @@ class VisualFollowMission {
+       S_MaicroGimbalAngles angle{};
+       if(v->QueryTrackGimbalAngles(angle)||!std::isfinite(angle.yaw)||!std::isfinite(angle.pitch))return done("gimbal_telemetry",true);
+       auto motion=FollowControl(target,now,settings,angle.yaw,t.yawDeg,previousSpeed,lastBearing);
+-      overhead.Apply(motion,target,now,angle.pitch);
++      if(udtaMission){
++        if(!std::isfinite(angle.roll)||std::abs(angle.roll)>4)
++          return done("gimbal_telemetry",true);
++        const auto box=MakeUdtaBox(target,settings.udtaStopPercent);
++        const bool fresh=target.visible&&now>=target.seen&&now-target.seen<=450;
++        const auto* observation=fresh&&box?&*box:nullptr;
++        if(fresh && !observation)return done("udta_invalid_box",true);
++        if(fresh && udtaMission->termination(observation,angle.pitch)!=udta::FollowStop::None)
++          return done("udta_threshold_stop",true);
++        const auto velocity=udtaMission->update(now,observation,angle.yaw,angle.pitch);
++        motion.velocity={static_cast<float>(velocity.north),static_cast<float>(velocity.east),0,0};
++        if(target.nativeTracking){
++          const auto frameStamp=tracks_->FrameStamp();
++          if(now>=frameStamp&&now-frameStamp>1100)return done("video_stale",true);
++          motion.expired=now>=target.seen&&target.klass!=0&&
++              now-target.seen>(target.klass==UDTA_UAV_CLASS?UDTA_UAV_SELECTION_LOSS_MS:1800);
++        }else{
++          motion.expired=now<target.seen||now-target.seen>1100;
++        }
++        motion.hold=velocity.north==0&&velocity.east==0;
++        motion.coast=false;
++        if(!fresh || now-target.seen>320)motion.pitchStep=motion.yawStep=0;
++      }else{
++        overhead.Apply(motion,target,now,angle.pitch);
++      }
+       if(overhead.Held()!=loggedOverhead){
+         loggedOverhead=overhead.Held();
+         MAICRO_WARN("FOLLOW_OVERHEAD_HOLD_V2 action=%s id=%llu pitch=%.2f cx=%.4f cy=%.4f height_fraction=%.4f age=%llu",
+@@ -152,7 +199,7 @@ class VisualFollowMission {
+       if(motion.expired)return done("target_lost",true);
+       if(v->FeedVelocity(motion.velocity,ScriptVelocityLimits()))return done("joystick",true);
+       if(!motion.coast){previousSpeed=std::hypot(motion.velocity.x,motion.velocity.y);lastBearing=angle.yaw+(target.x-0.5f)*65.f;}
+-      publish(motion.coast?"COAST":motion.hold?"HOLD":"TRACKING");
++      publish(udtaMission&&(!target.visible||now-target.seen>450)?"UDTA_SEARCHING":motion.coast?"COAST":motion.hold?"HOLD":"TRACKING");
+       if(!motion.coast && now-lastGimbal>=150 && (std::abs(motion.pitchStep)>0.08f||std::abs(motion.yawStep)>0.08f)){
+         const auto rc=v->RotateGimbal(v->QueryGimbalMountPos(),motion.pitchStep,0,motion.yawStep,0.15f,true);lastGimbal=now;
+         if(rc){++rejected;if(now-lastLog>=1000)MAICRO_WARN("VISUAL_FOLLOW_V1 gimbal rejected=0x%llx",(unsigned long long)rc);}
+@@ -160,11 +207,28 @@ class VisualFollowMission {
+         if(rejected>=10)return done("gimbal_authority",true);
+       }
+       if(now-lastLog>=1000){lastLog=now;MAICRO_INFO("VISUAL_FOLLOW_V1 id=%llu state=%s age=%llu speed=%.2f height_fraction=%.3f cx=%.4f cy=%.4f pitch=%.2f overhead_hold=%d",(unsigned long long)id,phase.c_str(),(unsigned long long)(now-target.seen),std::hypot(motion.velocity.x,motion.velocity.y),target.h,target.x,target.y,angle.pitch,motion.overheadHold?1:0);}
+-      if(!ctx_->Worker().SleepMs(50))break;
++      if(!ctx_->Worker().SleepMs(udtaMission?100:50))break;
+     }
+     return done("STOPPED",true);
+   }
+  private:
++  static std::optional<udta::FollowBox> MakeUdtaBox(const VisualBox& target,int stopPercent){
++    // Legacy VDET already reports coordinates normalized to the camera image.
++    const udta::Rect edges{target.x-target.w/2.,target.y-target.h/2.,
++                           target.x+target.w/2.,target.y+target.h/2.};
++    udta::TargetKind kind;
++    switch(target.klass){
++      case 0: kind=udta::TargetKind::Person;break;
++      case 2: kind=udta::TargetKind::Car;break;
++      case 5: kind=udta::TargetKind::Bus;break;
++      case 7: kind=udta::TargetKind::Truck;break;
++      case 80: kind=udta::TargetKind::Uav;break;
++      default: return std::nullopt;
++    }
++    return udta::FollowBox::from(target.seen,target.seen*1000000,
++      kind,false,stopPercent,edges,1,1,{0,0,1,1});
++  }
++  std::atomic<uint64_t>udtaHealthUntil_{0};
+   FlightContext*ctx_=nullptr;VisualTrackStore*tracks_=nullptr;Event event_;std::atomic<bool>active_{false};
+   mutable std::mutex m_;uint64_t id_=0,epoch_=0;FollowSettings settings_;
+   bool recon_=false;ReconRequest reconRequest_;
+diff --git a/native/source/module/mop/MopCommandServer.cc b/native/source/module/mop/MopCommandServer.cc
+index 51512b3..619300c 100644
+--- a/native/source/module/mop/MopCommandServer.cc
++++ b/native/source/module/mop/MopCommandServer.cc
+@@ -299,7 +299,8 @@ void MopCommandServer::HandleClient(T_DjiMopChannelHandle clientCn,
+               MAICRO_INFO("mop [recv] cmd=%s t=%llums", cmd.c_str(),
+                           (unsigned long long)ms0);
+             }
+-            DispatchCommand(cmd);
++            if (sessionSeq_.load() != session) break;
++            DispatchCommand(cmd,true);
+           }
+         }
+       }
+@@ -341,6 +342,8 @@ void MopCommandServer::HandleClient(T_DjiMopChannelHandle clientCn,
+     std::lock_guard<std::mutex> lk(sessionMutex_);
+     stillCurrent = (sessionSeq_.load() == session);
+     if (stillCurrent) {
++      if(flight_)flight_->UpdateUdtaPilotHealth(false);
++      if(auto* bridge=followBridge_.load())bridge->ClearNative();
+       clientAlive_.store(false);
+     }
+   }
+@@ -573,7 +576,7 @@ void MopCommandServer::SendLoop(T_DjiMopChannelHandle clientCn,
+           break;
+         }
+       }
+-      if (next.compare(0, 6, "UPG,D,") != 0) {
++      if (next.compare(0, 6, "UPG,D,") != 0 && next.find(",UDTA_IMG,")==std::string::npos) {
+         MAICRO_INFO("mop [send] data=%s", next.c_str());
+       }
+       if (!sendOne(next, nextRetryable))
+@@ -660,7 +663,7 @@ void MopCommandServer::QueueDetection(const std::string &line) {
+  * 飞行指令的 ACK 语义(只认 OK/ERROR: 前缀、发送前清队列、严禁重发)保持不变。
+  * UPG,DATA 分片不逐条打日志, 否则会刷满日志。
+  */
+-void MopCommandServer::DispatchCommand(const std::string &cmd) {
++void MopCommandServer::DispatchCommand(const std::string &cmd, bool fromMop) {
+   if (cmd.compare(0, 9, "UPG,DATA,") != 0) {
+     MAICRO_INFO("mop cmd: %s", cmd.c_str());
+   }
+@@ -668,7 +671,7 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
+   // 航迹命令走独立协议(TRK,<rid>,<VERB>...), 与 12 条飞行指令完全隔离:
+   // 飞行指令的 ACK 语义(只认 OK/ERROR: 前缀、发送前清队列、不重发)一字不动。
+   if (cmd.compare(0, 4, "TRK,") == 0) {
+-    HandleTrackCommand(cmd);
++    HandleTrackCommand(cmd,fromMop);
+     return;
+   }
+ 
+@@ -754,7 +757,7 @@ const char *TrackStateName(TrackState s) {
+ // 与 12 条飞行指令完全隔离: 响应行一律带 TRK,<rid>, 前缀, 飞行指令的 ACK
+ // 语义不受影响。 所有文件 IO 都在 MOP 线程(本函数所在线程)完成,
+ // 不进飞行工作线程。
+-void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
++void MopCommandServer::HandleTrackCommand(const std::string &cmd, bool fromMop) {
+   std::vector<std::string> f = SplitComma(cmd);
+   std::string rid = (f.size() > 1) ? f[1] : "0";
+ 
+@@ -819,6 +822,60 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
+     if(verb=="OBSERVE_STOP"){bridge->StopObservation();emit("OK,QUEUED");return;}
+     emit("OK,"+bridge->ObservationStatus());return;
+   }
++  if(verb=="UDTA_AUTHORIZE"||verb=="UDTA_HEALTH"||verb=="UDTA_SELECT"||
++     verb=="UDTA_REVIEW"||verb=="UDTA_REVIEW_CONFIRM"){
++    if(!fromMop||!flight_){emitErr("udta_mop_required");return;}
++    if(verb=="UDTA_HEALTH"){
++      if(f.size()!=4||(f[3]!="0"&&f[3]!="1")){emitErr("udta_args");return;}
++      flight_->UpdateUdtaPilotHealth(f[3]=="1");
++      emit("OK");return;
++    }
++    auto*bridge=followBridge_.load();
++    if(!bridge){emitErr("follow_unavailable");return;}
++    auto positive=[](const std::string&field,uint64_t&value){
++      if(field.empty()||field.size()>19)return false;
++      value=0;
++      for(char c:field){if(c<'0'||c>'9')return false;value=value*10+c-'0';}
++      return value>0;
++    };
++    if(verb=="UDTA_REVIEW"||verb=="UDTA_REVIEW_CONFIRM"){
++      const bool read=verb=="UDTA_REVIEW";
++      uint64_t epoch=0,id=0,chunk=0;
++      if(f.size()!=(read?6:5)||!positive(f[3],epoch)||!positive(f[4],id)||
++         (read&&((f[5]!="0"&&!positive(f[5],chunk))||chunk>=UDTA_REVIEW_CHUNKS))){
++        emitErr("udta_args");return;
++      }
++      if(!read){
++        if(!bridge->ConfirmReview(epoch,id)){emitErr("review_expired");return;}
++        emit("OK,"+std::to_string(id));return;
++      }
++      uint8_t pixels[UDTA_REVIEW_CHUNK];
++      if(!bridge->ReadReview(epoch,id,static_cast<int>(chunk),pixels)){emitErr("review_expired");return;}
++      constexpr char hex[]="0123456789abcdef";
++      std::string payload;
++      payload.reserve(sizeof(pixels)*2);
++      for(const auto value:pixels){payload+=hex[value>>4];payload+=hex[value&15];}
++      emit("OK,UDTA_IMG,"+std::to_string(id)+","+std::to_string(chunk)+","+payload);
++      return;
++    }
++    const bool selecting=verb=="UDTA_SELECT";
++    uint64_t epoch=0,id=0,stop=0,klass=0;
++    if(f.size()!=(selecting?6:8)||!positive(f[3],epoch)||!positive(f[4],id)||
++       (f[5]!="0"&&!positive(f[5],klass))||klass>80||
++       !VisionFollowBridge::UdtaClass(static_cast<int>(klass))||
++       (!selecting&&(!positive(f[6],stop)||stop>90||f[7]!="1"))){
++      emitErr("udta_args");return;
++    }
++    if(selecting){
++      if(const char* error=bridge->SelectNative(epoch,id,static_cast<int>(klass))){emitErr(error);return;}
++      emit("OK,"+std::to_string(id));return;
++    }
++    FollowSettings settings;
++    settings.udtaStopPercent=static_cast<int>(stop);
++    flight_->UpdateUdtaPilotHealth(true);
++    if(const char* error=bridge->Authorize(epoch,id,static_cast<int>(klass),settings)){emitErr(error);return;}
++    emit("OK,QUEUED,"+std::to_string(id));return;
++  }
+   if(verb=="FOLLOW_RECON" || verb=="FOLLOW_DETECT" || verb=="FOLLOW_DETECT_STOP" || verb=="FOLLOW_START" || verb=="FOLLOW_STOP" || verb=="FOLLOW_STAT" || verb=="FOLLOW_PING"){
+     auto*bridge=followBridge_.load();
+     if(!bridge){emitErr("follow_unavailable");return;}
+@@ -849,7 +906,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
+       bridge->Enable(true);emit("OK,QUEUED");return;
+     }
+     if(verb=="FOLLOW_DETECT_STOP"){bridge->Enable(false);emit("OK,QUEUED");return;}
+-    if(verb=="FOLLOW_STOP"){if(!flight_->RequestVisualFollowStop()){emitErr("stop_pending");return;}emit("OK,QUEUED");return;}
++    if(verb=="FOLLOW_STOP"){bridge->ClearNative();if(!flight_->RequestVisualFollowStop()){emitErr("stop_pending");return;}emit("OK,QUEUED");return;}
+     if(verb=="FOLLOW_PING"){flight_->KeepVisualFollowAlive();emit("OK");return;}
+     emit("OK,"+bridge->Status());return;
+   }
+@@ -988,7 +1045,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
+     return;
+   }
+ 
+-  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1"); return; }
++  if (verb == "TRACK_CAPS") { auto* bridge=followBridge_.load(); emit(std::string("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1,")+(bridge&&bridge->NativeTracking()?"udta_native_follow_v1":"udta_person_follow_v1")); return; }
+   if (verb == "LOAD_SESSION") {
+     if(f.size()!=4){emitErr("badcmd");return;}
+     if(flight_->IsTrackRunning()){emitErr("busy");return;}
+diff --git a/native/source/module/mop/MopCommandServer.h b/native/source/module/mop/MopCommandServer.h
+index 110f41f..bd68f15 100644
+--- a/native/source/module/mop/MopCommandServer.h
++++ b/native/source/module/mop/MopCommandServer.h
+@@ -87,11 +87,11 @@ private:
+   void HandleClient(T_DjiMopChannelHandle clientCn, uint64_t session);
+   void SendLoop(T_DjiMopChannelHandle clientCn, std::atomic<bool> *alive,
+                 uint64_t session);
+-  void DispatchCommand(const std::string &cmd);
++  void DispatchCommand(const std::string &cmd, bool fromMop=false);
+   void QueueResponse(const std::string &resp);
+ 
+   /** 处理 TRK,<rid>,<VERB>[,<arg>...] 形式的航迹命令 */
+-  void HandleTrackCommand(const std::string &cmd);
++  void HandleTrackCommand(const std::string &cmd, bool fromMop);
+ 
+   /**
+    * 处理 UPG,<VERB>[,args] 形式的分片升级命令。
+diff --git a/native/source/module/pipeline/Pipeline_M3Gimbal.cc b/native/source/module/pipeline/Pipeline_M3Gimbal.cc
+index fb1e687..385a93e 100644
+--- a/native/source/module/pipeline/Pipeline_M3Gimbal.cc
++++ b/native/source/module/pipeline/Pipeline_M3Gimbal.cc
+@@ -5,6 +5,7 @@
+ #include "MaicroLogger.inl"
+ #include "mop/RosFlightBridge.h"
+ #include "vision/YoloTrtDetector.h"
++#include "vision/UdtaNativeDetector.h"
+ 
+ namespace maicro {
+ PipelineM3Gimbal::PipelineM3Gimbal(const std::string &cfgPath)
+@@ -160,7 +161,13 @@ int64_t PipelineM3Gimbal::Init(void) {
+     MAICRO_INFO("vision: DET via idle-gated slot (P2)");
+     vision_->SetResultCallback([mop, recon](const VisionFrameResult &r) {
+       // 建图关键点 = 检测框中心, 与推框共用同一次检测结果。
+-      if (recon) recon->FeedDetections(r.detections);
++      std::vector<VisionDetection> qualified;
++      if(r.nativeTracking){
++        for(const auto& detection:r.detections)
++          if(detection.classId!=UDTA_REVIEW_CLASS)qualified.push_back(detection);
++      }
++      const auto& detections=r.nativeTracking?qualified:r.detections;
++      if (recon) recon->FeedDetections(detections);
+       if (r.imageWidth <= 0 || r.imageHeight <= 0) return;
+       auto norm = [](float v, int span) -> int {
+         if (span <= 0) return 0;
+@@ -172,8 +179,8 @@ int64_t PipelineM3Gimbal::Init(void) {
+       std::string s = "DET," + std::to_string(r.frameId) + "," +
+                       std::to_string(r.imageWidth) + "," +
+                       std::to_string(r.imageHeight) + "," +
+-                      std::to_string(r.detections.size());
+-      for (const auto &d : r.detections) {
++                      std::to_string(detections.size());
++      for (const auto &d : detections) {
+         char buf[96];
+         snprintf(buf, sizeof(buf), ",%u,%d,%d,%d,%d,%d",
+                  (unsigned)d.djiType, norm(d.cx, r.imageWidth),
+@@ -242,7 +249,12 @@ int64_t PipelineM3Gimbal::InitVision(void) {
+       conf_->GetIntPara("Vision Info", "register_pilot_labels", 0) != 0;
+   yolo->SetRegisterPilotLabels(vc.registerPilotLabels);
+ 
+-  vision_->SetDetector(std::unique_ptr<VisionDetectorBase>(yolo.release()));
++  const auto udtaRoot = conf_->GetStringPara("Follow Info", "udta_runtime", "");
++  if (udtaRoot.empty()) {
++    vision_->SetDetector(std::move(yolo));
++  } else {
++    vision_->SetDetector(std::make_unique<UdtaNativeDetector>(udtaRoot));
++  }
+ 
+   int rc = vision_->Init(vc);
+   if (rc != 0) {
+diff --git a/native/source/module/vision/VisionDetectorBase.h b/native/source/module/vision/VisionDetectorBase.h
+index 635885d..6f09c95 100644
+--- a/native/source/module/vision/VisionDetectorBase.h
++++ b/native/source/module/vision/VisionDetectorBase.h
+@@ -66,7 +66,19 @@ class VisionDetectorBase {
+   /// 该实现是否具备真实推理能力(无 TensorRT 时为 false, 用于日志与降级判断)
+   virtual bool HasInference() const = 0;
+   virtual VisionFrameResult DetectH264(const uint8_t*,uint32_t,uint32_t,uint64_t){return {};}
++  virtual VisionFrameResult DetectAt(const uint8_t* bgr,int w,int h,uint32_t id,uint64_t){
++    return Detect(bgr,w,h,id);
++  }
++  virtual bool NativeTracking() const { return false; }
++  virtual bool SelectNative(uint64_t,int,uint64_t) { return false; }
++  virtual void ClearNative() {}
++  virtual bool ReviewNative(uint64_t,uint64_t,int,uint8_t*) { return false; }
++  virtual bool ConfirmReviewNative(uint64_t,uint64_t) { return false; }
++  virtual bool UsesLatestH264() const {return false;}
++  virtual bool PushH264(const uint8_t*,uint32_t,uint64_t){return false;}
++  virtual VisionFrameResult DetectLatestH264(uint32_t){return {};}
+   virtual void ResetDecoder(){}
++  virtual void ResetStream(){ResetDecoder();}
+ };
+ 
+ }  // namespace maicro
+diff --git a/native/source/module/vision/VisionFollowBridge.h b/native/source/module/vision/VisionFollowBridge.h
+index 07810b5..0d5eff3 100644
+--- a/native/source/module/vision/VisionFollowBridge.h
++++ b/native/source/module/vision/VisionFollowBridge.h
+@@ -17,14 +17,18 @@ class VisionFollowBridge {
+   void Configure(VisionService*v,FlightController*f,Send event,Send boxes){
+     vision_=v;flight_=f;event_=std::move(event);boxes_=std::move(boxes);epoch_=FollowNowMs()*1000+(getpid()%1000);
+     tracks_.Reset(epoch_);observationEpoch_=epoch_.load()|(uint64_t(1)<<63);flight_->SetVisualTracker(&tracks_);
+-    flight_->SetFollowEvents([this](const std::string&s){if(event_)event_(s);});
++    flight_->SetFollowEvents([this](const std::string& s){
++      if(NativeTracking()&&!flight_->IsVisualFollowing())vision_->ClearNative();
++      if(event_)event_(s);
++    });
+     vision_->SetFollowResultCallback([this](const VisionFrameResult&r){
+       const auto now=FollowNowMs();observation_.Update(r,now);
+       if(!desired_)return;const auto stamp=r.captureMs?r.captureMs:now;
+       if(now<stamp||now-stamp>500)return;
+-      const auto frame=tracks_.Update(r,stamp);
++      const auto frame=r.nativeTracking?tracks_.UpdateNative(r,stamp):tracks_.Update(r,stamp);
+       std::string line="VDET,"+std::to_string(frame.epoch)+","+std::to_string(frame.frame)+","+std::to_string(now-stamp)+","+std::to_string(frame.width)+","+std::to_string(frame.height)+","+std::to_string(frame.boxes.size());
+       for(const auto&b:frame.boxes){char buf[144];snprintf(buf,sizeof(buf),",%llu,%d,%d,%d,%d,%d,%d",(unsigned long long)b.id,b.klass,(int)(b.x*10000),(int)(b.y*10000),(int)(b.w*10000),(int)(b.h*10000),(int)(b.confidence*100));line+=buf;}
++      if(r.nativeTracking)line+=","+std::to_string(frame.nativeSelected);
+       if(boxes_)boxes_(line+"\n");
+     });
+     control_.Start("vision-control",[this](int cmd){
+@@ -64,11 +68,47 @@ class VisionFollowBridge {
+     return observation_.Status(FollowNowMs(),vision_&&vision_->IsRunning(),vision_&&vision_->HasInference());
+   }
+   uint64_t Epoch()const{return epoch_;}
++  bool NativeTracking() const { return vision_&&vision_->NativeTracking(); }
++  void ClearNative() { if(NativeTracking())vision_->ClearNative(); }
++  static bool UdtaClass(int klass){return klass==0||klass==2||klass==5||klass==7||klass==80;}
++  const char* SelectNative(uint64_t epoch,uint64_t id,int klass){
++    if(!NativeTracking()||!desired_||!vision_->IsRunning())return "follow_not_ready";
++    if(flight_->IsTrackRunning()||flight_->IsVisualFollowing())return "busy";
++    const auto frame=tracks_.Snapshot();
++    const auto now=FollowNowMs();
++    if(epoch!=frame.epoch||now<frame.stamp||now-frame.stamp>450)return "target_stale";
++    if(!vision_->SelectNative(id,klass,now))return "target_stale";
++    return nullptr;
++  }
++  bool ReviewReady(uint64_t epoch) const {
++    return NativeTracking()&&desired_&&epoch==epoch_.load()&&
++           !flight_->IsTrackRunning()&&!flight_->IsVisualFollowing();
++  }
++  bool ReadReview(uint64_t epoch,uint64_t id,int chunk,uint8_t* out) {
++    return ReviewReady(epoch)&&vision_->ReviewNative(id,FollowNowMs(),chunk,out);
++  }
++  bool ConfirmReview(uint64_t epoch,uint64_t id) {
++    return ReviewReady(epoch)&&vision_->ConfirmReviewNative(id,FollowNowMs());
++  }
++  const char* Authorize(uint64_t epoch,uint64_t id,int klass,const FollowSettings& settings){
++    if(!NativeTracking())return klass==0?Start(epoch,id,settings):"udta_args";
++    const auto frame=tracks_.Snapshot();
++    const auto now=FollowNowMs();
++    if(!desired_||epoch!=frame.epoch||frame.nativeSelected!=id||now<frame.stamp||
++       now-frame.stamp>450)return "target_stale";
++    const auto live=std::find_if(frame.boxes.begin(),frame.boxes.end(),[&](const auto& box){
++      return box.id==id&&box.klass==klass;
++    });
++    if(live==frame.boxes.end())return "target_stale";
++    return Start(epoch,id,settings);
++  }
+   const char*Start(uint64_t epoch,uint64_t id,const FollowSettings&s){
+     if(!vision_||!vision_->IsRunning()||!vision_->HasInference())return "follow_not_ready";
++    if(NativeTracking()&&!s.udtaStopPercent)return "udta_authorization_required";
+     return flight_->RequestVisualFollow(epoch,id,s);
+   }
+   const char*Recon(float heading,const FollowSettings&s){
++    if(NativeTracking())return "udta_authorization_required";
+     ReconRequest request;request.heading=heading;
+     request.beginDetection=[this]{desired_=true;reconState_=0;const auto token=++generation_;control_.Post(3,token);};
+     request.detectionState=[this]{return desired_?reconState_.load():-1;};
+diff --git a/native/source/module/vision/VisionService.cc b/native/source/module/vision/VisionService.cc
+index ce1a00e..5eb0b27 100644
+--- a/native/source/module/vision/VisionService.cc
++++ b/native/source/module/vision/VisionService.cc
+@@ -10,6 +10,22 @@ std::atomic<VisionService*>VisionService::instance_{nullptr};
+ VisionService::VisionService(){}
+ VisionService::~VisionService(){Shutdown();}
+ void VisionService::SetDetector(std::unique_ptr<VisionDetectorBase>d){detector_=std::move(d);}
++bool VisionService::SelectNative(uint64_t id,int klass,uint64_t stamp){
++  std::lock_guard<std::mutex> lock(stateMutex_);
++  return IsRunning() && HasInference() && detector_->SelectNative(id,klass,stamp);
++}
++bool VisionService::ReviewNative(uint64_t id,uint64_t stamp,int chunk,uint8_t* out){
++  std::lock_guard<std::mutex> lock(stateMutex_);
++  return IsRunning()&&HasInference()&&detector_->ReviewNative(id,stamp,chunk,out);
++}
++bool VisionService::ConfirmReviewNative(uint64_t id,uint64_t stamp){
++  std::lock_guard<std::mutex> lock(stateMutex_);
++  return IsRunning()&&HasInference()&&detector_->ConfirmReviewNative(id,stamp);
++}
++void VisionService::ClearNative(){
++  std::lock_guard<std::mutex> lock(stateMutex_);
++  if(detector_)detector_->ClearNative();
++}
+ void VisionService::SetResultCallback(VisionResultCallback c){std::lock_guard<std::mutex>l(callbackMutex_);result_=std::move(c);}
+ void VisionService::SetFollowResultCallback(VisionResultCallback c){std::lock_guard<std::mutex>l(callbackMutex_);followResult_=std::move(c);}
+ void VisionService::SetFrameCallback(VisionFrameCallback c){std::lock_guard<std::mutex>l(callbackMutex_);frameCallback_=std::move(c);}
+@@ -35,7 +51,7 @@ int VisionService::Start(E_DjiLiveViewCameraPosition pos,E_DjiLiveViewCameraSour
+    inference_=detector_->HasInference()&&detector_->Ready();
+    if(!inference_){Error("inference_unavailable");return -1;}
+  }
+- detector_->ResetDecoder();instance_=this;run_=true;h264_=false;
++ detector_->ResetStream();instance_=this;run_=true;h264_=false;
+  worker_=std::thread(&VisionService::WorkerLoop,this);
+  auto rc=DjiLiveview_StartImageStream(pos_,source_,PIXFMT_RGB_PACKED,&VisionService::OnImageFrame);
+  if(rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS){
+@@ -90,13 +106,27 @@ void VisionService::WorkerLoop(){
+       if(conf_.enableResultCallback && result_)result_(r);
+       if(followResult_)followResult_(r);
+     };
++    const bool latestH264=detector_->UsesLatestH264();
++    const auto batchBegin=Now();
++    bool pushed=false;
+     for(auto&packet:raw){
+-      if(!run_)break;if(Now()-packet.stamp>250){detector_->ResetDecoder();++dropped_;continue;}
++      if(!run_)break;
++      if(Now()-packet.stamp>250){detector_->ResetDecoder();++dropped_;pushed=false;continue;}
++      if(latestH264){
++        if(detector_->PushH264(packet.data.data(),packet.data.size(),packet.stamp))pushed=true;
++        else{detector_->ResetDecoder();++dropped_;pushed=false;}
++        continue;
++      }
+       const auto begin=Now();auto r=detector_->DetectH264(packet.data.data(),packet.data.size(),++rawId,packet.stamp);r.costMs=Now()-begin;emit(r,packet.stamp);
+     }
++    if(run_&&pushed){
++      auto r=detector_->DetectLatestH264(++rawId);
++      r.costMs=Now()-batchBegin;
++      emit(r,0);  // The decoder supplies the original receive timestamp.
++    }
+     if(w>0&&stamp>=lastRgb+100){
+       for(size_t i=0;i<local.size();i+=3)std::swap(local[i],local[i+2]);
+-      lastRgb=stamp;const auto begin=Now();auto r=detector_->Detect(local.data(),w,h,id);r.captureMs=stamp;r.costMs=Now()-begin;
++      lastRgb=stamp;const auto begin=Now();auto r=detector_->DetectAt(local.data(),w,h,id,stamp);r.captureMs=stamp;r.costMs=Now()-begin;
+       {std::lock_guard<std::mutex>l(callbackMutex_);if(frameCallback_)frameCallback_(local.data(),w,h,id);}
+       emit(r,stamp);
+     }
+diff --git a/native/source/module/vision/VisionService.h b/native/source/module/vision/VisionService.h
+index bb5041f..9ed4aff 100644
+--- a/native/source/module/vision/VisionService.h
++++ b/native/source/module/vision/VisionService.h
+@@ -30,6 +30,11 @@ class VisionService {
+  VisionState State()const{return state_.load();}
+  bool IsRunning()const{return state_==VisionState::RUNNING;}
+  bool HasInference()const{return inference_.load();}
++ bool NativeTracking()const{return detector_ && detector_->NativeTracking();}
++ bool SelectNative(uint64_t id,int klass,uint64_t stamp);
++ void ClearNative();
++ bool ReviewNative(uint64_t id,uint64_t stamp,int chunk,uint8_t* out);
++ bool ConfirmReviewNative(uint64_t id,uint64_t stamp);
+  std::string LastError()const{std::lock_guard<std::mutex>l(errorMutex_);return error_;}
+  E_DjiLiveViewCameraPosition DefaultPosition()const{return conf_.defaultCameraPosition;}
+  void SetResultCallback(VisionResultCallback);void SetFrameCallback(VisionFrameCallback);
+diff --git a/native/source/module/vision/VisionTypes.h b/native/source/module/vision/VisionTypes.h
+index 554c93f..c0cde42 100644
+--- a/native/source/module/vision/VisionTypes.h
++++ b/native/source/module/vision/VisionTypes.h
+@@ -30,6 +30,7 @@ struct VisionDetection {
+   std::string label;        ///< 可读标签, 仅日志/回传用
+   int imageWidth = 0;       ///< 该框所在帧的宽, 归一化时必须用同帧尺寸
+   int imageHeight = 0;      ///< 该框所在帧的高
++  uint64_t trackId = 0;
+   std::vector<float> feature; ///< Lightweight color descriptor for identity association.
+ };
+ 
+@@ -40,6 +41,8 @@ struct VisionFrameResult {
+   int imageHeight = 0;
+   std::vector<VisionDetection> detections;
+   int64_t costMs = 0;  ///< 本帧推理耗时, 用于性能观测
++  bool nativeTracking = false;
++  uint64_t selectedId = 0;
+   uint64_t captureMs = 0; ///< Aircraft monotonic receive/decode timestamp, never UI time.
+ };
+ 
+diff --git a/native/source/module/vision/VisualTrackStore.h b/native/source/module/vision/VisualTrackStore.h
+index 0764b30..3ec5e85 100644
+--- a/native/source/module/vision/VisualTrackStore.h
++++ b/native/source/module/vision/VisualTrackStore.h
+@@ -5,6 +5,7 @@
+ #include <mutex>
+ #include <vector>
+ #include "vision/VisionTypes.h"
++#include "udta/backend_api.h"
+ 
+ namespace maicro {
+ struct VisualBox {
+@@ -14,12 +15,15 @@ struct VisualBox {
+   float vx=0,vy=0;
+   std::vector<float> feature;
+   uint64_t seen=0;
++  bool visible=true;
++  bool nativeTracking=false;
+ };
+ struct VisualSnapshot {
+   uint64_t epoch=0,stamp=0;
+   uint32_t frame=0;
+   int width=0,height=0;
+   std::vector<VisualBox> boxes;
++  uint64_t nativeSelected=0;
+ };
+ // All matching stays on the aircraft. A UI frame/box index is never reused as
+ // target identity; the stream epoch rejects dialogs from a previous stream.
+@@ -31,7 +35,7 @@ class VisualTrackStore {
+   bool Select(uint64_t epoch,uint64_t id,uint64_t now){
+     std::lock_guard<std::mutex> l(m_);
+     if(epoch!=epoch_)return false;
+-    for(const auto &t:tracks_)if(t.id==id && now>=t.seen && now-t.seen<=700){selected_=id;return true;}
++    for(const auto &t:tracks_)if(t.id==id && t.visible && now>=t.seen && now-t.seen<=700){selected_=id;return true;}
+     return false;
+   }
+   void ClearSelection(){std::lock_guard<std::mutex> l(m_);selected_=0;}
+@@ -40,7 +44,52 @@ class VisualTrackStore {
+   bool Target(uint64_t id,VisualBox &out)const{
+     std::lock_guard<std::mutex> l(m_);for(const auto&t:tracks_)if(t.id==id){out=t;return true;}return false;
+   }
++  uint64_t FrameStamp()const{std::lock_guard<std::mutex> l(m_);return latest_.stamp;}
+   VisualSnapshot Snapshot()const{std::lock_guard<std::mutex> l(m_);return latest_;}
++  VisualSnapshot UpdateNative(const VisionFrameResult& frame, uint64_t stamp){
++    std::lock_guard<std::mutex> lock(m_);
++    if(frame.imageWidth<=0||frame.imageHeight<=0||stamp<=latest_.stamp)return latest_;
++    VisualSnapshot next;
++    next.epoch=epoch_;
++    next.stamp=stamp;
++    next.frame=frame.frameId;
++    next.width=frame.imageWidth;
++    next.height=frame.imageHeight;
++    next.nativeSelected=frame.selectedId;
++    for(const auto& d:frame.detections){
++      if(!d.trackId||!std::isfinite(d.confidence)||d.confidence<=0||d.confidence>1||
++         !std::isfinite(d.cx)||!std::isfinite(d.cy)||!std::isfinite(d.width)||
++         !std::isfinite(d.height)||d.width<1||d.height<1)continue;
++      VisualBox box;
++      box.id=d.trackId;
++      box.klass=d.classId;
++      box.x=d.cx/frame.imageWidth;
++      box.y=d.cy/frame.imageHeight;
++      box.w=d.width/frame.imageWidth;
++      box.h=d.height/frame.imageHeight;
++      box.confidence=d.confidence;
++      box.seen=stamp;
++      box.nativeTracking=true;
++      if(box.x<0||box.x>1||box.y<0||box.y>1||box.w>1||box.h>1)continue;
++      next.boxes.push_back(box);
++    }
++    auto current=next.boxes;
++    current.erase(std::remove_if(current.begin(),current.end(),[](const auto& box){
++      return box.klass==UDTA_REVIEW_CLASS;
++    }),current.end());
++    if(frame.selectedId&&current.empty()){
++      const auto last=std::find_if(tracks_.begin(),tracks_.end(),[&](const auto& b){
++        return b.id==frame.selectedId;
++      });
++      if(last!=tracks_.end()){
++        current.push_back(*last);
++        current.back().visible=false;
++      }
++    }
++    tracks_=std::move(current);
++    latest_=std::move(next);
++    return latest_;
++  }
+   static float Iou(const VisualBox&a,const VisualBox&b){
+     const float w=std::max(0.f,std::min(a.x+a.w/2,b.x+b.w/2)-std::max(a.x-a.w/2,b.x-b.w/2));
+     const float h=std::max(0.f,std::min(a.y+a.h/2,b.y+b.h/2)-std::max(a.y-a.h/2,b.y-b.h/2));

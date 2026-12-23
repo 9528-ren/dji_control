@@ -1,0 +1,22 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -925,14 +925,17 @@
+             seq=current;
+             // Clock samples describe transport even if this first response
+             // predates the command. Never publish or adopt its old target.
+-            if(index==0 && (requestAt-served>bound || now-boundAt>5000000000L)) {
++            // Leave three seconds for a 24-response batch. A missing first
++            // response never refreshes either sample, and expiry stays at 6 s.
++            long refreshNs=batchWidth>12 ? 3000000000L : 5000000000L;
++            if(index==0 && (requestAt-served>bound || now-boundAt>refreshNs)) {
+                 bound=requestAt-served; boundAt=now;
+             }
+             if(bound==Long.MIN_VALUE || now-boundAt>6000000000L) return new Reply(204,new byte[0]);
+             // Keep the previous age estimate for like-for-like comparison. Also measure without board wait.
+             long ingress=d.getLong("ingress_ns");
+             if(ingress<=0 || ingress>served) throw new IOException("MOP timestamp");
+-            if(index==0 && (requestAt-ingress>ingressBound || now-ingressAt>5000000000L)){
++            if(index==0 && (requestAt-ingress>ingressBound || now-ingressAt>refreshNs)){
+                 ingressBound=requestAt-ingress; ingressAt=now;
+             }
+             if(d.getLong("selection_epoch")<minimumEpoch) return new Reply(204,new byte[0]);

@@ -1,0 +1,63 @@
+--- a/mop_bridge.c
++++ b/mop_bridge.c
+@@ -207,7 +207,7 @@
+ }
+ 
+ static void serve_peer(T_DjiMopChannelHandle peer, const char *token,
+-                       uint8_t *packet, uint32_t chunk)
++                       uint8_t *packet, uint32_t chunk, int control)
+ {
+     uint8_t request[20];
+     unsigned preview_count = 0;
+@@ -240,6 +240,7 @@
+         for (int frame = 0; frame < repeats && !exiting; ++frame) {
+             length = 0;
+             started = clock_ms();
++        if (operation!=4 && (control ? (operation!=2 && operation!=3) : (operation==2 || operation==3))) return;
+         switch (operation) {
+             case 1:
+             case 5:
+@@ -276,6 +277,24 @@
+     }
+ }
+ 
++static void *command_loop(void *arg) {
++    T_DjiMopChannelHandle listener = NULL;
++    T_DjiReturnCode rc = DjiMopChannel_Create(&listener, DJI_MOP_CHANNEL_TRANS_RELIABLE);
++    if (!rc) rc = DjiMopChannel_Bind(listener, PIPELINE_ID+1);
++    printf("control_listen=%" PRIx64 "\n", (uint64_t)rc);
++    uint8_t *packet = rc ? NULL : malloc(MAX_PACKET + REPLY_HEADER_SIZE + 1);
++    while (packet && !exiting) {
++        T_DjiMopChannelHandle peer = NULL;
++        if (DjiMopChannel_Accept(listener,&peer)) { usleep(100000); continue; }
++        serve_peer(peer,(const char*)arg,packet,1024,1);
++        DjiMopChannel_Close(peer);
++        DjiMopChannel_Destroy(peer);
++    }
++    if(listener) { DjiMopChannel_Close(listener); DjiMopChannel_Destroy(listener); }
++    free(packet);
++    return NULL;
++}
++
+ int Udta_RunLiveviewProbe(int argc, char **argv)
+ {
+     if (argc != 2) return 2;
+@@ -316,6 +335,9 @@
+     if (result) goto end;
+     if (pthread_create(&worker, NULL, camera_worker, &video_listener)) goto end;
+     worker_started = 1;
++    pthread_t control;
++    if (pthread_create(&control,NULL,command_loop,(void*)token)) goto end;
++    pthread_detach(control);
+     while (!exiting) {
+         T_DjiMopChannelHandle peer = NULL;
+         result = DjiMopChannel_Accept(listener, &peer);
+@@ -324,7 +346,7 @@
+             continue;
+         }
+         puts("mop_client_connected");
+-        serve_peer(peer, token, packet, chunk);
++        serve_peer(peer, token, packet, chunk,0);
+         DjiMopChannel_Close(peer);
+         DjiMopChannel_Destroy(peer);
+         puts("mop_client_closed");

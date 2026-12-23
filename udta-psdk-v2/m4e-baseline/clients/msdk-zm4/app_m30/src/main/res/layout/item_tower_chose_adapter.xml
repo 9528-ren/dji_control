@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+
+
+
+    <CheckBox
+        android:id="@+id/cb_tower_chose"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_10"
+        android:button="@null"
+        android:focusable="false"
+        android:drawableStart="@drawable/selector_checkbox" />
+
+    <TextView
+        android:layout_toEndOf="@+id/cb_tower_chose"
+        android:id="@+id/tv_tower_name"
+        android:text="#001"
+        android:layout_marginStart="6dp"
+        android:layout_centerVertical="true"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"/>
+
+</RelativeLayout>

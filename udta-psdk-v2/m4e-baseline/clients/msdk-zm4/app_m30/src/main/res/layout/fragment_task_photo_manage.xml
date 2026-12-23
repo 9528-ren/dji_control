@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_page"
+    android:orientation="vertical"
+    android:paddingLeft="23dp"
+    tools:ignore="MissingDefaultResource">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="68dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingEnd="19dp">
+
+        <TextView
+            android:id="@+id/tv_task_photo_manage_back"
+            style="@style/black_222222_xlarge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="飞行照片"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/reset_photo_status"
+            style="@style/red_ff3e3e_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/dp_16"
+            android:background="@drawable/selector_button_light_red"
+            android:gravity="center"
+            android:paddingHorizontal="15dp"
+            android:paddingVertical="3dp"
+            android:text="重置状态" />
+
+        <TextView
+            style="@style/grey_7A7F8B_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="状态：" />
+
+        <Spinner
+            android:id="@+id/spinner_status"
+            android:layout_width="82dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/shape_picker_gray"
+            android:entries="@array/photo_task_status_list"
+            android:padding="5dp"
+            android:popupBackground="@drawable/spinner_popup_bg"
+            android:textAlignment="textStart" />
+
+        <EditText
+            android:id="@+id/et_search"
+            style="@style/black_222222_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="15dp"
+            android:background="@drawable/shape_picker_gray"
+            android:drawableStart="@mipmap/icon_search"
+            android:drawablePadding="8dp"
+            android:hint="请输入任务名称"
+            android:imeOptions="actionDone"
+            android:padding="5dp"
+            android:singleLine="true"
+            android:textColorHint="@color/picker_hint_txt_color" />
+
+    </LinearLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rcv_task_photo_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>

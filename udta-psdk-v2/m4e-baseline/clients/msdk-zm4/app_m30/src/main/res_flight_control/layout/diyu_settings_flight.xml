@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal" android:background="#4B5764" android:padding="1dp">
+        <TextView android:id="@+id/diyu_tab_control" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center" android:text="控制" android:textSize="14sp" />
+        <TextView android:id="@+id/diyu_tab_assist" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center" android:text="辅助" android:textSize="14sp" />
+        <TextView android:id="@+id/diyu_tab_ar" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center" android:text="AR" android:textSize="14sp" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="10dp">
+        <ScrollView android:id="@+id/diyu_flight_control" android:layout_width="match_parent" android:layout_height="match_parent"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <dji.v5.ux.flight.flightparam.HomePointWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <dji.v5.ux.flight.flightparam.ReturnHomeModeWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <dji.v5.ux.flight.flightparam.DistanceLimitWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </LinearLayout></ScrollView>
+        <ScrollView android:id="@+id/diyu_flight_assist" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone"><LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <dji.v5.ux.flight.flightparam.FlightModeWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <dji.v5.ux.flight.flightparam.LostActionWidget android:layout_width="match_parent" android:layout_height="wrap_content" />
+            <TextView android:id="@+id/diyu_sensors" android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:text="传感器状态  ›" android:textColor="#FFFFFF" android:textSize="15sp" android:paddingStart="8dp" />
+        </LinearLayout></ScrollView>
+        <TextView android:id="@+id/diyu_flight_ar" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:padding="24dp" android:text="当前版本暂不支持 Pilot 2 的 AR 设置" android:textColor="#C1CBD7" android:textSize="15sp" android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

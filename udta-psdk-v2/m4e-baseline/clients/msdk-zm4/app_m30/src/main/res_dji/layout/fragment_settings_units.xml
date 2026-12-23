@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/unit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="单位"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/spinner_unit"
+            app:layout_constraintBottom_toBottomOf="@+id/spinner_unit"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <Spinner
+            android:id="@+id/spinner_unit"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:textAlignment="center"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            app:layout_constraintBottom_toBottomOf="@+id/unit"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:entries="@array/settings_list_unit"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <View
+            android:id="@+id/divider_1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_unit"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/area_unit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="面积单位"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/spinner_area_unit"
+            app:layout_constraintBottom_toBottomOf="@+id/spinner_area_unit"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <Spinner
+            android:id="@+id/spinner_area_unit"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:textAlignment="center"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            app:layout_constraintBottom_toBottomOf="@+id/area_unit"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:layout_marginTop="@dimen/dp_10"
+            android:entries="@array/settings_list_area_unit"
+            app:layout_constraintTop_toBottomOf="@+id/divider_1" />
+
+        <View
+            android:id="@+id/divider_2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_area_unit"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/temp_unit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="温度单位"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/spinner_temp_unit"
+            app:layout_constraintBottom_toBottomOf="@+id/spinner_temp_unit"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <Spinner
+            android:id="@+id/spinner_temp_unit"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:textAlignment="center"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            app:layout_constraintBottom_toBottomOf="@+id/temp_unit"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:layout_marginTop="@dimen/dp_10"
+            android:entries="@array/settings_list_temp_unit"
+            app:layout_constraintTop_toBottomOf="@+id/divider_2" />
+
+        <View
+            android:id="@+id/divider_3"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_temp_unit"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/gps_format"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="GPS格式"
+            android:textColor="@color/white"
+            android:gravity="center"
+            app:layout_constraintTop_toTopOf="@+id/spinner_gps_format"
+            app:layout_constraintBottom_toBottomOf="@+id/spinner_gps_format"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <Spinner
+            android:id="@+id/spinner_gps_format"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:textAlignment="center"
+            android:background="@drawable/shape_spinner"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            app:layout_constraintBottom_toBottomOf="@+id/gps_format"
+            app:layout_constraintEnd_toEndOf="parent"
+            android:layout_marginTop="@dimen/dp_10"
+            android:entries="@array/settings_list_gps_format"
+            app:layout_constraintTop_toBottomOf="@+id/divider_3" />
+
+        <View
+            android:id="@+id/divider_4"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_gps_format"
+            android:background="@color/gray_light_divider_line" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

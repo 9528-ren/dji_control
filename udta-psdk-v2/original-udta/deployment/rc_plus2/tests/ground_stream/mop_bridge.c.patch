@@ -1,0 +1,28 @@
+--- a/mop_bridge.c
++++ b/mop_bridge.c
+@@ -230,6 +230,16 @@
+         uint32_t length = 0;
+         int status = 400;
+         double started = clock_ms();
++        // Isolated idle-only experiment. Never repeat commands or JPEG requests.
++        int repeats = 1;
++        if (operation == 6 && sequence >= 2000000000LL && sequence < 2000010000LL
++                && item >= 1 && item <= 12) {
++            operation = 5;
++            repeats = item;
++        }
++        for (int frame = 0; frame < repeats && !exiting; ++frame) {
++            length = 0;
++            started = clock_ms();
+         switch (operation) {
+             case 1:
+             case 5:
+@@ -261,6 +271,8 @@
+         if ((operation != 1 && operation != 5) || status >= 400) {
+             printf("mop_reply op=%u status=%d bytes=%u\n", operation, status, length);
+         }
++        if (repeats>1) ++sequence;
++        }
+     }
+ }
+ 

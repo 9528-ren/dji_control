@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:custom="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    >
+
+
+<!--    <dji.ux.widget.FPVWidget-->
+<!--        android:id="@+id/fpv_widget_primary"-->
+<!--        android:layout_width="480dp"-->
+<!--        android:layout_height="270dp"-->
+<!--        custom:sourceCameraNameVisibility="false"-->
+<!--        custom:videoSource="primary" />-->
+
+<!--    <dji.ux.widget.FPVOverlayWidget-->
+<!--        android:id="@+id/fpv_overlay"-->
+<!--        android:layout_width="480dp"-->
+<!--        android:layout_height="270dp"-->
+<!--        custom:overlayVideoSource="primary" />-->
+
+<!--    <TextView-->
+<!--        android:id="@+id/tv_exposure_state"-->
+<!--        android:layout_width="wrap_content"-->
+<!--        android:layout_height="wrap_content"-->
+<!--        android:layout_marginStart="@dimen/dp_10"-->
+<!--        android:layout_toEndOf="@+id/fpv_widget_primary" />-->
+
+
+<!--    <dji.ux.internal.SeekBar-->
+<!--        android:id="@+id/seekbar_ei"-->
+<!--        android:layout_width="wrap_content"-->
+<!--        android:layout_height="wrap_content" />-->
+
+
+</RelativeLayout>

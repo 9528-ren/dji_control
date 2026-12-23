@@ -1,0 +1,93 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -181,7 +181,7 @@
+         self.state = "unconfirmed"
+         self.association_reason = "camera_observation_interrupted"
+ 
+-    def update(self, frame, objects, now):
++    def update(self, frame, objects, now, predicted=...):
+         self.recovery_diagnostics = None
+         self.prediction = None
+         selected = self.target
+@@ -193,9 +193,12 @@
+         if expiry > timeout:
+             selected.searching = True
+             return self.recover_selected(frame, objects, now)
+-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+-        prediction = None if selected.searching else clip_box(
+-            self.tracker.track(rgb)["target_bbox"], frame.shape)
++        if predicted is ...:
++            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
++            prediction = None if selected.searching else clip_box(
++                self.tracker.track(rgb)["target_bbox"], frame.shape)
++        else:
++            prediction,rgb=predicted
+         self.prediction = prediction
+         x, y, w, h = selected.box
+         horizon = min(.45, expiry)
+@@ -677,6 +680,7 @@
+             self.history.append((index, now, image, objects))
+             self.proposal_history.append((index,now,image,proposals))
+             self.review_history.append((index,now,image,data,captured_at))
++            data["selection_epoch"]=self.preview_epoch
+             self.packet = (index, now, jpeg,
+                            data, captured_at)
+             self.condition.notify_all()
+@@ -884,7 +888,7 @@
+         except (ValueError, TypeError, KeyError):
+             self.reply(400)
+             return
+-        self.reply(200 if ok else 409)
++        self.reply(200,str(self.server.session.preview_epoch).encode()) if ok else self.reply(409)
+ 
+ 
+ class PersonLane:
+@@ -904,6 +908,8 @@
+         self.worker.start()
+ 
+     def run(self):
++        from concurrent.futures import ThreadPoolExecutor
++        pool=ThreadPoolExecutor(max_workers=1)
+         index = -1
+         try:
+             while not self.done:
+@@ -913,9 +919,9 @@
+                 index,epoch,raw,stamp = packet
+                 start = monotonic()
+                 image,area = clear_preview_padding(raw)
+-                objects = self.models.detect(image,"person")
+-                cmd=self.session.consume()
+-                epoch_id=self.session.preview_epoch
++                with self.session.condition:
++                    cmd=self.session.consume()
++                    epoch_id=self.session.preview_epoch
+                 if cmd:
+                     action,seed,item=cmd
+                     if action=="clear":
+@@ -923,7 +929,17 @@
+                     else:
+                         self.tracker.start(seed,item[0],item[1],monotonic())
+                     self.session.log("selection_applied",action=action,seq=self.base+index)
+-                locked=self.tracker.update(image,objects,monotonic())
++                selected=self.tracker.target
++                prediction=...
++                t0=monotonic()
++                if selected and not selected.searching and t0-selected.confirmed<=max(self.tracker.verify_timeout,1.4):
++                    job=pool.submit(self.models.detect,image,"person")
++                    rgb=cv2.cvtColor(image,cv2.COLOR_BGR2RGB)
++                    prediction=clip_box(self.tracker.tracker.track(rgb)["target_bbox"],image.shape)
++                    objects=job.result()
++                else:
++                    objects=self.models.detect(image,"person")
++                locked=self.tracker.update(image,objects,monotonic(),(prediction,rgb) if prediction is not ... else ...)
+                 end = monotonic()
+                 from functools import partial
+                 jpeg=partial(encode_preview,image,640,77,False)
+@@ -940,6 +956,7 @@
+         except Exception as exc:
+             self.error = exc
+         finally:
++            pool.shutdown(wait=True)
+             with self.cv:
+                 self.done=True
+                 self.cv.notify_all()

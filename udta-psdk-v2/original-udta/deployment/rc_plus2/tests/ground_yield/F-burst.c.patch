@@ -1,0 +1,44 @@
+--- a/burst.c
++++ b/burst.c
+@@ -210,6 +210,7 @@
+ // Ground test only. Drop the actual reliable command peer at the two failure boundaries.
+ static pthread_mutex_t fault_lock=PTHREAD_MUTEX_INITIALIZER;
+ static int fault_step=0;
++static double drop_observation_at;
+ static int64_t fault_id=-1;
+ static void serve_peer(T_DjiMopChannelHandle peer, const char *token,
+                        uint8_t *packet, uint32_t chunk, int control)
+@@ -249,6 +250,16 @@
+         int repeats = 1;
+         if (operation == 6 && sequence >= 2000000000LL && sequence < 2000010000LL
+                 && item >= 1 && item <= 12) {
++            if(getenv("UDTA_GROUND_DROP")) {
++                pthread_mutex_lock(&fault_lock);
++                if(fault_step==3 && started>=drop_observation_at) {
++                    fault_step=4;
++                    pthread_mutex_unlock(&fault_lock);
++                    printf("drop_observation %" PRId64 " %.3f\n",sequence,started);
++                    return;
++                }
++                pthread_mutex_unlock(&fault_lock);
++            }
+             operation = 5;
+             repeats = item;
+         }
+@@ -281,11 +292,15 @@
+                 status = fetch("POST", "/clear", body, token, packet, &length);
+                 pthread_mutex_lock(&fault_lock);
+                 if (getenv("UDTA_GROUND_DROP") && fault_step==1 && sequence!=fault_id && status==200) {
+-                    fault_step=2;
++                    fault_step=2; fault_id=sequence;
+                     pthread_mutex_unlock(&fault_lock);
+                     printf("drop_after_clear %" PRId64 "\n", sequence);
+                     return;
+                 }
++                if(getenv("UDTA_GROUND_DROP") && fault_step==2 && sequence!=fault_id && status==200) {
++                    fault_step=3;
++                    drop_observation_at=clock_ms()+1500.0;
++                }
+                 pthread_mutex_unlock(&fault_lock);
+                 break;
+             case 4:

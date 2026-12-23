@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_white_2">
+
+    <include
+        android:id="@+id/dialog_ly_title"
+        layout="@layout/dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_16" />
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/dialog_ly_title"
+        android:layout_marginTop="@dimen/dp_16">
+
+        <LinearLayout
+            android:id="@+id/ly_group_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="分组名" />
+
+            <EditText
+                android:id="@+id/et_group_name"
+                style="@style/black_222222_mini"
+                android:layout_width="@dimen/uxsdk_160_dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_10"
+                android:background="@drawable/shape_edittext_stoke_gray_1"
+                android:hint="请输入"
+                android:padding="@dimen/uxsdk_6_dp"
+                android:textColorHint="@color/grey_7A7F8B" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/divider_horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_16"
+            android:background="@color/grey_e9eaee"
+            app:layout_constraintTop_toBottomOf="@+id/ly_group_name" />
+
+        <TextView
+            android:id="@+id/btn_cancel"
+            style="@style/grey_7A7F8B_small"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:gravity="center"
+            android:text="只创建"
+            android:textAlignment="center"
+            app:layout_constraintEnd_toStartOf="@+id/divider_vertical"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider_horizontal" />
+
+        <View
+            android:id="@+id/divider_vertical"
+            android:layout_width="1dp"
+            android:layout_height="45dp"
+            android:background="@color/grey_e9eaee"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/btn_confirm"
+            app:layout_constraintStart_toEndOf="@+id/btn_cancel"
+            app:layout_constraintTop_toTopOf="@+id/btn_confirm" />
+
+        <TextView
+            android:id="@+id/btn_confirm"
+            style="@style/accent_small_bold"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:gravity="center"
+            android:text="创建并导入"
+            android:textAlignment="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintStart_toEndOf="@+id/divider_vertical"
+            app:layout_constraintTop_toBottomOf="@+id/divider_horizontal" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</RelativeLayout>

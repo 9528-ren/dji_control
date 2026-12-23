@@ -1,0 +1,11 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -965,7 +965,7 @@
+             packet=self.session.packet
+             if not packet or self.session.pending is not None or packet[0]!=self.base+index:
+                 return None
+-            d=dict(packet[3],ticket=ticket,served_ns=round(now*1e9),
++            d=dict(packet[3],replay_index=((index%144)//2)*5+(index%2)*2,ticket=ticket,served_ns=round(now*1e9),
+                    source_age_ms=round((now-stamp)*1000,2),board_wait_ms=round((now-started)*1000,2))
+         guard=self.session.guard_session.packet
+         if guard:

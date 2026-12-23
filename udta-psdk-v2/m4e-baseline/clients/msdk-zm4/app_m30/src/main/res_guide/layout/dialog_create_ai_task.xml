@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_white_2">
+
+    <include
+        android:id="@+id/dialog_ly_title"
+        layout="@layout/dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_16" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/dialog_ly_title"
+        android:layout_marginStart="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_16"
+        android:layout_marginEnd="@dimen/dp_20">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/task_name"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="任务名称:"
+                app:layout_constraintBottom_toBottomOf="@id/et_task_name"
+                app:layout_constraintEnd_toStartOf="@+id/et_task_name"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <EditText
+                android:id="@+id/et_task_name"
+                style="@style/black_222222_mini"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_10"
+                android:background="@drawable/shape_edittext_stoke_gray_1"
+                android:hint="请输入任务名称"
+                android:imeOptions="actionNext"
+                android:singleLine="true"
+                android:padding="@dimen/uxsdk_6_dp"
+                android:textColorHint="@color/grey_7A7F8B"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@+id/task_name"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/task_type"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="任务类型:"
+                app:layout_constraintBottom_toBottomOf="@id/et_task_type"
+                app:layout_constraintEnd_toEndOf="@+id/task_name"
+                app:layout_constraintEnd_toStartOf="@+id/et_task_type"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/et_task_type" />
+
+            <TextView
+                android:id="@+id/et_task_type"
+                style="@style/black_222222_mini_bold"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_10"
+                android:layout_marginTop="@dimen/dp_12"
+                android:text="AI自主巡检"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@+id/task_type"
+                app:layout_constraintTop_toBottomOf="@+id/et_task_name" />
+
+            <TextView
+                android:id="@+id/line_name"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="线路名称:"
+                app:layout_constraintBottom_toBottomOf="@id/et_line_name"
+                app:layout_constraintEnd_toEndOf="@+id/task_name"
+                app:layout_constraintEnd_toStartOf="@+id/et_line_name"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/et_line_name" />
+
+            <com.fczw.aipatrol.autopilot.peiwang.TowerLineNameView
+                android:id="@+id/et_line_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_10"
+                android:layout_marginTop="@dimen/dp_12"
+                android:singleLine="true"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@+id/line_name"
+                app:layout_constraintTop_toBottomOf="@+id/et_task_type" />
+
+            <TextView
+                android:id="@+id/drone"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="无人机:"
+                app:layout_constraintBottom_toBottomOf="@id/drone_info"
+                app:layout_constraintEnd_toEndOf="@+id/task_name"
+                app:layout_constraintEnd_toStartOf="@+id/drone_info"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/drone_info" />
+
+            <TextView
+                android:id="@+id/drone_info"
+                style="@style/black_222222_mini"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_12"
+                android:text="我是无人机型号"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@+id/drone"
+                app:layout_constraintStart_toStartOf="@id/et_line_name"
+                app:layout_constraintTop_toBottomOf="@+id/et_line_name" />
+
+            <TextView
+                android:id="@+id/user"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="作业人员:"
+                app:layout_constraintBottom_toBottomOf="@id/user_info"
+                app:layout_constraintEnd_toEndOf="@+id/task_name"
+                app:layout_constraintTop_toTopOf="@+id/user_info" />
+
+            <TextView
+                android:id="@+id/user_info"
+                style="@style/black_222222_mini"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_12"
+                android:text="登陆账号用户名"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@+id/user"
+                app:layout_constraintStart_toStartOf="@id/drone_info"
+                app:layout_constraintTop_toBottomOf="@+id/drone_info" />
+
+            <TextView
+                android:id="@+id/company"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="单位:"
+                app:layout_constraintBottom_toBottomOf="@id/company_info"
+                app:layout_constraintEnd_toEndOf="@+id/task_name"
+                app:layout_constraintTop_toTopOf="@+id/company_info" />
+
+            <TextView
+                android:id="@+id/company_info"
+                style="@style/black_222222_mini"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_12"
+                android:text="中科南京人工智能创新研究院"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@+id/company"
+                app:layout_constraintStart_toStartOf="@id/user_info"
+                app:layout_constraintTop_toBottomOf="@+id/user_info" />
+
+            <TextView
+                android:id="@+id/startNow"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="去执行:"
+                app:layout_constraintBottom_toBottomOf="@id/switch_startNow"
+                app:layout_constraintEnd_toEndOf="@+id/task_name"
+                app:layout_constraintTop_toTopOf="@+id/switch_startNow" />
+
+            <Switch
+                android:id="@+id/switch_startNow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/bg_switch"
+                android:checked="true"
+                android:showText="false"
+                android:thumbTint="@color/transparent"
+                android:trackTint="@color/transparent"
+                app:layout_constraintStart_toEndOf="@+id/startNow"
+                app:layout_constraintStart_toStartOf="@id/company_info"
+                app:layout_constraintTop_toBottomOf="@+id/company_info" />
+
+            <TextView
+                android:id="@+id/et_startNow"
+                style="@style/black_222222_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="创建后立即执行"
+                app:layout_constraintBottom_toBottomOf="@id/switch_startNow"
+                app:layout_constraintStart_toEndOf="@+id/switch_startNow"
+                app:layout_constraintTop_toTopOf="@+id/switch_startNow" />
+
+            <View
+                android:id="@+id/divider_horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_16"
+                android:background="@color/grey_e9eaee"
+                app:layout_constraintTop_toBottomOf="@+id/switch_startNow" />
+
+            <TextView
+                android:id="@+id/btn_cancel"
+                style="@style/grey_7A7F8B_small"
+                android:layout_width="0dp"
+                android:layout_height="45dp"
+                android:gravity="center"
+                android:text="取消"
+                android:textAlignment="center"
+                app:layout_constraintEnd_toStartOf="@+id/divider_vertical"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/divider_horizontal" />
+
+            <View
+                android:id="@+id/divider_vertical"
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:layout_marginTop="@dimen/dp_16"
+                android:background="@color/grey_e9eaee"
+                app:layout_constraintEnd_toStartOf="@+id/btn_confirm"
+                app:layout_constraintStart_toEndOf="@+id/btn_cancel"
+                app:layout_constraintTop_toBottomOf="@+id/divider_horizontal" />
+
+            <TextView
+                android:id="@+id/btn_confirm"
+                style="@style/accent_small_bold"
+                android:layout_width="0dp"
+                android:layout_height="45dp"
+                android:gravity="center"
+                android:text="创建"
+                android:textAlignment="center"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_weight="1"
+                app:layout_constraintStart_toEndOf="@+id/divider_vertical"
+                app:layout_constraintTop_toBottomOf="@+id/divider_horizontal" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+    </androidx.core.widget.NestedScrollView>
+</RelativeLayout>

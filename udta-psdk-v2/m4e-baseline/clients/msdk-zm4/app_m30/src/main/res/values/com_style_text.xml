@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--底部进出动画-->
+    <style name="text_18sp_color_black_252">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/color_black_252</item>
+        <item name="android:textSize">@dimen/uxsdk_18_dp</item>
+    </style>
+
+    <style name="text_18sp_color_blue_51a">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/color_blue_51a</item>
+        <item name="android:textSize">@dimen/uxsdk_18_dp</item>
+    </style>
+</resources>

@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
+    <application android:name=".MsdkApplication" android:label="UDTA 视觉跟踪"
+        android:extractNativeLibs="true"
+        android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+        <meta-data android:name="com.dji.sdk.API_KEY" android:value="${msdkKey}" />
+        <activity android:name=".FieldVision" android:exported="true"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

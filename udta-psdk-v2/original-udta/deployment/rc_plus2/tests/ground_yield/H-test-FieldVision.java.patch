@@ -1,0 +1,21 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -208,7 +208,17 @@
+         File logs = new File(getFilesDir(), "sessions");
+         logs.mkdirs();
+         log = new File(logs, "udta-rc-" + System.currentTimeMillis() + ".jsonl");
+-        if (radio != null) radio.setAudit(this::writeLog);
++        if (radio != null) radio.setAudit((event,data)->{
++            if (BuildConfig.CAPTURE_ONLY && "boundary_test".equals(event)) {
++                runOnUiThread(()->{
++                    if(foreground && groundSurface!=null && !awaitingSelection &&
++                        !clearUnconfirmed && radio.captureOnly() && replayEpoch==data.optLong("epoch",-1)
++                        && !replayBoard.isEmpty() && replayBoard.equals(data.optString("board")))
++                        send("clear",new JSONObject());
++                });
++            }
++            writeLog(event,data);
++        });
+ 
+         LinearLayout page = new LinearLayout(this);
+         page.setOrientation(LinearLayout.VERTICAL);

@@ -1,0 +1,128 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -698,16 +698,24 @@
+ 
+     }
+     private static final int CONTROL=6471;
++    private int activePort=CONTROL;
+     private volatile long minimumEpoch=-1;
+-    private static final class UnsentClear extends IOException {}
++    private volatile int lastEpoch=-1;
+     private synchronized Reply control(int op,long sequence,int item,int generation) throws IOException {
++        if(op!=3) return controlOnce(op,sequence,item,generation);
++        final int epoch=lastEpoch;
++        final long id=SystemClock.elapsedRealtimeNanos();
++        if(epoch<0) throw new IOException("No observed selection epoch");
+         try {
+-            return controlOnce(op,sequence,item,generation);
+-        } catch(UnsentClear closed) {
+-            // One retry, only for a clear with zero bytes written. Never retry a select or an ambiguous ACK.
+-            if(op!=3 || generation!=session.get() || !registered || !connected) throw closed;
+-            SystemClock.sleep(60);
+-            Reply response=controlOnce(op,sequence,item,generation);
++            return controlOnce(op,id,epoch,generation);
++        } catch(IOException lost) {
++            // Both attempts address exactly the same selection. The board deduplicates an applied clear.
++            if(generation!=session.get() || !registered || !connected || lastEpoch!=epoch) throw lost;
++            activePort=activePort==CONTROL ? CONTROL+1 : CONTROL;
++            controls.received=controls.cursor=0;
++            Log.i(TAG,"clear_failover "+activePort);
++            if(generation!=session.get() || lastEpoch!=epoch) throw lost;
++            Reply response=controlOnce(op,id,epoch,generation);
+             response.clearRetried=true;
+             return response;
+         }
+@@ -715,15 +723,15 @@
+     private Reply controlOnce(int op,long sequence,int item,int generation) throws IOException {
+         IPipelineManager manager=PipelineManager.getInstance();
+         if (!connected || !registered || generation!=session.get()) throw new IOException("offline");
+-        Pipeline link=manager.getPipelines().get(CONTROL);
++        Pipeline link=manager.getPipelines().get(activePort);
+         try {
+             if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) {
+                 controls.received=controls.cursor=0;
+-                IDJIError error=manager.connectPipeline(CONTROL,PipelineDeviceType.PAYLOAD,RELIABLE);
++                IDJIError error=manager.connectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
+                 if(error!=null) throw new IOException(code(error));
+                 long until=SystemClock.elapsedRealtime()+2000;
+                 do {
+-                    link=manager.getPipelines().get(CONTROL);
++                    link=manager.getPipelines().get(activePort);
+                     if(link!=null && link.getPipelineState()==PipelineState.CONNECTED) break;
+                     SystemClock.sleep(30);
+                 } while(SystemClock.elapsedRealtime()<until && generation==session.get());
+@@ -733,13 +741,15 @@
+             if(op!=4 && ack.status==200) {
+                 long epoch=Long.parseLong(new String(ack.payload,java.nio.charset.StandardCharsets.US_ASCII));
+                 if(epoch<0 || session.get()!=generation) throw new IOException("stale ack");
++                if(op==3 && epoch!=item+1L) throw new IOException("wrong clear epoch");
+                 minimumEpoch=epoch;
++                lastEpoch=(int)epoch;
+             }
+             return ack;
+         } catch(IOException | RuntimeException error) {
+-            manager.disconnectPipeline(CONTROL,PipelineDeviceType.PAYLOAD,RELIABLE);
++            manager.disconnectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
+             Log.w(TAG,"control_failure "+error);
+-            if(error instanceof UnsentClear) throw (UnsentClear)error;
++
+             throw new IOException(error);
+         }
+     }
+@@ -802,7 +812,7 @@
+     private String board="";
+     private Reply nextGround(Pipeline link,int generation) throws IOException {
+         if(pending==0) {
+-            batchWidth=trackingWindow?10:2;
++            batchWidth=trackingWindow?8:2;
+             if(ticket>2000009900L) ticket=2000000000L;
+             byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(6).putLong(ticket).putInt(batchWidth).array();
+             requestAt=SystemClock.elapsedRealtimeNanos();
+@@ -827,7 +837,20 @@
+             return new Reply(status,body);
+         }
+         try {
++            int wireLength=body.length;
++            if(wireLength>0 && body[0]==0x78){
++                java.util.zip.Inflater inflater=new java.util.zip.Inflater();
++                try {
++                    inflater.setInput(body);
++                    byte[] inflated=new byte[32768];
++                    int count=inflater.inflate(inflated);
++                    if(!inflater.finished() || inflater.getRemaining()!=0) throw new IOException("invalid observation");
++                    body=java.util.Arrays.copyOf(inflated,count);
++                } catch(java.util.zip.DataFormatException ex){throw new IOException(ex);}
++                finally {inflater.end();}
++            }
+             JSONObject d=new JSONObject(new String(body,java.nio.charset.StandardCharsets.UTF_8));
++            d.put("wire_bytes",wireLength);
+             String id=d.getString("board_id");
+             long served=d.getLong("served_ns"),captured=d.getLong("decoded_at_monotonic_ns"),current=d.getLong("seq");
+             if(id.isEmpty() || d.getLong("ticket")!=expected || served<captured || captured<=0) throw new IOException("ground order");
+@@ -835,6 +858,7 @@
+             if(current<=seq) throw new IOException("ground regression");
+             seq=current;
+             if(d.getLong("selection_epoch")<minimumEpoch) return new Reply(204,new byte[0]);
++            lastEpoch=Math.max(lastEpoch,d.getInt("selection_epoch"));
+             trackingWindow=d.has("track_id") && "person".equals(d.optString("selected_kind"));
+             d.put("ground_width",batchWidth);
+             if(index==0 && (requestAt-served>bound || now-boundAt>5000000000L)) {
+@@ -859,8 +883,6 @@
+         long start = SystemClock.elapsedRealtimeNanos();
+         DataResult sent = link.writeData(request);
+         long written = SystemClock.elapsedRealtimeNanos();
+-        if (BuildConfig.CAPTURE_ONLY && operation==3 && reader==controls && sent.getLength()==0
+-                && "CLOSED".equals(code(sent.getError()))) throw new UnsentClear();
+         if (sent.getError() != null || sent.getLength() != request.length)
+             throw new IOException("MOP 发送失败 " + code(sent.getError()));
+         long deadline = SystemClock.elapsedRealtime() + 5000;
+@@ -878,7 +900,8 @@
+ 
+     @Override public void closeLink() {
+         session.incrementAndGet();
+-        minimumEpoch=-1;
++        minimumEpoch=-1; lastEpoch=-1;
++        if(BuildConfig.CAPTURE_ONLY) PipelineManager.getInstance().disconnectPipeline(CONTROL+1,PipelineDeviceType.PAYLOAD,RELIABLE);
+         if(BuildConfig.CAPTURE_ONLY) PipelineManager.getInstance().disconnectPipeline(CONTROL,PipelineDeviceType.PAYLOAD,RELIABLE);
+         PipelineDeviceType type = route;
+         route = null;

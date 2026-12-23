@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_dialog_dark"
+    android:orientation="vertical"
+    android:paddingTop="@dimen/dp_16">
+
+    <TextView
+        android:id="@+id/tv_dialog_title"
+        style="@style/white_medium"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:text="下降拍塔上设备确认" />
+
+    <TextView
+        android:id="@+id/allow_down_dialog"
+        style="@style/white_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_margin="@dimen/dp_16"
+        android:drawablePadding="@dimen/dp_5"
+        android:text="是否允许下降到合适位置拍摄塔上设备"
+        app:drawableStartCompat="@mipmap/ic_warn" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="@dimen/dp_10"
+        android:layout_marginBottom="3dp"
+        android:background="@color/grey_e9eaee" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="45dp">
+
+        <TextView
+            android:id="@+id/tv_negative_dialog"
+            style="@style/red_ff3e3e_medium"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="不下降" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/grey_e9eaee" />
+
+        <TextView
+            android:id="@+id/tv_positive_dialog"
+            style="@style/color_D8EBFF_medium_bold"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="下降拍摄" />
+    </LinearLayout>
+
+</LinearLayout>

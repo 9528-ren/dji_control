@@ -1,0 +1,51 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -831,7 +831,7 @@
+             }
+             if(BuildConfig.CAPTURE_ONLY) {
+                 if (batchLink!=link || batchSession!=generation) {
+-                    batchLink=link; batchSession=generation; pending=0; trackingWindow=false;
++                    batchLink=link; batchSession=generation; pending=0; trackingWindow=false; readNotBefore=0;
+                     bound=Long.MIN_VALUE; ingressBound=Long.MIN_VALUE; board=""; seq=-1;
+                 }
+                 if(operation==5 && sequence>=-1) return nextGround(link,generation);
+@@ -852,6 +852,7 @@
+     private Pipeline batchLink;
+     private int batchSession, pending, batchWidth;
+     private boolean trackingWindow;
++    private long readNotBefore, pacedNs;
+     private long ingressBound=Long.MIN_VALUE, ingressAt;
+     private long requestAt, ticket=2000000000L, bound, boundAt, seq=-1;
+     private String board="";
+@@ -869,6 +870,20 @@
+             // to this batch, even when its old epoch will be discarded.
+             if(yieldObservation("first_read")) return new Reply(204,new byte[0]);
+         }
++        // Wait outside the SDK only for the early part of an expected frame
++        // interval. Never postpone an already buffered response or change tickets.
++        long start=SystemClock.elapsedRealtimeNanos();
++        if(trackingWindow && observations.received==observations.cursor) {
++            long remaining;
++            while((remaining=readNotBefore-SystemClock.elapsedRealtimeNanos())>0) {
++                if(generation!=session.get()) throw new IOException("expired observation");
++                if(yieldObservation("paced")) return new Reply(204,new byte[0]);
++                java.util.concurrent.locks.LockSupport.parkNanos(Math.min(2000000L,remaining));
++            }
++        }
++        pacedNs=SystemClock.elapsedRealtimeNanos()-start;
++        if(yieldObservation("last_check")) return new Reply(204,new byte[0]);
++        readNotBefore=0;
+         return readGround(link,generation);
+     }
+     private Reply readGround(Pipeline link,int generation) throws IOException {
+@@ -924,6 +939,10 @@
+                 d.put("ingress_age_ms",(now-ingressBound-captured)/1e6+5);
+             double age=(now-bound-captured)/1e6+5;
+             if(age<0 || now-bound<served-5000000L) throw new IOException("ground clock");
++            double schedulingAge=d.optDouble("ingress_age_ms",age);
++            if(trackingWindow && d.getLong("selection_epoch")==minimumEpoch)
++                readNotBefore=now+(long)(Math.max(0,55-Math.max(0,schedulingAge-170))*1e6);
++            d.put("paced_ms",pacedNs/1e6);
+             d.put("read_at_ns",readAt).put("ground_age_ms",age).put("batch_index",index).put("ground_rx_ns",now).put("ground_request_ns",requestAt);
+             return new Reply(200,d.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+         } catch(org.json.JSONException e) { throw new IOException(e); }

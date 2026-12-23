@@ -1,0 +1,27 @@
+--- a/twelve
++++ b/twelve
+@@ -751,8 +751,13 @@
+                 }
+                 checkedPipeline = link;
+                 if(BuildConfig.CAPTURE_ONLY) new Thread(()->{
+-                    try { Log.i(TAG,"control_ready "+control(4,-1,-1,generation).status); }
+-                    catch(IOException ignored) {}
++                    for(int attempt=0;attempt<3 && session.get()==generation;attempt++){
++                        SystemClock.sleep(350);
++                        try {
++                            Log.i(TAG,"control_ready "+control(4,-1,-1,generation).status);
++                            break;
++                        } catch(IOException ignored) {}
++                    }
+                 },"ground-control").start();
+                 Log.i(TAG, "mop_roundtrip_ok");
+             }
+@@ -783,7 +788,7 @@
+     private String board="";
+     private Reply nextGround(Pipeline link,int generation) throws IOException {
+         if(pending==0) {
+-            batchWidth=trackingWindow?6:2;
++            batchWidth=trackingWindow?12:2;
+             if(ticket>2000009900L) ticket=2000000000L;
+             byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(6).putLong(ticket).putInt(batchWidth).array();
+             requestAt=SystemClock.elapsedRealtimeNanos();

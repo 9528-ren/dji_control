@@ -1,0 +1,527 @@
+{
+  "board": true,
+  "rows": [
+    {
+      "frame": 1129,
+      "occluded": true,
+      "original_detector": {
+        "ms": 716.231,
+        "views": 16,
+        "fallback": true,
+        "count": 0,
+        "matched": false
+      },
+      "accelerated_detector": {
+        "ms": 330.592,
+        "views": 16,
+        "fallback": true,
+        "count": 0,
+        "matched": false
+      }
+    },
+    {
+      "frame": 839,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 392.372,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 629.556,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 854,
+      "occluded": false,
+      "original_detector": {
+        "ms": 720.058,
+        "views": 16,
+        "fallback": true,
+        "count": 0,
+        "matched": false
+      },
+      "accelerated_detector": {
+        "ms": 333.742,
+        "views": 16,
+        "fallback": true,
+        "count": 0,
+        "matched": false
+      }
+    },
+    {
+      "frame": 869,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 373.442,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 629.457,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 884,
+      "occluded": false,
+      "original_detector": {
+        "ms": 629.23,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 375.212,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 899,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 330.921,
+        "views": 16,
+        "fallback": true,
+        "count": 0,
+        "matched": false
+      },
+      "original_detector": {
+        "ms": 720.518,
+        "views": 16,
+        "fallback": true,
+        "count": 0,
+        "matched": false
+      }
+    },
+    {
+      "frame": 914,
+      "occluded": false,
+      "original_detector": {
+        "ms": 312.538,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 230.585,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 929,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 228.29,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 310.626,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 944,
+      "occluded": false,
+      "original_detector": {
+        "ms": 630.349,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 332.556,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 959,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 272.404,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 312.065,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 974,
+      "occluded": false,
+      "original_detector": {
+        "ms": 310.791,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 272.707,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 989,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 416.766,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 630.119,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1004,
+      "occluded": false,
+      "original_detector": {
+        "ms": 628.997,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 375.264,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1019,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 290.482,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 629.887,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1034,
+      "occluded": false,
+      "original_detector": {
+        "ms": 310.438,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 187.936,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1049,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 187.074,
+        "views": 7,
+        "fallback": false,
+        "count": 2,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 312.347,
+        "views": 7,
+        "fallback": false,
+        "count": 2,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1064,
+      "occluded": false,
+      "original_detector": {
+        "ms": 310.867,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 189.714,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1079,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 186.859,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 312.502,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1094,
+      "occluded": false,
+      "original_detector": {
+        "ms": 311.046,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 190.179,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1109,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 271.548,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 312.161,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1124,
+      "occluded": false,
+      "original_detector": {
+        "ms": 311.26,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 189.111,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1139,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 187.349,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 312.186,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1154,
+      "occluded": false,
+      "original_detector": {
+        "ms": 310.582,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 189.353,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1169,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 186.975,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 312.443,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1184,
+      "occluded": false,
+      "original_detector": {
+        "ms": 629.607,
+        "views": 14,
+        "fallback": true,
+        "count": 2,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 334.603,
+        "views": 14,
+        "fallback": true,
+        "count": 2,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1199,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 331.926,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 631.639,
+        "views": 14,
+        "fallback": true,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1214,
+      "occluded": false,
+      "original_detector": {
+        "ms": 311.269,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 189.882,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1229,
+      "occluded": false,
+      "accelerated_detector": {
+        "ms": 186.346,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "original_detector": {
+        "ms": 311.368,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    },
+    {
+      "frame": 1244,
+      "occluded": false,
+      "original_detector": {
+        "ms": 311.075,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      },
+      "accelerated_detector": {
+        "ms": 188.623,
+        "views": 7,
+        "fallback": false,
+        "count": 1,
+        "matched": true
+      }
+    }
+  ]
+}

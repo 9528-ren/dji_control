@@ -1,0 +1,49 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -129,6 +129,13 @@
+     private TextureView nativeVideo;
+     private android.view.SurfaceView groundSurface;
+     private volatile boolean clearUnconfirmed;
++    private final Runnable replayTimeout=this::expireReplay;
++    private void expireReplay(){
++        if(groundSurface==null || !foreground || awaitingSelection || clearUnconfirmed)return;
++        preview.updateNative(null,0);
++        status.setText("观测已停更 · 等待新帧");
++        writeLog("ground_expired",null);
++    }
+     private volatile int groundEpoch;
+     private Surface nativeSurface;
+     private boolean foreground;
+@@ -364,6 +371,7 @@
+     }
+ 
+     @Override protected void onStop() {
++        if(groundSurface!=null) preview.removeCallbacks(replayTimeout);
+         foreground = false;
+         if (recordingRequested) stopRecording("退出图传");
+         lastNativeFrame = 0;
+@@ -1399,6 +1407,15 @@
+                                 c.drawBitmap(replay,null,new RectF(x,y,x+800*scale,y+600*scale),null);
+                             } finally {groundSurface.getHolder().unlockCanvasAndPost(c);}
+                         } else ok=false;
++                        preview.removeCallbacks(replayTimeout);
++                        age=frameAge(frame,decoded.received);
++                        if(!ok || !(age>=0 && age<400)) {
++                            preview.updateNative(null,0);
++                            status.setText(clearUnconfirmed ? "解除未确认，请重试解除锁定" : "当前观测已过期 · 等待新帧");
++                            writeLog("ground_stale",detail("seq",frame.optLong("seq",-1)));
++                            return;
++                        }
++                        preview.postDelayed(replayTimeout,Math.max(1L,(long)Math.ceil(400-age)));
+                         if(clearUnconfirmed && !frame.has("track_id") && "idle".equals(frame.optString("state")))
+                             clearUnconfirmed=false;
+                         preview.updateNative(ok && !clearUnconfirmed ? frame : null,age);
+@@ -1510,7 +1527,7 @@
+         awaitingSelection = true;
+         if(groundSurface!=null && "clear".equals(action)) clearUnconfirmed=true;
+         groundEpoch++;
+-        if(groundSurface!=null) preview.updateNative(null,0);
++        if(groundSurface!=null) {preview.removeCallbacks(replayTimeout);preview.updateNative(null,0);}
+         clearUavPreview();
+         preview.resetBoxMotion();
+         resetOverhead("等待重新确认");

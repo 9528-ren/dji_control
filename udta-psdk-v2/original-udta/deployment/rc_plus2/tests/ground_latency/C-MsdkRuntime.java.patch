@@ -1,0 +1,20 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -733,10 +733,14 @@
+         long found=SystemClock.elapsedRealtimeNanos(),checked=0,connectedAt=0,ready=0,returned=0;
+         String prior="null",failure="";
+         try {
+-            PipelineState state=link==null?null:link.getPipelineState();
+-            prior=String.valueOf(state);
++            // Only clear is idempotent and epoch-checked. A failed write invalidates
++            // the cached handle and retries the same request on the standby port.
++            boolean fastClear=op==3 && cached && commandSession==generation
++                    && generation==session.get() && item==lastEpoch && item>=0;
++            PipelineState state=fastClear || link==null ? null : link.getPipelineState();
++            prior=fastClear ? "cached_clear" : String.valueOf(state);
+             checked=SystemClock.elapsedRealtimeNanos();
+-            if(state!=PipelineState.CONNECTED) {
++            if(!fastClear && state!=PipelineState.CONNECTED) {
+                 controls.received=controls.cursor=0;
+                 IDJIError error=manager.connectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
+                 connectedAt=SystemClock.elapsedRealtimeNanos();

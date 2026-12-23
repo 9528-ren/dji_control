@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/shape_drone_bg_black">
+    <TextView
+        android:id="@+id/tips"
+        android:text="微信扫码获取位置信息"
+        android:layout_above="@id/flightrecord_qrcimage"
+        android:gravity="center"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        style="@style/white_f2f3f5_medium_bold"
+        android:layout_marginBottom="15dp"/>
+    <ImageView
+        android:layout_width="150dp"
+        android:id="@+id/flightrecord_qrcimage"
+        android:layout_centerVertical="true"
+        android:layout_centerHorizontal="true"
+        android:layout_height="150dp"/>
+</RelativeLayout>

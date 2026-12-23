@@ -1,0 +1,28 @@
+--- a/burst.c
++++ b/burst.c
+@@ -1,5 +1,6 @@
+ #include "dji_liveview.h"
+ #include "dji_mop_channel.h"
++#include "dji_error.h"
+ 
+ #include <arpa/inet.h>
+ #include <errno.h>
+@@ -224,10 +225,17 @@
+                                                             sizeof(request) - used, &received);
+             if(control || result || !received)
+                 printf("peer10 %d %.3f %.3f %" PRIx64 " %u %u\n",control,recv_at,clock_ms(),(uint64_t)result,received,used);
++            // A quiet command channel routinely reaches the SDK receive deadline.
++            // Never continue a partial request, an SDK close or a fast error loop.
++            if (control && result == DJI_ERROR_SYSTEM_MODULE_CODE_TIMEOUT &&
++                used == 0 && received == 0 && !exiting && clock_ms() - recv_at >= 100.0) {
++                printf("idle10 %d %.3f\n",control,clock_ms());
++                continue;
++            }
+             if (result || !received || received > sizeof(request) - used) return;
+             used += received;
+         }
+-        if (read_u32(request) != MAGIC) return;
++        if (exiting || used != sizeof(request) || read_u32(request) != MAGIC) return;
+         uint32_t operation = read_u32(request + 4);
+         uint64_t bits = (uint64_t)read_u32(request + 8) << 32 | read_u32(request + 12);
+         int64_t sequence;

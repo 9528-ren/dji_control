@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <TextView
+        android:id="@+id/step_adjust_progress_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        android:paddingStart="8dp"
+        android:textSize="18sp"/>
+
+    <TextView
+        android:id="@+id/step_adjust_progress_data"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:layout_constraintStart_toEndOf="@id/step_adjust_progress_title"
+        app:layout_constraintBottom_toBottomOf="@id/step_adjust_progress_title"
+        android:layout_marginStart="10dp"
+        android:textSize="18sp"/>
+
+    <ImageButton
+        android:id="@+id/step_adjust_progress_plus"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:backgroundTint="@android:color/transparent"
+        android:src="@drawable/step_adjust_plus"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/step_adjust_progress_title"
+        android:layout_marginTop="18dp"/>
+    
+    <ImageButton
+        android:id="@+id/step_adjust_progress_minus"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:backgroundTint="@android:color/transparent"
+        android:src="@drawable/step_adjust_minus"
+        app:layout_constraintEnd_toStartOf="@id/step_adjust_progress_plus"
+        app:layout_constraintTop_toTopOf="@id/step_adjust_progress_plus"
+        android:layout_marginEnd="12dp"/>
+
+    <SeekBar
+        android:id="@+id/step_adjust_progress_sb"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:minHeight="4dp"
+        android:maxHeight="4dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="0dp"
+        android:progressDrawable="@drawable/sb_progress_bg"
+        android:thumb="@drawable/sb_thumb"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/step_adjust_progress_minus"
+        app:layout_constraintTop_toTopOf="@id/step_adjust_progress_minus"
+        app:layout_constraintBottom_toBottomOf="@id/step_adjust_progress_minus"
+        android:layout_marginEnd="12dp"/>
+</merge>

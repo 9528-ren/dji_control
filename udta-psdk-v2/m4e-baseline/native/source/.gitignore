@@ -1,0 +1,25 @@
+build/
+build_*/
+build-cross/
+backup_*/
+log/
+*.o
+*.so
+*.a
+*.log
+.DS_Store
+.vs/
+.vscode/
+*.swp
+compile_commands.json
+run.pid
+*.pid
+*_backup_*.txt
+*.bak_sync_*
+*.bak
+*.bak.*
+3rd_party/Payload-SDK-*/
+.m3_upgrade/
+# TensorRT engine: device-bound binary (16MB), rebuild on target.
+# See models/README.md. Small text labels (*.names) ARE tracked.
+*.engine

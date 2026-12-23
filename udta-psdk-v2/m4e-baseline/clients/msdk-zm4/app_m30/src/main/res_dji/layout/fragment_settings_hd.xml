@@ -1,0 +1,447 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/work_frequency_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="工作频段"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/work_frequency_value"
+            android:layout_width="50dp"
+            android:layout_height="wrap_content"
+            android:text="5.8G"
+            android:gravity="center"
+            android:background="@drawable/shape_corner_white_2"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <View
+            android:id="@+id/divider1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/work_frequency_name"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/signal_strength_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="信号状态"
+            android:gravity="start|center_vertical"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:drawableEnd="@drawable/ic_arrow_right_nor"
+            app:layout_constraintTop_toBottomOf="@+id/divider1" />
+
+        <TextView
+            android:id="@+id/signal_strength_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white_60"
+            android:visibility="gone"
+            android:layout_marginEnd="@dimen/dp_40"
+            app:layout_constraintTop_toTopOf="@+id/signal_strength_name"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_signal_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_20"
+            app:layout_constraintTop_toBottomOf="@+id/signal_strength_name">
+
+            <TextView
+                android:id="@+id/interfere_signal_strength"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="干扰信号强度:"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/interfere_signal_strength_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="-99.0dBm"
+                android:layout_marginStart="@dimen/dp_10"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintStart_toEndOf="@+id/interfere_signal_strength" />
+
+            <TextView
+                android:id="@+id/downlink_bandwidth"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="下行带宽:"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/interfere_signal_strength"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/downlink_bandwidth_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="10MHz"
+                app:layout_constraintTop_toTopOf="@+id/downlink_bandwidth"
+                app:layout_constraintStart_toEndOf="@+id/downlink_bandwidth" />
+
+            <TextView
+                android:id="@+id/rate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="图传码率:"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/downlink_bandwidth"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/rate_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="0.00Mbps"
+                app:layout_constraintTop_toTopOf="@+id/rate"
+                app:layout_constraintStart_toEndOf="@+id/rate" />
+
+            <View
+                android:id="@+id/divider2"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_20"
+                app:layout_constraintTop_toBottomOf="@+id/rate"
+                android:background="@color/gray_light_divider_line" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_lte_enable"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/ly_signal_detail">
+            <TextView
+                android:id="@+id/enable_lte"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                android:text="增强图传"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <Switch
+                android:id="@+id/switch_enable_lte"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_switch"
+                android:trackTint="@color/transparent"
+                android:thumbTint="@color/transparent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+            <TextView
+                android:id="@+id/enable_lte_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="启用后，飞行中增强图传会使用DJI Cellular设备流量!"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/enable_lte"
+                app:layout_constraintStart_toStartOf="parent" />
+            <View
+                android:id="@+id/divider9"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/enable_lte_info"
+                android:background="@color/gray_light_divider_line" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_lte_setting"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/ly_lte_enable">
+            <TextView
+                android:id="@+id/lte_setting"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                android:text="增强图传配置信息"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+            <TextView
+                android:id="@+id/enable_lte_set_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="驻网状态检测、SIM卡管理、流量使用情况"
+                app:layout_constraintTop_toBottomOf="@+id/lte_setting"
+                app:layout_constraintStart_toStartOf="parent"
+                android:visibility="gone"/>
+            <TextView
+                android:id="@+id/tv_lte_aircraf_dongle_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="飞机端网络状态"
+                app:layout_constraintTop_toBottomOf="@+id/enable_lte_set_info"
+                app:layout_constraintStart_toStartOf="parent" />
+            <TextView
+                android:id="@+id/tv_lte_aircraf_dongle_info_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="Dongle信息"
+                android:layout_marginTop="@dimen/dp_10"
+
+                app:layout_constraintTop_toBottomOf="@+id/enable_lte_set_info"
+                app:layout_constraintStart_toEndOf="@+id/tv_lte_aircraf_dongle_info"/>
+            <TextView
+                android:id="@+id/tv_lte_rc_dongle_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="遥控Dongle信息"
+                android:visibility="gone"
+                app:layout_constraintTop_toBottomOf="@+id/tv_lte_aircraf_dongle_info"
+                app:layout_constraintStart_toStartOf="parent" />
+            <TextView
+                android:id="@+id/tv_lte_rc_dongle_info_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="Dongle信息"
+                android:visibility="gone"
+                app:layout_constraintTop_toBottomOf="@+id/tv_lte_aircraf_dongle_info"
+                app:layout_constraintStart_toEndOf="@+id/tv_lte_rc_dongle_info"/>
+            <TextView
+                android:id="@+id/tv_lte_authenticate_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="认证信息"
+                android:visibility="gone"
+                app:layout_constraintTop_toBottomOf="@+id/tv_lte_rc_dongle_info"
+                app:layout_constraintStart_toStartOf="parent" />
+            <TextView
+                android:id="@+id/tv_lte_authenticate_info_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="认证信息"
+                android:visibility="gone"
+                android:layout_marginStart="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/tv_lte_rc_dongle_info"
+                app:layout_constraintStart_toEndOf="@+id/tv_lte_authenticate_info" />
+            <TextView
+                android:id="@+id/tv_lte_link_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="图传链接类型"
+                android:layout_marginTop="@dimen/dp_10"
+
+                app:layout_constraintTop_toBottomOf="@+id/tv_lte_authenticate_info"
+                app:layout_constraintStart_toStartOf="parent" />
+            <TextView
+                android:id="@+id/tv_lte_link_info_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:text="链接信息"
+                android:layout_marginStart="@dimen/dp_10"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/tv_lte_authenticate_info"
+                app:layout_constraintStart_toEndOf="@+id/tv_lte_link_info" />
+            <View
+                android:id="@+id/divider10"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/tv_lte_link_info"
+                android:background="@color/gray_light_divider_line" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_lte_authenticate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/ly_lte_setting">
+            <TextView
+                android:id="@+id/lte_authenticate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                android:text="增强图传认证"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+            <TextView
+                android:id="@+id/lte_authenticate_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                android:text="未认证"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/enable_lte_authenticate_info"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="在中国大陆境内启用增强图传，需要进行实名认证"
+                app:layout_constraintTop_toBottomOf="@+id/lte_authenticate"
+                app:layout_constraintStart_toStartOf="parent" />
+            <View
+                android:id="@+id/divider11"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/enable_lte_authenticate_info"
+                android:background="@color/gray_light_divider_line" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_other"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/ly_lte_authenticate">
+
+            <TextView
+                android:id="@+id/enable_ext"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                android:text="开启EXT端口"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <Switch
+                android:id="@+id/switch_enable_ext"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_switch"
+                android:trackTint="@color/transparent"
+                android:thumbTint="@color/transparent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <View
+                android:id="@+id/divider4"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/switch_enable_ext"
+                android:background="@color/gray_light_divider_line" />
+
+            <TextView
+                android:id="@+id/app_output_mode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="App输出模式"
+                android:layout_marginTop="@dimen/dp_10"
+                android:gravity="start|center_vertical"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toBottomOf="@+id/divider4"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <Spinner
+                android:id="@+id/spinner_app_output_mode"
+                android:layout_width="150dp"
+                android:layout_height="wrap_content"
+                android:textAlignment="center"
+                android:background="@drawable/shape_spinner"
+                android:popupBackground="@drawable/shape_rectf_blue"
+                app:layout_constraintEnd_toEndOf="parent"
+                android:entries="@array/settings_list_app_output_mode"
+                app:layout_constraintTop_toTopOf="@+id/app_output_mode" />
+
+            <View
+                android:id="@+id/divider5"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/spinner_app_output_mode"
+                android:background="@color/gray_light_divider_line" />
+
+            <TextView
+                android:id="@+id/bandwidth_allocation"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white_60"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="带宽分配"
+                app:layout_constraintTop_toBottomOf="@+id/divider5"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/bandwidth_hdmi"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="HDMI:0%"
+                app:layout_constraintTop_toBottomOf="@+id/bandwidth_allocation"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <SeekBar
+                android:id="@+id/seekbar_bandwidth"
+                android:layout_width="200dp"
+                android:layout_height="wrap_content"
+                android:max="100"
+                android:progressDrawable="@drawable/seek_bar_progress_blue"
+                android:thumb="@drawable/seek_thumb_enabled"
+                app:layout_constraintBottom_toBottomOf="@+id/bandwidth_hdmi"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/bandwidth_av"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                android:layout_marginTop="@dimen/dp_20"
+                android:text="AV:0%"
+                app:layout_constraintTop_toBottomOf="@+id/bandwidth_allocation"
+                app:layout_constraintEnd_toEndOf="parent" />
+
+            <View
+                android:id="@+id/divider6"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/bandwidth_hdmi"
+                android:background="@color/gray_light_divider_line" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

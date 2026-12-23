@@ -1,0 +1,372 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/map_switch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="地图选择"
+            android:textColor="@color/white"
+            app:layout_constraintBottom_toBottomOf="@+id/spinner_map_switch"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <Spinner
+            android:id="@+id/spinner_map_switch"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/shape_spinner"
+            android:entries="@array/settings_list_map"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            android:textAlignment="center"
+            app:layout_constraintBottom_toBottomOf="@+id/map_switch"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/map_switch" />
+
+        <View
+            android:id="@+id/divider_map"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_map_switch" />
+
+        <TextView
+            android:id="@+id/hd_map"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="高清地图模式"
+            android:textColor="@color/white"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider_map" />
+
+        <Switch
+            android:id="@+id/switch_hd_map"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:thumbTint="@color/transparent"
+            android:trackTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/hd_map" />
+
+        <TextView
+            android:id="@+id/hd_map_msg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="该模式会消耗较大流量，且地图加载会相对缓慢。建议在对地图清晰度有要求或高德地图无法顺利加载时开启此选项"
+            android:textColor="@color/white_60"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/switch_hd_map" />
+
+        <View
+            android:id="@+id/divider_hd_map"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/hd_map_msg" />
+
+        <TextView
+            android:id="@+id/show_point_file"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="显示航迹"
+            android:textColor="@color/white"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider_hd_map" />
+
+        <Switch
+            android:id="@+id/switch_point_file"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:thumbTint="@color/transparent"
+            android:trackTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/show_point_file" />
+
+        <View
+            android:id="@+id/divider_point_file"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/switch_point_file" />
+
+        <TextView
+            android:id="@+id/show_gps"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="显示GPS"
+            android:textColor="@color/white"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider_point_file" />
+
+        <Switch
+            android:id="@+id/switch_show_gps"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:thumbTint="@color/transparent"
+            android:trackTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/show_gps" />
+
+        <View
+            android:id="@+id/divider_show_gps"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/switch_show_gps" />
+
+        <TextView
+            android:id="@+id/unit_set"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:drawableEnd="@drawable/ic_arrow_right_nor"
+            android:gravity="start|center_vertical"
+            android:text="单位设置"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toBottomOf="@+id/divider_show_gps" />
+
+        <View
+            android:id="@+id/divider_unit"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/unit_set" />
+
+        <TextView
+            android:id="@+id/led_set"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:drawableEnd="@drawable/ic_arrow_right_nor"
+            android:gravity="start|center_vertical"
+            android:text="灯光设置"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toBottomOf="@+id/divider_unit" />
+
+        <View
+            android:id="@+id/divider_led"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/led_set" />
+
+        <TextView
+            android:id="@+id/heartbeat_frequency"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="心跳状态高频"
+            android:textColor="@color/white"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider_led" />
+
+        <Switch
+            android:id="@+id/switch_heartbeat_frequency"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:thumbTint="@color/transparent"
+            android:trackTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/heartbeat_frequency" />
+
+        <View
+            android:id="@+id/divider_heartbeat_frequency"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/switch_heartbeat_frequency" />
+        <TextView
+            android:id="@+id/active_push_stream"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="主动推流"
+            android:textColor="@color/white"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider_heartbeat_frequency" />
+
+        <Switch
+            android:id="@+id/switch_active_push_stream"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:thumbTint="@color/transparent"
+            android:trackTint="@color/transparent"
+            android:checked="true"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/active_push_stream" />
+        <View
+            android:id="@+id/divider_active_push_stream"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/switch_active_push_stream" />
+
+
+        <TextView
+            android:id="@+id/live_stream"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:drawableEnd="@drawable/ic_arrow_right_nor"
+            android:gravity="start|center_vertical"
+            android:text="直播"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toBottomOf="@+id/divider_active_push_stream" />
+
+        <Switch
+            android:id="@+id/switch_live_stream"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="@dimen/dp_40"
+            android:background="@drawable/bg_switch"
+            android:thumbTint="@color/transparent"
+            android:trackTint="@color/transparent"
+            app:layout_constraintBottom_toBottomOf="@+id/live_stream"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/live_stream" />
+
+        <View
+            android:id="@+id/divider_live"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/live_stream" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_esc_beep"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/divider_live">
+
+            <TextView
+                android:id="@+id/esc_beep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="电调鸣叫"
+                android:textColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <Switch
+                android:id="@+id/switch_esc_beep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_switch"
+                android:thumbTint="@color/transparent"
+                android:trackTint="@color/transparent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/esc_beep" />
+
+            <TextView
+                android:id="@+id/esc_beep_msg"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="当飞行器不慎失联，可开启此功能，通过声音辨别飞行器方位"
+                android:textColor="@color/white_60"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/switch_esc_beep" />
+
+            <View
+                android:id="@+id/divider_esc_beep"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@color/gray_light_divider_line"
+                app:layout_constraintTop_toBottomOf="@+id/esc_beep_msg" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_other"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:layout_constraintTop_toBottomOf="@+id/ly_esc_beep">
+
+            <TextView
+                android:id="@+id/other"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="其他"
+                android:textColor="@color/white_60"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/device_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:drawableEnd="@drawable/ic_arrow_right_nor"
+                android:gravity="start|center_vertical"
+                android:text="设备名称"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toBottomOf="@+id/other" />
+
+            <TextView
+                android:id="@+id/device_name_msg"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/dp_40"
+                android:textColor="@color/white_60"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/device_name" />
+
+            <View
+                android:id="@+id/divider_other"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@color/gray_light_divider_line"
+                app:layout_constraintTop_toBottomOf="@+id/device_name" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <TextView
+            android:id="@+id/about"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:drawableEnd="@drawable/ic_arrow_right_nor"
+            android:gravity="start|center_vertical"
+            android:paddingTop="15dp"
+            android:paddingBottom="15dp"
+            android:text="关于"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toBottomOf="@+id/ly_other" />
+
+        <View
+            android:id="@+id/divider_about"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/about" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

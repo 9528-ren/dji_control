@@ -1,0 +1,29 @@
+{
+  "defaults": {"layout":"open","motion":"crossing","camera":"fixed","texture":"normal","imaging":"clean","distractor":false,"target_present":true,"fps":20,"seconds":4,"width":640,"height":360,"hfov_deg":76,"seed":42},
+  "cases": {
+    "reference":{"title":"正常照明与横向运动"},
+    "low_light":{"title":"低照、增益与传感器噪声","imaging":"low_light"},
+    "glare":{"title":"局部直射眩光与背景过曝","imaging":"glare","light_xy":[0.54,0.53]},
+    "led":{"title":"LED 调制与逐行曝光条带","imaging":"led_banding","effects":{"led_hz":97}},
+    "transition":{"title":"暗区进入、增益恢复与亮区返回","imaging":"light_transition"},
+    "smear":{"title":"定向整帧拖影","imaging":"motion_blur"},
+    "low_texture":{"title":"低纹理表面","texture":"plain"},
+    "occlusion":{"title":"柱体遮挡和重新出现","layout":"aisle"},
+    "clutter":{"title":"柱体、堆箱和细横栏","layout":"clutter"},
+    "fast":{"title":"目标较快横移","motion":"fast"},
+    "turn":{"title":"运动方向改变","motion":"turn"},
+    "vertical":{"title":"空中目标升降","motion":"vertical","targets":["drone"]},
+    "exit":{"title":"目标越出画面边缘","motion":"exit"},
+    "pan":{"title":"观察相机转动","camera":"pan"},
+    "translate":{"title":"观察相机平移与视差","camera":"translate"},
+    "distractor":{"title":"相似外形干扰","distractor":true},
+    "negative":{"title":"空场误检对照","target_present":false,"layout":"aisle"},
+    "low_resolution":{"title":"减半空间采样","width":320,"height":180},
+    "low_fps":{"title":"较长帧间隔","fps":10},
+    "narrow_fov":{"title":"较窄视场与边缘截断","hfov_deg":52},
+    "near":{"title":"近处目标与尺度变化对照","target_y_offset_m":-2.5},
+    "far":{"title":"远处小目标与尺度变化对照","target_y_offset_m":5.0},
+    "stop_start":{"title":"目标停止一秒后再移动","motion":"stop_start"},
+    "combined":{"title":"柱体、相似干扰、相机平移和复合成像退化","layout":"aisle","camera":"translate","imaging":"combined","distractor":true,"effects":{"led_hz":97}}
+  }
+}

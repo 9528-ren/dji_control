@@ -1,0 +1,55 @@
+apply from: rootProject.file('dependencies.gradle')
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://plugins.gradle.org/m2/' }
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:7.4.2'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$KOTLIN_VERSION"
+        classpath 'org.greenrobot:greendao-gradle-plugin:3.3.1'
+    }
+}
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://jitpack.io' }
+        maven { url 'https://s3.amazonaws.com/repo.commonsware.com' }
+        maven { url 'https://maven.aliyun.com/repository/jcenter' }  // 老 jcenter 库（aliyun public 镜像对 rxpermissions 返回错误包）
+    }
+}
+
+// app_m30/build.gradle 引用的变量（原工程根目录定义，此处为推测值）
+ext {
+    CompileSdkVersion = 34
+    BuildToolsVersion = "34.0.0"
+    MinSdkVersion = 24
+    TargetSdkVersion = 30
+}
+
+// 解决依赖冲突导致的重复类（补全工程时添加）
+subprojects {
+    configurations.all {
+        exclude group: 'com.google.guava', module: 'listenablefuture'
+        resolutionStrategy {
+            force "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$KOTLIN_VERSION"
+            force "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$KOTLIN_VERSION"
+            force 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.5.1'
+        }
+    }
+}
+
+// DJI MSDK 5.17 用 Kotlin 2.1 编译：用 Kotlin 2.0.21 编译器（可读 2.1 元数据），语言版本保持 1.9 以兼容老代码
+subprojects {
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        kotlinOptions.languageVersion = "1.9"
+        kotlinOptions.apiVersion = "1.9"
+    }
+}
+
+// 输出全部 javac 错误（默认只显示 100 个）
+subprojects {
+    tasks.withType(JavaCompile).configureEach { options.compilerArgs += ["-Xmaxerrs", "5000"] }
+}

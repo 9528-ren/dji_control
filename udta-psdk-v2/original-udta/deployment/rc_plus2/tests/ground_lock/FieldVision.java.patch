@@ -1,0 +1,146 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -127,6 +127,7 @@
+     private FieldLink radio;
+     private TextureView nativeVideo;
+     private android.view.SurfaceView groundSurface;
++    private volatile int groundEpoch;
+     private Surface nativeSurface;
+     private boolean foreground;
+     private volatile boolean preferNative = true;
+@@ -201,7 +202,7 @@
+         toolbar.setGravity(Gravity.CENTER_VERTICAL);
+         toolbar.setPadding(dp(16), 0, dp(12), 0);
+         TextView title = new TextView(this);
+-        title.setText(radio!=null && radio.captureOnly() ? "A20 采集" : "UDTA 视觉跟踪");
++        title.setText(radio!=null && radio.captureOnly() ? "地面只读" : "UDTA 视觉跟踪");
+         title.setTextSize(19);
+         title.setTextColor(Color.WHITE);
+         toolbar.addView(title);
+@@ -270,6 +271,13 @@
+                 button.setPadding(dp(7), 0, dp(7), 0);
+             }
+         }
++        if(radio!=null && radio.captureOnly()) {
++            for(int i=0;i<toolbar.getChildCount();i++) {
++                View view=toolbar.getChildAt(i);
++                if(view instanceof Button) view.setVisibility(View.GONE);
++            }
++            addButton(toolbar,"解除锁定",v->{ if(!awaitingSelection) send("clear",new JSONObject()); });
++        }
+         page.addView(toolbar);
+         FrameLayout views = new FrameLayout(this);
+         if (radio != null) {
+@@ -489,6 +497,8 @@
+     }
+ 
+     private static double frameAge(JSONObject frame, long receivedNs) {
++        if(frame.has("ground_age_ms")) return frame.optDouble("ground_age_ms",Double.POSITIVE_INFINITY)
++            + millis(SystemClock.elapsedRealtimeNanos()-frame.optLong("ground_rx_ns",receivedNs));
+         return frame.optDouble("source_age_ms",Double.POSITIVE_INFINITY)
+             + Math.max(0,frame.optDouble("rc_request_ms",0)-frame.optDouble("board_wait_ms",0))
+             + millis(SystemClock.elapsedRealtimeNanos()-receivedNs);
+@@ -1247,9 +1257,10 @@
+                 InputStream packet = null;
+                 byte[] radioPacket = null;
+                 FieldLink.Reply timing = null;
++                final int packetEpoch=groundEpoch;
+                 long requestStarted = SystemClock.elapsedRealtimeNanos();
+                 long radioReceived = 0;
+-                boolean direct = metadataSupported && nativeReady()
++                boolean direct = metadataSupported && (nativeReady() || (groundSurface!=null && radio.wideLensConfirmed() && preferNative && radio.videoSize()!=null))
+                     && SystemClock.elapsedRealtime() >= geometryRetry;
+                 // No bitmap is displayed during wide startup. Never treat these
+                 // observations as control-ready before geometry is established.
+@@ -1318,6 +1329,8 @@
+                         geometryRetry = SystemClock.elapsedRealtime() + 3000;
+                         continue;
+                     }
++                    if(groundSurface!=null && (meta.has("replay_index") || !meta.has("ground_age_ms") || !"live".equals(meta.optString("mode"))))
++                        throw new java.io.IOException("非现场数据，拒绝叠加");
+                     meta.put("preview_transport", "native");
+                     meta.put("native_video_size", new JSONArray(video));
+                     meta.put("mop_metadata_bytes", radioPacket.length);
+@@ -1365,7 +1378,7 @@
+                 frame.put("rc_decode_ms", millis(decodeDone - decoded.received));
+                 if (connection != generation) return;
+                 runOnUiThread(() -> {
+-                    if (connection != generation || nativeReviewOnly) return;
++                    if (connection != generation || nativeReviewOnly || (groundSurface!=null && packetEpoch!=groundEpoch)) return;
+                     try {
+                         // The reader thread may still be serializing frame. Keep it read-only.
+                         double queueMs = millis(SystemClock.elapsedRealtimeNanos()-decodeDone);
+@@ -1375,12 +1388,21 @@
+                             .put("age_ms",frameAge(frame,decoded.received))
+                             .put("ui_queue_ms",queueMs));
+                     } catch (Exception ignored) { }
++                    if (groundSurface!=null) {
++                        if (awaitingSelection) return;
++                        double age=frameAge(frame,decoded.received);
++                        boolean ok=direct && age>=0 && age<400 && sameGeometry(frame,radio.videoSize()) && frame.has("native_video_size");
++                        preview.updateNative(ok ? frame : null,age);
++                        preview.firstDrawReceived=decoded.received;
++                        status.setText(frameStatus(frame));
++                        return;
++                    }
+                     observeControlPreview(frame,decoded.received,direct,compactPaired);
+                     if (radio!=null && preferNative) {
+                         // Never cover the live texture with a delayed detector bitmap.
+                         // Rendering a paired zoom overlay does not grant direct control.
+                         boolean aligned = frame.has("native_video_size") && sameGeometry(frame,radio.videoSize())
+-                            && lastNativeFrame>0 && SystemClock.elapsedRealtime()-lastNativeFrame<900
++                            && (groundSurface!=null || (lastNativeFrame>0 && SystemClock.elapsedRealtime()-lastNativeFrame<900))
+                             && (direct || (radio.zoomLensConfirmed() && (!compact || compactPaired)));
+                         double age = frameAge(frame,decoded.received);
+                         preview.updateNative(aligned && age>=0 && age<400 ? frame : null,age);
+@@ -1476,6 +1498,8 @@
+         String base = address;
+         String key = token;
+         awaitingSelection = true;
++        groundEpoch++;
++        if(groundSurface!=null) preview.updateNative(null,0);
+         clearUavPreview();
+         preview.resetBoxMotion();
+         resetOverhead("等待重新确认");
+@@ -1766,7 +1790,7 @@
+                 ink.setTextAlign(Paint.Align.LEFT);
+                 return;
+             }
+-            if (frame == null || stale()) return;
++            if (frame == null || stale() || (groundSurface!=null && !sameGeometry(frame,radio.videoSize()))) return;
+             JSONArray source = frame.optJSONArray("native_video_size");
+             int videoWidth = directVideo ? source.optInt(0) : image.getWidth();
+             int videoHeight = directVideo ? source.optInt(1) : image.getHeight();
+@@ -1776,6 +1800,16 @@
+             visibleArea.set((getWidth() - w) / 2, (getHeight() - h) / 2,
+                 (getWidth() + w) / 2, (getHeight() + h) / 2);
+             imageArea.set(visibleArea);
++            if(groundSurface!=null && frame.optJSONArray("objects")!=null) {
++                int[] loc=new int[2];getLocationOnScreen(loc);
++                for(int j=0;j<frame.optJSONArray("objects").length();j++) {
++                    JSONObject person=frame.optJSONArray("objects").optJSONObject(j);
++                    if(person!=null && "person".equals(person.optString("kind"))) {
++                        RectF r=rect(person.optJSONArray("box"));
++                        if(r!=null) try{writeLog("ground_person_draw",detail("seq",frame.optLong("seq")).put("x",loc[0]+r.centerX()).put("y",loc[1]+r.centerY()));}catch(Exception ignored){}
++                    }
++                }
++            }
+             canvas.save();
+             canvas.clipRect(visibleArea);
+             if (!directVideo) canvas.drawBitmap(image, null, imageArea, ink);
+@@ -1889,6 +1923,7 @@
+         @Override public boolean onTouchEvent(MotionEvent event) {
+             if (event.getAction() == MotionEvent.ACTION_DOWN) return true;
+             if (event.getAction() != MotionEvent.ACTION_UP || nativeReviewOnly || frame == null || stale()) return false;
++            if (groundSurface!=null && !sameGeometry(frame,radio.videoSize())) return true;
+             if (!imageArea.contains(event.getX(), event.getY())) return true;
+             performClick();
+             if (groundMode) {
+@@ -1933,6 +1968,7 @@
+             }
+             if (pending!=null) { inspectProposal(pending);return true; }
+             if (best != null) {
++                if (groundSurface!=null && (awaitingSelection || !"person".equals(best.optString("kind")))) return true;
+                 JSONObject payload = detail("seq", frame.optLong("seq"));
+                 try { payload.put("id", best.getInt("id")); }
+                 catch (Exception invalid) { return true; }

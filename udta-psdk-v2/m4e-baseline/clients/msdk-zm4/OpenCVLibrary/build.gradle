@@ -1,0 +1,8 @@
+// 替代缺失的 OpenCVLibrary 模块：直接引用 Maven 上的官方 OpenCV Android 包
+apply plugin: 'com.android.library'
+android {
+    namespace 'org.opencv.wrapper'
+    compileSdkVersion 34
+    defaultConfig { minSdkVersion 24 }
+}
+dependencies { api 'org.opencv:opencv:4.9.0' }

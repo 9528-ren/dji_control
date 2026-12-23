@@ -1,0 +1,54 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -782,9 +782,22 @@
+             } catch(org.json.JSONException ignored) {}
+         }
+     }
++    private final AtomicInteger urgent=new AtomicInteger();
++    private boolean yieldObservation(String where) {
++        if(urgent.get()==0) return false;
++        BiConsumer<String,JSONObject> sink=audit;
++        if(sink!=null) try {
++            sink.accept("observation_yield",new JSONObject().put("where",where)
++                .put("ticket",ticket).put("pending",pending).put("width",batchWidth));
++        } catch(org.json.JSONException ignored) {}
++        return true;
++    }
+     @Override public Reply exchange(int operation, long sequence, int item) throws IOException {
+-        if(BuildConfig.CAPTURE_ONLY && (operation==2 || operation==3))
+-            return control(operation,sequence,item,session.get());
++        if(BuildConfig.CAPTURE_ONLY && (operation==2 || operation==3)) {
++            urgent.incrementAndGet();
++            try { return control(operation,sequence,item,session.get()); }
++            finally { urgent.decrementAndGet(); }
++        }
+         long waiting = SystemClock.elapsedRealtimeNanos();
+         exchangeLock.lock();
+         double lockMs = (SystemClock.elapsedRealtimeNanos()-waiting)/1e6;
+@@ -796,6 +809,8 @@
+                 requestsInSession = generation;
+                 checkedPipeline = null;
+             }
++            if(BuildConfig.CAPTURE_ONLY && operation==5 && yieldObservation("lookup"))
++                return new Reply(204,new byte[0]);
+             Pipeline link = pipeline();
+             if (checkedPipeline != link) {
+                 Reply test = transmit(link, 4, -1, -1, generation);
+@@ -841,6 +856,7 @@
+     private long requestAt, ticket=2000000000L, bound, boundAt, seq=-1;
+     private String board="";
+     private Reply nextGround(Pipeline link,int generation) throws IOException {
++        if(yieldObservation("before_batch")) return new Reply(204,new byte[0]);
+         if(pending==0) {
+             batchWidth=trackingWindow?10:2;
+             if(ticket>2000009900L) ticket=2000000000L;
+@@ -849,6 +865,9 @@
+             DataResult result=link.writeData(request);
+             if(result.getError()!=null || result.getLength()!=20) throw new IOException("ground write");
+             pending=batchWidth;
++            // Never issue another request here. The unread first ticket belongs
++            // to this batch, even when its old epoch will be discarded.
++            if(yieldObservation("first_read")) return new Reply(204,new byte[0]);
+         }
+         return readGround(link,generation);
+     }

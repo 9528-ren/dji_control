@@ -1,0 +1,16 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -139,6 +139,13 @@
+     private boolean identityRejected;
+     private boolean allowReplayLock(JSONObject frame) {
+         if(identityRejected) return false;
++        // A replacement MOP peer may be discovered by pipeline() without a read error.
++        if(lastTracked!=null && resumeFrom==null &&
++                (lastTracked.optLong("observation_link",-1)!=frame.optLong("observation_link",-2)
++                || !lastTracked.optString("board_id").equals(frame.optString("board_id")))) {
++            resumeFrom=lastTracked;
++            writeLog("identity_wait",detail("seq",lastTracked.optLong("seq",-1)));
++        }
+         if(resumeFrom!=null) {
+             boolean same=frame.has("track_id") && "person".equals(frame.optString("selected_kind"));
+             for(String key:new String[]{"board_id","track_id","selection_epoch","seed_seq","seed_item"})

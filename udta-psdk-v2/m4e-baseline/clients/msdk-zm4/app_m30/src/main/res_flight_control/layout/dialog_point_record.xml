@@ -1,0 +1,352 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_white_2"
+    android:orientation="vertical">
+
+    <include
+        android:id="@+id/dialog_ly_title"
+        layout="@layout/dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_16" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/ly_task_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_20"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="任务名称" />
+
+                <TextView
+                    android:id="@+id/task_name"
+                    style="@style/black_222222_mini_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="@dimen/dp_25" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ly_line_name_dialog_point_record"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_10"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="线路名称" />
+
+                <EditText
+                    android:id="@+id/edittext_line_name_dialog_point_record"
+                    style="@style/black_222222_mini_bold"
+                    android:layout_width="250dp"
+                    android:layout_height="@dimen/uxsdk_24_dp"
+                    android:layout_marginStart="@dimen/dp_25"
+                    android:background="@drawable/shape_edittext_stoke_gray_1"
+                    android:hint="10kV配电线"
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:singleLine="true"
+                    android:textAlignment="center"
+                    android:theme="@style/DialogEditTextStyle" />
+
+                <LinearLayout
+                    android:id="@+id/ly_select_line_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_5"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/grey_7A7F8B_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="可选线路" />
+
+                    <Spinner
+                        android:id="@+id/spinner_line_name_info"
+                        style="@style/black_222222_mini"
+                        android:layout_width="250dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_5"
+                        android:background="@drawable/spinner"
+                        android:hint="请输入"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:popupBackground="@drawable/spinner_popup_bg"
+                        android:textColorHint="@color/grey_7A7F8B" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ly_sd_tower_type"
+                android:layout_width="match_parent"
+                android:layout_height="35dp"
+                android:layout_marginStart="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_5"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="塔型:" />
+
+                <RadioGroup
+                    android:id="@+id/rg_sd_tower_type"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="55dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatRadioButton
+                        android:id="@+id/rb_tower_zx"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="直线" />
+
+                    <androidx.appcompat.widget.AppCompatRadioButton
+                        android:id="@+id/rb_tower_nzwtx"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="耐张无跳线" />
+
+                    <androidx.appcompat.widget.AppCompatRadioButton
+                        android:id="@+id/rb_tower_nzdtx"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="耐张单跳线" />
+                </RadioGroup>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="35dp"
+                android:layout_marginStart="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_5">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="采集方式:" />
+
+                <RadioGroup
+                    android:id="@+id/rg_record_type_dialog_point_record"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="20dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatRadioButton
+                        android:id="@+id/rb_tower_top_only_dialog_point_record"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="只采塔顶" />
+
+                    <androidx.appcompat.widget.AppCompatRadioButton
+                        android:id="@+id/rb_tower_all_dialog_point_record"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="点位全采" />
+                </RadioGroup>
+
+            </LinearLayout>
+
+            <CheckBox
+                android:id="@+id/cb_allow_add_other_points"
+                style="@style/black_222222_mini"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="@dimen/uxsdk_110_dp"
+                android:buttonTint="@color/selector_rb_tint"
+                android:text="塔顶采点允许额外添加拍照点和安全点"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/ly_record_sort_dialog_point_record"
+                android:layout_width="match_parent"
+                android:layout_height="35dp"
+                android:layout_marginStart="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_5">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="塔号排序:" />
+
+                <RadioGroup
+                    android:id="@+id/rg_record_sort_dialog_point_record"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="20dp"
+                    android:layout_weight="1"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatRadioButton
+                        android:id="@+id/rb_sort_ascend_dialog_point_record"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="递增" />
+
+                    <androidx.appcompat.widget.AppCompatRadioButton
+                        android:id="@+id/rb_sort_descend_dialog_point_record"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="递减" />
+                </RadioGroup>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ly_record_point_dialog_point_record"
+                android:layout_width="match_parent"
+                android:layout_height="35dp"
+                android:layout_marginStart="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_5"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:text="点位模式:" />
+
+                <RadioGroup
+                    android:id="@+id/rg_record_point_dialog_point_record"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="28dp"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rb_point_normal_dialog_point_record"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="塔上六点位" />
+
+                    <RadioButton
+                        android:id="@+id/rb_point_diagonal_dialog_point_record"
+                        style="@style/cb_text_color_able_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="塔上七点位" />
+                </RadioGroup>
+
+            </LinearLayout>
+
+            <RelativeLayout
+                android:id="@+id/ll_multi_loop_lines"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/dp_20"
+                android:layout_marginTop="3dp">
+
+                <TextView
+                    android:id="@+id/tv_add_line"
+                    style="@style/white_small"
+                    android:layout_width="@dimen/dp_70"
+                    android:layout_height="@dimen/dp_70"
+                    android:layout_alignParentStart="true"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/shape_dark_blue_all_corner"
+                    android:ems="2"
+                    android:gravity="center"
+                    android:padding="10dp"
+                    android:text="添加回路"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/ll_lines_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:layout_toEndOf="@+id/tv_add_line"
+                    android:orientation="vertical" />
+
+            </RelativeLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="3dp"
+                android:layout_marginBottom="3dp"
+                android:background="@color/grey_e9eaee" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="45dp">
+
+                <TextView
+                    android:id="@+id/tv_negative_dialog_point_record"
+                    style="@style/grey_7A7F8B_small"
+                    android:layout_width="0dp"
+                    android:layout_height="45dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="取消" />
+
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/grey_e9eaee" />
+
+                <TextView
+                    android:id="@+id/tv_positive_dialog_point_record"
+                    style="@style/accent_small_bold"
+                    android:layout_width="0dp"
+                    android:layout_height="45dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="确认" />
+
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+
+</LinearLayout>

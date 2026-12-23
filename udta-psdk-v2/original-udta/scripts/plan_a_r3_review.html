@@ -1,0 +1,78 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>R3 广角帧复核</title>
+<style>
+body{background:#0e1823;color:#e1ebf6;font:15px system-ui;margin:14px auto;width:min(1280px,96vw)}
+nav{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:12px 0}
+button,input{font:inherit;color:inherit;background:#1b3348;border:1px solid #4d6579;border-radius:6px;padding:7px}
+button:hover{border-color:#55e0b9}button:disabled{opacity:.4}strong{color:#7ce3ce}canvas{width:100%;cursor:crosshair;touch-action:none}
+section{max-height:73vh;overflow:auto;border:1px solid #48627a}small{color:#b3c5dc}
+</style>
+<nav><b id="run"></b><strong id="status"></strong><input id="reviewer" placeholder="标注员姓名">
+<button id="save">导出 review.jsonl</button><button id="draft">保存进度</button><label>载入进度 <input type="file" id="resume"></label></nav>
+<nav><button id="prev">上一帧</button><button id="next">下一帧</button><button id="zoom">放大 2×</button><button id="undo">撤销一个框</button>
+<button id="visible">确认全部目标</button><button id="empty">确认空场</button><button id="skip">不确定，跳过</button></nav>
+<small>拖动框选全部可辨无人机。遮挡不清、标注有争议时跳过。先保存进度，关闭页面后可重新载入。仅导出已确认的目标与空场。</small>
+<section><canvas id="view" width="1280" height="960"></canvas></section>
+<script>
+const data=/*QUEUE*/, el=id=>document.getElementById(id), canvas=el('view'), ctx=canvas.getContext('2d');
+let i=0, records=data.rows.map(()=>({boxes:[],state:'pending'})), image, start=null, ready=false;
+el('run').textContent=data.run;
+function updateStatus(){
+ let r=records[i], n=records.filter(x=>x.reviewer).length;
+ el('status').textContent=(i+1)+' / '+records.length+' · 帧 '+data.rows[i].seq+' · 已确认 '+n+' · '+({visible:'目标',empty:'空场',pending:'待复核',skip:'跳过'})[r.state];
+ el('prev').disabled=!i;el('next').disabled=i===records.length-1;
+ for(const id of ['undo','visible','empty','skip'])el(id).disabled=!ready;
+}
+function draw(extra){
+ if(!ready)return;
+ ctx.drawImage(image,0,0);ctx.strokeStyle='#00ffd2';ctx.lineWidth=1;
+ const [l,t,r,b]=data.rows[i].content_box;ctx.strokeRect(l,t,r-l,b-t);
+ for(const [x,y,u,v] of records[i].boxes.concat(extra?[extra]:[])){
+ ctx.strokeStyle='#ffce45';ctx.strokeRect(x,y,u-x,v-y)}
+ updateStatus();
+}
+function show(k){
+ i=k;start=null;ready=false;ctx.clearRect(0,0,1280,960);updateStatus();
+ const img=new Image();image=img;
+ img.onload=()=>{if(img!==image)return;if(img.width!==1280||img.height!==960)return alert('画幅不正确');ready=true;draw()};
+ img.onerror=()=>{if(image===img)alert('读取失败，请保留 images 目录')};img.src=data.rows[i].image;
+}
+function point(e){
+ const a=canvas.getBoundingClientRect(),[l,t,r,b]=data.rows[i].content_box;
+ return [Math.max(l,Math.min(r,Math.round((e.clientX-a.left)*1280/a.width))),Math.max(t,Math.min(b,Math.round((e.clientY-a.top)*960/a.height)))];
+}
+function rectangle(e){const [x,y]=start,[u,v]=point(e);return [Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)]}
+function dirty(){records[i].state='pending';delete records[i].reviewer;draw()}
+canvas.onpointerdown=e=>{if(ready&&e.button===0){canvas.setPointerCapture(e.pointerId);start=point(e)}};
+canvas.onpointermove=e=>{if(start)draw(rectangle(e))};
+canvas.onpointercancel=()=>{start=null;draw()};
+canvas.onpointerup=e=>{if(!start)return;const box=rectangle(e);start=null;if(box[2]>box[0]&&box[3]>box[1]){records[i].boxes.push(box);dirty()}else draw()};
+el('undo').onclick=()=>{records[i].boxes.pop();dirty()};
+el('prev').onclick=()=>show(i-1);el('next').onclick=()=>show(i+1);
+el('zoom').onclick=()=>{let large=canvas.style.width==='200%';canvas.style.width=large?'100%':'200%';el('zoom').textContent=large?'放大 2×':'恢复大小'};
+for(const state of ['visible','empty','skip'])el(state).onclick=()=>{
+ const r=records[i],reviewer=el('reviewer').value.trim();
+ if(state!=='skip'&&!reviewer)return alert('请填写标注员');
+ if(state==='visible'&&!r.boxes.length)return alert('请框选全部目标');
+ if(state==='empty'&&r.boxes.length)return alert('已有框，请先撤销');
+ r.state=state;if(state!=='skip')r.reviewer=reviewer;else delete r.reviewer;
+ if(i+1<records.length)show(i+1);else draw();
+};
+function download(name,text){
+ const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');
+ a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)
+}
+const keys=data.rows.map(r=>[r.board_id,r.seq,r.pixel_sha256]);
+el('draft').onclick=()=>download('draft.json',JSON.stringify({keys,records,i}));
+el('resume').onchange=async e=>{
+ try{let d=JSON.parse(await e.target.files[0].text());
+ if(JSON.stringify(d.keys)!==JSON.stringify(keys)||!Array.isArray(d.records)||d.records.length!==records.length||!Number.isInteger(d.i)||d.i<0||d.i>=records.length)throw Error();
+ for(const r of d.records)if(!Array.isArray(r.boxes)||!['pending','visible','empty','skip'].includes(r.state))throw Error();
+ records=d.records;show(d.i)}catch{alert('进度文件与当前帧不匹配')}
+};
+el('save').onclick=()=>{
+ let rows=[];records.forEach((r,k)=>{if(r.reviewer&&['visible','empty'].includes(r.state)){
+ const [board_id,seq,pixel_sha256]=keys[k];rows.push(JSON.stringify({board_id,seq,pixel_sha256,reviewer:r.reviewer,reviewed:true,state:r.state,boxes:r.boxes}))}});
+ if(!rows.length)return alert('没有已确认帧');download('review.jsonl',rows.join('\n')+'\n')
+};
+show(0);
+</script></html>

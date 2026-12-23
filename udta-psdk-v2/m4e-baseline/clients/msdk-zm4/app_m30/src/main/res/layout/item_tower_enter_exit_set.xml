@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tool="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/uxsdk_158_dp">
+
+    <TextView
+        android:id="@+id/tv_tower_name"
+        style="@style/text_18sp_color_black_252"
+        android:layout_width="match_parent"
+        android:layout_marginHorizontal="@dimen/uxsdk_14_dp"
+        android:layout_marginTop="@dimen/dp_12"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textStyle="bold"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        tool:text="10KV马达二" />
+
+    <TextView
+        android:id="@+id/tv_way_max_point_title"
+        style="@style/text_18sp_color_black_252"
+        android:layout_marginStart="@dimen/uxsdk_14_dp"
+        android:layout_marginTop="@dimen/uxsdk_10_dp"
+        android:text="@string/way_max_point"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tv_tower_name" />
+
+    <TextView
+        android:id="@+id/tv_way_max_point_num"
+        style="@style/text_18sp_color_blue_51a"
+        android:layout_marginStart="@dimen/dp_12"
+        app:layout_constraintStart_toEndOf="@id/tv_way_max_point_title"
+        app:layout_constraintTop_toTopOf="@id/tv_way_max_point_title"
+        tool:text="98" />
+
+    <TextView
+        android:id="@+id/tv_max_safe_point_title"
+        style="@style/text_18sp_color_black_252"
+        android:text="@string/max_safe_point"
+        android:layout_marginTop="@dimen/dp_5"
+        app:layout_constraintStart_toStartOf="@+id/tv_way_max_point_title"
+        app:layout_constraintTop_toBottomOf="@+id/tv_way_max_point_title" />
+
+    <TextView
+        android:id="@+id/tv_max_safe_point_num"
+        style="@style/text_18sp_color_blue_51a"
+        android:layout_marginStart="@dimen/dp_12"
+        app:layout_constraintStart_toEndOf="@id/tv_max_safe_point_title"
+        app:layout_constraintTop_toTopOf="@id/tv_max_safe_point_title"
+        app:layout_constraintBottom_toBottomOf="@+id/tv_max_safe_point_title"
+        tool:text="98" />
+
+    <TextView
+        android:id="@+id/tv_enter_exit_tower_title"
+        style="@style/text_18sp_color_black_252"
+        android:layout_marginStart="@dimen/uxsdk_14_dp"
+        android:layout_marginTop="@dimen/dp_5"
+        android:text="@string/enter_exit_height"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tv_max_safe_point_num" />
+
+    <EditText
+        android:id="@+id/et_enter_exit_tower_height"
+        android:layout_width="@dimen/uxsdk_90_dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_12"
+        android:background="@drawable/bg_edittext"
+        android:importantForAutofill="no"
+        android:imeOptions="actionDone"
+        android:inputType="numberDecimal"
+        android:maxLines="1"
+        app:layout_constraintBottom_toBottomOf="@id/tv_enter_exit_tower_title"
+        app:layout_constraintStart_toEndOf="@id/tv_enter_exit_tower_title"
+        app:layout_constraintTop_toTopOf="@id/tv_enter_exit_tower_title" />
+</androidx.constraintlayout.widget.ConstraintLayout>

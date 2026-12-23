@@ -1,0 +1,684 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_white_2"
+    android:orientation="vertical">
+
+    <include
+        android:id="@+id/dialog_ly_title"
+        layout="@layout/dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_16" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_20"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/task_name"
+                style="@style/grey_7A7F8B_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="任务名称" />
+
+            <TextView
+                android:id="@+id/task_name_info"
+                style="@style/black_222222_mini_bold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_5"
+                android:text="我是任务名称" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/line_name"
+                style="@style/grey_7A7F8B_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="线路名称" />
+
+            <TextView
+                android:id="@+id/line_name_info"
+                style="@style/black_222222_mini_bold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_5"
+                android:text="220kv测试线" />
+
+        </LinearLayout>
+
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/ly_tower_no"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_20"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tower_no"
+                style="@style/grey_7A7F8B_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="杆塔号" />
+
+            <EditText
+                android:id="@+id/et_tower_no"
+                style="@style/black_222222_mini"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/shape_edittext_stoke_gray_1"
+                android:hint="杆塔序列号"
+                android:imeOptions="actionDone"
+                android:importantForAutofill="no"
+                android:inputType="number"
+                android:padding="@dimen/uxsdk_6_dp"
+                android:textColorHint="@color/grey_7A7F8B" />
+        </LinearLayout>
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <TextView
+                android:id="@+id/tower_record_order"
+                style="@style/grey_7A7F8B_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:text="塔号升序采集"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <Switch
+                android:id="@+id/switch_tower_record_order"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_5"
+                android:background="@drawable/bg_switch"
+                android:checked="true"
+                android:showText="false"
+                android:thumbTint="@color/transparent"
+                android:trackTint="@color/transparent"
+                app:layout_constraintStart_toStartOf="@+id/tower_record_order"
+                app:layout_constraintTop_toBottomOf="@+id/tower_record_order" />
+
+            <TextView
+                android:id="@+id/tower_record_order_des"
+                style="@style/black_222222_mini_bold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/dp_10"
+                android:text="升序"
+                app:layout_constraintBottom_toBottomOf="@id/switch_tower_record_order"
+                app:layout_constraintStart_toEndOf="@+id/switch_tower_record_order"
+                app:layout_constraintTop_toTopOf="@+id/switch_tower_record_order" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_16">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/dp_20"
+                android:orientation="horizontal">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/ly_left"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:layout_weight="1">
+
+                    <TextView
+                        android:id="@+id/safeAlt"
+                        style="@style/grey_7A7F8B_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="起飞安全高度"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <EditText
+                        android:id="@+id/et_safeAlt"
+                        style="@style/black_222222_mini"
+                        android:layout_width="120dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/shape_edittext_stoke_gray_1"
+                        android:hint="输入安全高度"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberSigned"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:text="70"
+                        android:textColorHint="@color/grey_7A7F8B"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/safeAlt" />
+
+                    <TextView
+                        android:id="@+id/safeAlt_des"
+                        style="@style/black_222222_mini_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:text="米"
+                        app:layout_constraintBottom_toBottomOf="@id/et_safeAlt"
+                        app:layout_constraintStart_toEndOf="@+id/et_safeAlt"
+                        app:layout_constraintTop_toTopOf="@+id/et_safeAlt" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/ly_right"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:layout_weight="1">
+
+                    <TextView
+                        android:id="@+id/groundAlt"
+                        style="@style/grey_7A7F8B_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="地面海拔高度"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <EditText
+                        android:id="@+id/edittext_groundAlt"
+                        style="@style/black_222222_mini"
+                        android:layout_width="120dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:background="@drawable/shape_edittext_stoke_gray_1"
+                        android:hint="地面海拔高度"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberSigned"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:text="20"
+                        android:textColorHint="@color/grey_7A7F8B"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@+id/groundAlt" />
+
+                    <TextView
+                        android:id="@+id/groundAlt_des"
+                        style="@style/black_222222_mini_bold"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:text="米"
+                        app:layout_constraintBottom_toBottomOf="@id/edittext_groundAlt"
+                        app:layout_constraintStart_toEndOf="@+id/edittext_groundAlt"
+                        app:layout_constraintTop_toTopOf="@+id/edittext_groundAlt" />
+
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </LinearLayout>
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ly_dis2Top"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginHorizontal="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_20">
+
+                <TextView
+                    android:id="@+id/dis2Top"
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="飞塔时无人机与杆塔塔顶的距离"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <EditText
+                    android:id="@+id/edittext_dis2Top"
+                    style="@style/black_222222_mini"
+                    android:layout_width="120dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/dp_5"
+                    android:background="@drawable/shape_edittext_stoke_gray_1"
+                    android:hint="输入与杆塔塔顶的距离"
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:inputType="numberDecimal"
+                    android:padding="@dimen/uxsdk_6_dp"
+                    android:text="30"
+                    android:textColorHint="@color/grey_7A7F8B"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/dis2Top" />
+
+                <TextView
+                    android:id="@+id/dis2Top_des"
+                    style="@style/black_222222_mini_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:text="米"
+                    app:layout_constraintBottom_toBottomOf="@id/edittext_dis2Top"
+                    app:layout_constraintStart_toEndOf="@+id/edittext_dis2Top"
+                    app:layout_constraintTop_toTopOf="@+id/edittext_dis2Top" />
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <LinearLayout
+                android:id="@+id/ly_fly_mode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_20"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/fly_mode"
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="飞行模式" />
+
+                <RadioGroup
+                    android:id="@+id/rg_fly_mode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rb_fly_mode_ai"
+                        style="@style/black_222222_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="自适应" />
+
+                    <RadioButton
+                        android:id="@+id/rb_fly_mode_param"
+                        style="@style/black_222222_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/dp_10"
+                        android:text="参数化" />
+
+                </RadioGroup>
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ly_inspect_mode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/dp_20"
+                android:layout_marginTop="@dimen/dp_20"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/grey_7A7F8B_mini"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="巡检模式：" />
+
+                <RadioGroup
+                    android:id="@+id/rg_inspect_mode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:orientation="horizontal">
+
+                    <RadioButton
+                        android:id="@+id/rb_kuaixun"
+                        style="@style/black_222222_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="快巡模式" />
+
+                    <RadioButton
+                        android:id="@+id/rb_tongdao_record"
+                        style="@style/black_222222_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="通道录像模式" />
+                </RadioGroup>
+
+                <LinearLayout
+                    android:id="@+id/ly_record_tongdao_gimbal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/grey_7A7F8B_mini"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:gravity="center"
+                        android:text="通道角度：" />
+
+                    <EditText
+                        android:id="@+id/edittext_tongdao_gimbal"
+                        style="@style/black_222222_mini"
+                        android:layout_width="120dp"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/shape_edittext_stoke_gray_1"
+                        android:hint="输入通道角度"
+                        android:imeOptions="actionDone"
+                        android:importantForAutofill="no"
+                        android:inputType="numberSigned"
+                        android:padding="@dimen/uxsdk_6_dp"
+                        android:text="-45"
+                        android:textColorHint="@color/grey_7A7F8B" />
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:id="@+id/ll_ai_navigation_setting"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/dp_20"
+                    android:orientation="vertical"
+                    app:layout_constraintTop_toTopOf="parent">
+
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/ly_fly_speed"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:orientation="horizontal"
+                        app:layout_constraintStart_toStartOf="parent">
+
+                        <TextView
+                            android:id="@+id/tv_fly_speed"
+                            style="@style/black_222222_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="速度大小控制系数"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+
+                        <SeekBar
+                            android:id="@+id/seekbar_fly_speed"
+                            android:layout_width="178dp"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:max="100"
+                            android:min="20"
+                            android:progress="70"
+                            android:progressDrawable="@drawable/seek_bar_progress_blue"
+                            android:thumb="@drawable/seek_thumb_white_blue"
+                            app:layout_constraintStart_toEndOf="@+id/tv_fly_speed"
+                            app:layout_constraintTop_toTopOf="@+id/tv_fly_speed" />
+
+                        <LinearLayout
+                            android:id="@+id/ly_set_fly_speed"
+                            android:layout_width="49dp"
+                            android:layout_height="20dp"
+                            android:background="@drawable/shape_corner_all_e4e7ed"
+                            android:gravity="center"
+                            android:orientation="horizontal"
+                            app:layout_constraintBottom_toBottomOf="@+id/seekbar_fly_speed"
+                            app:layout_constraintStart_toEndOf="@+id/seekbar_fly_speed"
+                            app:layout_constraintTop_toTopOf="@+id/seekbar_fly_speed">
+
+                            <ImageView
+                                android:id="@+id/iv_fly_speed_plus"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/ic_plus" />
+
+                            <View
+                                android:layout_width="1dp"
+                                android:layout_height="10dp"
+                                android:background="@color/grey_2e3c3c43" />
+
+                            <ImageView
+                                android:id="@+id/iv_fly_speed_minus"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="1"
+                                android:scaleType="centerInside"
+                                android:src="@drawable/ic_minus" />
+
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/fly_speed_num"
+                            style="@style/black_222222_small_bold"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:layout_marginStart="10dp"
+                            android:text="0.7"
+                            app:layout_constraintBottom_toBottomOf="@+id/seekbar_fly_speed"
+                            app:layout_constraintStart_toEndOf="@+id/ly_set_fly_speed"
+                            app:layout_constraintTop_toTopOf="@+id/seekbar_fly_speed" />
+
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="45dp"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/black_222222_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="识别塔头宽度 小于" />
+
+                        <EditText
+                            android:id="@+id/et_kuaiXun_tower_width_min_setting"
+                            style="@style/black_222222_mini"
+                            android:layout_width="80dp"
+                            android:layout_height="30dp"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:background="@drawable/shape_edittext_stoke_gray"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:text="160"
+                            android:textAlignment="center" />
+
+                        <TextView
+                            style="@style/black_222222_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text=" ， 将目标拉近 " />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="45dp"
+                        android:layout_marginTop="@dimen/dp_5"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/black_222222_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text="识别塔头宽度 大于" />
+
+                        <EditText
+                            android:id="@+id/et_kuaiXun_tower_width_max_setting"
+                            style="@style/black_222222_mini"
+                            android:layout_width="80dp"
+                            android:layout_height="30dp"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:background="@drawable/shape_edittext_stoke_gray"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="number"
+                            android:text="220"
+                            android:textAlignment="center" />
+
+                        <TextView
+                            style="@style/black_222222_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_vertical"
+                            android:text=" ， 将目标放远 " />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="30dp"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+
+                        <TextView
+                            style="@style/black_222222_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="杆塔拍照策略确认" />
+
+                        <Switch
+                            android:id="@+id/switch_tower_info_confirm_kuaiXun_dialog_ai_navigation_setting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:background="@drawable/bg_switch"
+                            android:checked="true"
+                            android:thumbTint="@color/transparent"
+                            android:trackTint="@color/transparent" />
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="30dp"
+                        android:layout_marginTop="6dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/thermal_need"
+                            style="@style/black_222222_mini"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="需要红外照片" />
+
+                        <Switch
+                            android:id="@+id/switch_thermal_need"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/dp_5"
+                            android:background="@drawable/bg_switch"
+                            android:checked="true"
+                            android:showText="false"
+                            android:thumbTint="@color/transparent"
+                            android:trackTint="@color/transparent" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/divider_horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/dp_5"
+                    android:background="@color/grey_e9eaee"
+                    app:layout_constraintTop_toBottomOf="@+id/ll_ai_navigation_setting" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/uxsdk_50_dp"
+                    android:orientation="horizontal"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_cancel"
+                        style="@style/grey_7A7F8B_small"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="取消"
+                        android:textAlignment="center" />
+
+                    <View
+                        android:id="@+id/divider_vertical"
+                        android:layout_width="1dp"
+                        android:layout_height="match_parent"
+                        android:background="@color/grey_e9eaee" />
+
+                    <TextView
+                        android:id="@+id/btn_confirm"
+                        style="@style/accent_small_bold"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="确定"
+                        android:textAlignment="center" />
+                </LinearLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+        </LinearLayout>
+
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>

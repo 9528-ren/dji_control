@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">中科语翼</string>
+    <string name="title_activity_login">LoginActivity</string>
+    <string name="title_activity_main">MainActivity</string>
+    <string name="prompt_email">Email</string>
+    <string name="prompt_password">Password</string>
+    <string name="action_sign_in">Sign in or register</string>
+    <string name="action_sign_in_short">Sign in</string>
+    <string name="welcome">"Welcome !"</string>
+    <string name="invalid_username">Not a valid username</string>
+    <string name="invalid_password">Password must be >5 characters</string>
+    <string name="login_failed">"Login failed"</string>
+    <string name="login_title">用户登录</string>
+    <string name="login_hint">请输入用户名</string>
+    <string name="login_password">密码</string>
+    <string name="login">登录</string>
+    <string name="succeed">Success</string>
+    <string name="login_ing">登录中</string>
+    <string name="drone_disconnect">无人机未连接</string>
+    <string name="sdk_registration_success_message">sdk注册成功</string>
+    <string name="sdk_registration_message">sdk注册失败，</string>
+    <string name="filechoose_already">您已经选中该文件夹</string>
+    <string name="filechoose_sure">确定</string>
+    <string name="auth_time_out">试用结束</string>
+    <string name="auth_fail_message">试用使用期限已到期或者使用次数已达上限，请联系APP提供方</string>
+    <string name="permission_need">缺少必要的权限！!请手动在权限管理里授予权限！</string>
+    <string name="user_password_empty">用户名或密码不能为空</string>
+</resources>

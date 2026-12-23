@@ -1,0 +1,11 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -728,7 +728,7 @@
+         Pipeline link=commandSession==generation ? commandLink : null;
+         if(link==null) link=manager.getPipelines().get(activePort);
+         try {
+-            if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) {
++            if(link==null || ((op!=3 || link!=commandLink || commandSession!=generation) && link.getPipelineState()!=PipelineState.CONNECTED)) {
+                 controls.received=controls.cursor=0;
+                 IDJIError error=manager.connectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
+                 if(error!=null) throw new IOException(code(error));

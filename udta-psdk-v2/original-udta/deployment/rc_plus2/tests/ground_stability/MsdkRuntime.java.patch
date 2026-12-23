@@ -1,0 +1,85 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -699,6 +699,8 @@
+     }
+     private static final int CONTROL=6471;
+     private int activePort=CONTROL;
++    private Pipeline commandLink;
++    private int commandSession=-1;
+     private volatile long minimumEpoch=-1;
+     private volatile int lastEpoch=-1;
+     private synchronized Reply control(int op,long sequence,int item,int generation) throws IOException {
+@@ -723,7 +725,8 @@
+     private Reply controlOnce(int op,long sequence,int item,int generation) throws IOException {
+         IPipelineManager manager=PipelineManager.getInstance();
+         if (!connected || !registered || generation!=session.get()) throw new IOException("offline");
+-        Pipeline link=manager.getPipelines().get(activePort);
++        Pipeline link=commandSession==generation ? commandLink : null;
++        if(link==null) link=manager.getPipelines().get(activePort);
+         try {
+             if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) {
+                 controls.received=controls.cursor=0;
+@@ -737,6 +740,8 @@
+                 } while(SystemClock.elapsedRealtime()<until && generation==session.get());
+                 if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) throw new IOException("control timeout");
+             }
++            commandLink=link;
++            commandSession=generation;
+             Reply ack=transmit(link,op,sequence,item,generation,controls);
+             if(op!=4 && ack.status==200) {
+                 long epoch=Long.parseLong(new String(ack.payload,java.nio.charset.StandardCharsets.US_ASCII));
+@@ -747,6 +752,7 @@
+             }
+             return ack;
+         } catch(IOException | RuntimeException error) {
++            commandLink=null;
+             manager.disconnectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
+             Log.w(TAG,"control_failure "+error);
+ 
+@@ -788,7 +794,7 @@
+             if(BuildConfig.CAPTURE_ONLY) {
+                 if (batchLink!=link || batchSession!=generation) {
+                     batchLink=link; batchSession=generation; pending=0; trackingWindow=false;
+-                    bound=Long.MIN_VALUE; board=""; seq=-1;
++                    bound=Long.MIN_VALUE; ingressBound=Long.MIN_VALUE; board=""; seq=-1;
+                 }
+                 if(operation==5 && sequence>=-1) return nextGround(link,generation);
+                 while(pending>0) readGround(link,generation);
+@@ -808,11 +814,12 @@
+     private Pipeline batchLink;
+     private int batchSession, pending, batchWidth;
+     private boolean trackingWindow;
++    private long ingressBound=Long.MIN_VALUE, ingressAt;
+     private long requestAt, ticket=2000000000L, bound, boundAt, seq=-1;
+     private String board="";
+     private Reply nextGround(Pipeline link,int generation) throws IOException {
+         if(pending==0) {
+-            batchWidth=trackingWindow?8:2;
++            batchWidth=trackingWindow?10:2;
+             if(ticket>2000009900L) ticket=2000000000L;
+             byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(6).putLong(ticket).putInt(batchWidth).array();
+             requestAt=SystemClock.elapsedRealtimeNanos();
+@@ -854,7 +861,7 @@
+             String id=d.getString("board_id");
+             long served=d.getLong("served_ns"),captured=d.getLong("decoded_at_monotonic_ns"),current=d.getLong("seq");
+             if(id.isEmpty() || d.getLong("ticket")!=expected || served<captured || captured<=0) throw new IOException("ground order");
+-            if(!id.equals(board)) {board=id; seq=-1;bound=Long.MIN_VALUE;}
++            if(!id.equals(board)) {board=id; seq=-1;bound=Long.MIN_VALUE; ingressBound=Long.MIN_VALUE;}
+             if(current<=seq) throw new IOException("ground regression");
+             seq=current;
+             if(d.getLong("selection_epoch")<minimumEpoch) return new Reply(204,new byte[0]);
+@@ -865,6 +872,14 @@
+                 bound=requestAt-served; boundAt=now;
+             }
+             if(bound==Long.MIN_VALUE || now-boundAt>6000000000L) return new Reply(204,new byte[0]);
++            // Keep the previous age estimate for like-for-like comparison. Also measure without board wait.
++            long ingress=d.getLong("ingress_ns");
++            if(ingress<=0 || ingress>served) throw new IOException("MOP timestamp");
++            if(index==0 && (requestAt-ingress>ingressBound || now-ingressAt>5000000000L)){
++                ingressBound=requestAt-ingress; ingressAt=now;
++            }
++            if(ingressBound!=Long.MIN_VALUE && now-ingressAt<=6000000000L)
++                d.put("ingress_age_ms",(now-ingressBound-captured)/1e6+5);
+             double age=(now-bound-captured)/1e6+5;
+             if(age<0 || now-bound<served-5000000L) throw new IOException("ground clock");
+             d.put("read_at_ns",readAt).put("ground_age_ms",age).put("batch_index",index).put("ground_rx_ns",now).put("ground_request_ns",requestAt);

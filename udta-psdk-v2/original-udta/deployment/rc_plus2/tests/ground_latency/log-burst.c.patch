@@ -1,0 +1,23 @@
+--- a/burst.c
++++ b/burst.c
+@@ -219,8 +219,11 @@
+         uint32_t used = 0;
+         while (used < sizeof(request) && !exiting) {
+             uint32_t received = 0;
++            double recv_at=clock_ms();
+             T_DjiReturnCode result = DjiMopChannel_RecvData(peer, request + used,
+                                                             sizeof(request) - used, &received);
++            if(control || result || !received)
++                printf("peer10 %d %.3f %.3f %" PRIx64 " %u %u\n",control,recv_at,clock_ms(),(uint64_t)result,received,used);
+             if (result || !received || received > sizeof(request) - used) return;
+             used += received;
+         }
+@@ -311,7 +314,7 @@
+     while (packet && !exiting) {
+         T_DjiMopChannelHandle peer = NULL;
+         if (DjiMopChannel_Accept(listener,&peer)) { usleep(100000); continue; }
+-        serve_peer(peer,getenv("UDTA_FIELD_CODE"),packet,1024,1);
++        serve_peer(peer,getenv("UDTA_FIELD_CODE"),packet,1024,(int)(intptr_t)arg);
+         DjiMopChannel_Close(peer);
+         DjiMopChannel_Destroy(peer);
+     }

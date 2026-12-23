@@ -1,0 +1,655 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/position_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="RTK定位功能"
+            android:textColor="@color/white"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <Switch
+            android:id="@+id/switch_position"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:thumbTint="@color/transparent"
+            android:trackTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/position_msg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="当RTK模块异常时，手动关闭切换回GPS模式使用"
+            android:textColor="@color/white_60"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/switch_position" />
+
+        <View
+            android:id="@+id/divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/position_msg" />
+
+        <TextView
+            android:id="@+id/service_type"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="RTK服务类型"
+            android:textColor="@color/white"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/divider" />
+
+        <Spinner
+            android:id="@+id/spinner_service_type"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/shape_spinner"
+            android:entries="@array/settings_list_rtk_service_type"
+            android:popupBackground="@drawable/shape_rectf_blue"
+            android:textAlignment="center"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/service_type" />
+
+        <TextView
+            android:id="@+id/service_type_msg"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:text="请确保D-RTK 2 移动站处于空旷地带，切勿挪动架设位置"
+            android:textColor="@color/white_60"
+            android:visibility="invisible"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/spinner_service_type" />
+
+        <View
+            android:id="@+id/divider2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@color/gray_light_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/service_type_msg" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_custom_network_rtk"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:background="@drawable/shape_corner_divider"
+            android:padding="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/divider2">
+
+            <EditText
+                android:id="@+id/et_ntrip_host"
+                android:layout_width="250dp"
+                android:layout_height="wrap_content"
+                android:background="@drawable/shape_corner_divider"
+                android:importantForAutofill="no"
+                android:textColor="@color/white"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="NTRIP Host:"
+                android:textColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <EditText
+                android:id="@+id/et_port"
+                android:layout_width="250dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_corner_divider"
+                android:importantForAutofill="no"
+                android:inputType="number"
+                android:textColor="@color/white"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/et_ntrip_host" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Port:"
+                android:textColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/et_port" />
+
+            <EditText
+                android:id="@+id/et_user"
+                android:layout_width="250dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_corner_divider"
+                android:importantForAutofill="no"
+                android:textColor="@color/white"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/et_port" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="User:"
+                android:textColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/et_user" />
+
+            <EditText
+                android:id="@+id/et_password"
+                android:layout_width="250dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_corner_divider"
+                android:importantForAutofill="no"
+                android:textColor="@color/white"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/et_user" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Password:"
+                android:textColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/et_password" />
+
+            <EditText
+                android:id="@+id/et_mountpoint"
+                android:layout_width="250dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_corner_divider"
+                android:importantForAutofill="no"
+                android:textColor="@color/white"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/et_password" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Mountpoint:"
+                android:textColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="@+id/et_mountpoint" />
+
+            <TextView
+                android:id="@+id/custom_set"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:gravity="center"
+                android:text="设置"
+                android:textColor="@color/white_60"
+                android:visibility="gone"
+                app:layout_constraintTop_toBottomOf="@+id/et_mountpoint" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/ly_custom_network_rtk">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="状态:"
+                android:textColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tv_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="GPS信号异常，请移至开阔环境"
+                android:textColor="@color/red"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/ly_status_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/dp_10"
+                android:background="@drawable/shape_corner_divider"
+                app:layout_constraintTop_toBottomOf="@+id/tv_status">
+
+                <View
+                    android:id="@+id/divider_vertical_1"
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_marginStart="100dp"
+                    android:background="@color/gray_light_divider_line"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <View
+                    android:id="@+id/divider_vertical_2"
+                    android:layout_width="1dp"
+                    android:layout_height="0dp"
+                    android:layout_marginEnd="150dp"
+                    android:background="@color/gray_light_divider_line"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <TextView
+                    android:id="@+id/title_aircraft"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="飞行器"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <TextView
+                    android:id="@+id/title_rtk"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="MaicroRTK"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <View
+                    android:id="@+id/divider_horizontal_1"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/gray_light_divider_line"
+                    app:layout_constraintTop_toBottomOf="@+id/title_aircraft" />
+
+                <TextView
+                    android:id="@+id/title_positioning"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="定位"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                <TextView
+                    android:id="@+id/aircraft_positioning"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="N/A"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                <TextView
+                    android:id="@+id/rtk_positioning"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_1" />
+
+                <View
+                    android:id="@+id/divider_horizontal_2"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/gray_light_divider_line"
+                    app:layout_constraintTop_toBottomOf="@+id/title_positioning" />
+
+                <TextView
+                    android:id="@+id/title_latitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="维度:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_2" />
+
+                <TextView
+                    android:id="@+id/aircraft_latitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0.000000000"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_2" />
+
+                <TextView
+                    android:id="@+id/rtk_latitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0.000000000"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_2" />
+
+                <TextView
+                    android:id="@+id/title_longitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="经度:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/title_latitude" />
+
+                <TextView
+                    android:id="@+id/aircraft_longitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0.000000000"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/title_latitude" />
+
+                <TextView
+                    android:id="@+id/rtk_longitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0.000000000"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/title_latitude" />
+
+                <TextView
+                    android:id="@+id/title_altitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="高度:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/title_longitude" />
+
+                <TextView
+                    android:id="@+id/aircraft_altitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0.000"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/title_longitude" />
+
+                <TextView
+                    android:id="@+id/rtk_altitude"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0.000"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/title_longitude" />
+
+                <View
+                    android:id="@+id/divider_horizontal_3"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/gray_light_divider_line"
+                    app:layout_constraintTop_toBottomOf="@+id/title_altitude" />
+
+                <TextView
+                    android:id="@+id/title_gps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:layout_marginTop="@dimen/dp_33"
+                    android:padding="@dimen/dp_5"
+                    android:text="GPS:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_3" />
+
+                <TextView
+                    android:id="@+id/aircraft_gps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:layout_marginTop="@dimen/dp_33"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_3" />
+
+                <TextView
+                    android:id="@+id/rtk_gps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:layout_marginTop="@dimen/dp_33"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_3" />
+
+                <TextView
+                    android:id="@+id/title_beidou"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="Beidou:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/title_gps" />
+
+                <TextView
+                    android:id="@+id/aircraft_beidou"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/title_gps" />
+
+                <TextView
+                    android:id="@+id/rtk_beidou"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/title_gps" />
+
+                <TextView
+                    android:id="@+id/title_glonass"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="GLONASS:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/title_beidou" />
+
+                <TextView
+                    android:id="@+id/aircraft_glonass"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/title_beidou" />
+
+                <TextView
+                    android:id="@+id/rtk_glonass"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/title_beidou" />
+
+                <TextView
+                    android:id="@+id/title_galileo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="Galileo:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/title_glonass" />
+
+                <TextView
+                    android:id="@+id/aircraft_galileo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/title_glonass" />
+
+                <TextView
+                    android:id="@+id/rtk_galileo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/title_glonass" />
+
+                <View
+                    android:id="@+id/divider_horizontal_4"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/gray_light_divider_line"
+                    app:layout_constraintTop_toBottomOf="@+id/title_galileo" />
+
+                <TextView
+                    android:id="@+id/title_signal_strength"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="网络信号:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_4" />
+
+                <TextView
+                    android:id="@+id/aircraft_signal_strength"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_4" />
+
+                <TextView
+                    android:id="@+id/rtk_signal_strength"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_4" />
+
+                <View
+                    android:id="@+id/divider_horizontal_5"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/gray_light_divider_line"
+                    app:layout_constraintTop_toBottomOf="@+id/title_signal_strength" />
+
+                <TextView
+                    android:id="@+id/title_standard_deviation"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="标准差STD:"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_5" />
+
+                <TextView
+                    android:id="@+id/aircraft_standard_deviation"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:text="0.0m"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_1"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_5" />
+
+                <TextView
+                    android:id="@+id/rtk_standard_deviation"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/dp_10"
+                    android:padding="@dimen/dp_5"
+                    android:textColor="@color/white"
+                    app:layout_constraintStart_toEndOf="@+id/divider_vertical_2"
+                    app:layout_constraintTop_toBottomOf="@+id/divider_horizontal_5" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <View
+                android:id="@+id/divider3"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_20"
+                android:background="@color/gray_light_divider_line"
+                app:layout_constraintTop_toBottomOf="@+id/ly_status_detail" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

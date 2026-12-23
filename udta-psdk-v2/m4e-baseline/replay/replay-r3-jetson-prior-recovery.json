@@ -1,0 +1,518 @@
+{
+  "board": true,
+  "full": [
+    {
+      "frame": 839,
+      "ms": 421.676,
+      "matched": true
+    },
+    {
+      "frame": 854,
+      "ms": 396.154,
+      "matched": true
+    },
+    {
+      "frame": 869,
+      "ms": 393.008,
+      "matched": true
+    },
+    {
+      "frame": 884,
+      "ms": 397.587,
+      "matched": true
+    },
+    {
+      "frame": 899,
+      "ms": 405.073,
+      "matched": true
+    },
+    {
+      "frame": 914,
+      "ms": 315.997,
+      "matched": true
+    },
+    {
+      "frame": 929,
+      "ms": 316.156,
+      "matched": true
+    },
+    {
+      "frame": 944,
+      "ms": 425.237,
+      "matched": true
+    },
+    {
+      "frame": 959,
+      "ms": 365.482,
+      "matched": true
+    },
+    {
+      "frame": 974,
+      "ms": 355.712,
+      "matched": true
+    },
+    {
+      "frame": 989,
+      "ms": 438.552,
+      "matched": true
+    },
+    {
+      "frame": 1004,
+      "ms": 419.519,
+      "matched": true
+    },
+    {
+      "frame": 1019,
+      "ms": 383.547,
+      "matched": true
+    },
+    {
+      "frame": 1034,
+      "ms": 282.762,
+      "matched": true
+    },
+    {
+      "frame": 1049,
+      "ms": 347.049,
+      "matched": true
+    },
+    {
+      "frame": 1064,
+      "ms": 294.929,
+      "matched": true
+    },
+    {
+      "frame": 1079,
+      "ms": 286.581,
+      "matched": true
+    },
+    {
+      "frame": 1094,
+      "ms": 299.563,
+      "matched": true
+    },
+    {
+      "frame": 1109,
+      "ms": 359.721,
+      "matched": true
+    },
+    {
+      "frame": 1124,
+      "ms": 284.994,
+      "matched": true
+    },
+    {
+      "frame": 1139,
+      "ms": 287.102,
+      "matched": true
+    },
+    {
+      "frame": 1154,
+      "ms": 286.716,
+      "matched": true
+    },
+    {
+      "frame": 1169,
+      "ms": 292.559,
+      "matched": true
+    },
+    {
+      "frame": 1184,
+      "ms": 461.534,
+      "matched": true
+    },
+    {
+      "frame": 1199,
+      "ms": 429.079,
+      "matched": true
+    },
+    {
+      "frame": 1214,
+      "ms": 283.158,
+      "matched": true
+    },
+    {
+      "frame": 1229,
+      "ms": 294.618,
+      "matched": true
+    },
+    {
+      "frame": 1244,
+      "ms": 284.894,
+      "matched": true
+    }
+  ],
+  "runs": [
+    {
+      "label": "recover_short",
+      "frames": [
+        {
+          "frame": 844,
+          "selected": 1,
+          "ms": 64.086,
+          "review_count": 0
+        },
+        {
+          "frame": 849,
+          "selected": 1,
+          "ms": 64.008,
+          "review_count": 0
+        },
+        {
+          "frame": 854,
+          "selected": 1,
+          "ms": 63.71,
+          "review_count": 0
+        },
+        {
+          "frame": 859,
+          "selected": 1,
+          "ms": 67.183,
+          "review_count": 0
+        },
+        {
+          "frame": 864,
+          "selected": 1,
+          "ms": 70.859,
+          "review_count": 0
+        },
+        {
+          "frame": 869,
+          "selected": 1,
+          "ms": 69.253,
+          "review_count": 0
+        },
+        {
+          "frame": 874,
+          "selected": 1,
+          "ms": 117.946,
+          "review_count": 0
+        },
+        {
+          "frame": 879,
+          "selected": 1,
+          "ms": 67.221,
+          "review_count": 0
+        },
+        {
+          "frame": 884,
+          "selected": 1,
+          "ms": 69.172,
+          "review_count": 0
+        },
+        {
+          "frame": 889,
+          "selected": 1,
+          "ms": 68.641,
+          "review_count": 0
+        },
+        {
+          "frame": 894,
+          "selected": 1,
+          "ms": 71.832,
+          "review_count": 0
+        },
+        {
+          "frame": 899,
+          "selected": 1,
+          "ms": 69.599,
+          "review_count": 0
+        },
+        {
+          "frame": 904,
+          "selected": 1,
+          "ms": 311.281,
+          "review_count": 0
+        },
+        {
+          "frame": 909,
+          "selected": 1,
+          "ms": 63.486,
+          "review_count": 0
+        },
+        {
+          "frame": 914,
+          "selected": 1,
+          "ms": 111.162,
+          "review_count": 0
+        },
+        {
+          "frame": 919,
+          "selected": 1,
+          "ms": 63.796,
+          "review_count": 0
+        },
+        {
+          "frame": 924,
+          "selected": 1,
+          "ms": 69.374,
+          "review_count": 0
+        },
+        {
+          "frame": 929,
+          "selected": 1,
+          "ms": 72.518,
+          "review_count": 0
+        },
+        {
+          "frame": 934,
+          "selected": 1,
+          "ms": 120.117,
+          "review_count": 0
+        },
+        {
+          "frame": 939,
+          "selected": 1,
+          "ms": 115.534,
+          "review_count": 0
+        },
+        {
+          "frame": 944,
+          "selected": 1,
+          "ms": 298.394,
+          "review_count": 0
+        },
+        {
+          "frame": 949,
+          "selected": 1,
+          "ms": 294.658,
+          "review_count": 0
+        },
+        {
+          "frame": 954,
+          "selected": 1,
+          "ms": 295.758,
+          "review_count": 0
+        },
+        {
+          "frame": 959,
+          "selected": 1,
+          "ms": 48.885,
+          "review_count": 0
+        },
+        {
+          "frame": 964,
+          "selected": 1,
+          "ms": 312.27,
+          "review_count": 0
+        },
+        {
+          "frame": 969,
+          "selected": 1,
+          "ms": 96.602,
+          "review_count": 0
+        },
+        {
+          "frame": 974,
+          "selected": 1,
+          "ms": 192.5,
+          "review_count": 0
+        },
+        {
+          "frame": 979,
+          "selected": 1,
+          "ms": 97.058,
+          "review_count": 0
+        },
+        {
+          "frame": 984,
+          "selected": 1,
+          "ms": 193.143,
+          "review_count": 0
+        },
+        {
+          "frame": 989,
+          "selected": 1,
+          "ms": 48.947,
+          "review_count": 0
+        },
+        {
+          "frame": 994,
+          "selected": 0,
+          "ms": 397.692,
+          "review_count": 1
+        },
+        {
+          "frame": 999,
+          "selected": 0,
+          "ms": 291.861,
+          "review_count": 1
+        },
+        {
+          "frame": 1004,
+          "selected": 0,
+          "ms": 390.428,
+          "review_count": 1
+        },
+        {
+          "frame": 1009,
+          "selected": 40,
+          "ms": 161.755,
+          "review_count": 0
+        }
+      ],
+      "review_frame": 1004,
+      "review_locked_frame": 1009,
+      "candidate_iou": 0.5025
+    },
+    {
+      "label": "recover_long",
+      "frames": [
+        {
+          "frame": 1054,
+          "selected": 1,
+          "ms": 63.701,
+          "review_count": 0
+        },
+        {
+          "frame": 1059,
+          "selected": 1,
+          "ms": 63.786,
+          "review_count": 0
+        },
+        {
+          "frame": 1064,
+          "selected": 1,
+          "ms": 64.575,
+          "review_count": 0
+        },
+        {
+          "frame": 1069,
+          "selected": 1,
+          "ms": 68.124,
+          "review_count": 0
+        },
+        {
+          "frame": 1074,
+          "selected": 1,
+          "ms": 69.885,
+          "review_count": 0
+        },
+        {
+          "frame": 1079,
+          "selected": 1,
+          "ms": 72.391,
+          "review_count": 0
+        },
+        {
+          "frame": 1084,
+          "selected": 1,
+          "ms": 69.504,
+          "review_count": 0
+        },
+        {
+          "frame": 1089,
+          "selected": 1,
+          "ms": 70.673,
+          "review_count": 0
+        },
+        {
+          "frame": 1094,
+          "selected": 1,
+          "ms": 72.83,
+          "review_count": 0
+        },
+        {
+          "frame": 1099,
+          "selected": 1,
+          "ms": 70.3,
+          "review_count": 0
+        },
+        {
+          "frame": 1104,
+          "selected": 1,
+          "ms": 70.957,
+          "review_count": 0
+        },
+        {
+          "frame": 1109,
+          "selected": 1,
+          "ms": 301.692,
+          "review_count": 0
+        },
+        {
+          "frame": 1114,
+          "selected": 1,
+          "ms": 295.496,
+          "review_count": 0
+        },
+        {
+          "frame": 1119,
+          "selected": 1,
+          "ms": 295.732,
+          "review_count": 0
+        },
+        {
+          "frame": 1124,
+          "selected": 1,
+          "ms": 280.568,
+          "review_count": 0
+        },
+        {
+          "frame": 1129,
+          "selected": 1,
+          "ms": 716.778,
+          "review_count": 0
+        },
+        {
+          "frame": 1134,
+          "selected": 1,
+          "ms": 279.593,
+          "review_count": 0
+        },
+        {
+          "frame": 1139,
+          "selected": 1,
+          "ms": 279.713,
+          "review_count": 0
+        },
+        {
+          "frame": 1144,
+          "selected": 1,
+          "ms": 279.168,
+          "review_count": 0
+        },
+        {
+          "frame": 1149,
+          "selected": 1,
+          "ms": 49.243,
+          "review_count": 0
+        },
+        {
+          "frame": 1154,
+          "selected": 1,
+          "ms": 48.924,
+          "review_count": 0
+        },
+        {
+          "frame": 1159,
+          "selected": 0,
+          "ms": 282.639,
+          "review_count": 1
+        },
+        {
+          "frame": 1164,
+          "selected": 0,
+          "ms": 281.189,
+          "review_count": 1
+        },
+        {
+          "frame": 1169,
+          "selected": 0,
+          "ms": 278.256,
+          "review_count": 1
+        },
+        {
+          "frame": 1174,
+          "selected": 45,
+          "ms": 68.69,
+          "review_count": 0
+        }
+      ],
+      "review_frame": 1169,
+      "review_locked_frame": 1174,
+      "candidate_iou": 0.7871
+    }
+  ],
+  "variant": "prior-recovery"
+}

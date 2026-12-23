@@ -1,0 +1,28 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -1557,8 +1557,11 @@
+         resetOverhead("等待重新确认");
+         if ("clear".equals(action)) setGimbalFollow(false, "解除锁定");
+         else skipGimbalUntil = SystemClock.elapsedRealtime() + 500;
++        long begin=SystemClock.elapsedRealtimeNanos();
+         writeLog(action + "_request", body);
++        long posted=SystemClock.elapsedRealtimeNanos();
+         commands.execute(() -> {
++            long dequeued=SystemClock.elapsedRealtimeNanos();
+             HttpURLConnection request = null;
+             try {
+                 final int code;
+@@ -1572,11 +1575,13 @@
+                     try (OutputStream output = request.getOutputStream()) { output.write(data); }
+                     code = request.getResponseCode();
+                 } else {
++                    long invoking=SystemClock.elapsedRealtimeNanos();
+                     FieldLink.Reply ack = radio.exchange("clear".equals(action) ? 3 : 2,
+                         body.optLong("seq", -1), body.optInt("id", -1));
+                     code=ack.status;
+                     if(groundSurface!=null) {
+                         JSONObject parts=detail("retry",ack.clearRetried);
++                        parts.put("begin",begin).put("posted",posted).put("dequeued",dequeued).put("invoking",invoking).put("returned",SystemClock.elapsedRealtimeNanos());
+                         parts.put("send_ms",ack.writeMs).put("header_ms",ack.headerMs).put("body_ms",ack.bodyMs);
+                         writeLog(action+"_parts",parts);
+                     }

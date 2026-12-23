@@ -1,0 +1,42 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -699,6 +699,17 @@
+     }
+     private static final int CONTROL=6471;
+     private int activePort=CONTROL;
++    private volatile long commandOpened;
++    // Refresh before the observed closure window. Only op 4 runs in this worker.
++    private synchronized void refreshControl(int generation) throws IOException {
++        if (!connected || !registered || generation!=session.get() || commandSession!=generation
++            || commandLink==null || SystemClock.elapsedRealtime()-commandOpened<7600) return;
++        PipelineManager.getInstance().disconnectPipeline(activePort,PipelineDeviceType.PAYLOAD,RELIABLE);
++        activePort=activePort==CONTROL ? CONTROL+1 : CONTROL;
++        commandLink=null;
++        controls.received=controls.cursor=0;
++        controlOnce(4,-1,-1,generation);
++    }
+     private Pipeline commandLink;
+     private int commandSession=-1;
+     private volatile long minimumEpoch=-1;
+@@ -740,6 +751,8 @@
+                 } while(SystemClock.elapsedRealtime()<until && generation==session.get());
+                 if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) throw new IOException("control timeout");
+             }
++            if(commandLink!=link || commandSession!=generation || commandOpened==0)
++                commandOpened=SystemClock.elapsedRealtime();
+             commandLink=link;
+             commandSession=generation;
+             Reply ack=transmit(link,op,sequence,item,generation,controls);
+@@ -788,6 +801,12 @@
+                             break;
+                         } catch(IOException ignored) {}
+                     }
++                    while (generation==session.get() && registered && connected) {
++                        SystemClock.sleep(400);
++                        if (SystemClock.elapsedRealtime()-commandOpened<7600) continue;
++                        try { refreshControl(generation); }
++                        catch(IOException error) { Log.w(TAG,"refresh_failed "+error); }
++                    }
+                 },"ground-control").start();
+                 Log.i(TAG, "mop_roundtrip_ok");
+             }

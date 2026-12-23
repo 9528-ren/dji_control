@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_white_2"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/tv_dialog_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/dp_20"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:text="补点"
+        android:textColor="@color/black"
+        android:textSize="20dp" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="30dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginHorizontal="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_16"
+        android:orientation="horizontal">
+
+        <TextView
+            style="@style/accent_small_bold"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="拍照点目标部件名称"
+            android:textSize="15dp" />
+
+        <EditText
+            android:id="@+id/edittext_tower_point_device_part_name_peiwang_dialog_choose_direction"
+            android:layout_width="200dp"
+            android:layout_height="30dp"
+            android:layout_marginHorizontal="@dimen/dp_5"
+            android:background="@drawable/shape_edittext_stoke_gray_1"
+            android:hint="隔离开关"
+            android:imeOptions="actionDone"
+            android:textAlignment="center"
+            android:textColor="@color/black"
+            android:textSize="15dp" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="35dp"
+        android:id="@+id/ly_line_direction"
+        android:layout_marginHorizontal="@dimen/dp_20"
+        android:layout_marginTop="@dimen/dp_5"
+        android:gravity="center_vertical">
+
+        <TextView
+            style="@style/black_222222_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="补到哪一个塔:" />
+
+        <RadioGroup
+            android:id="@+id/rg_line_direction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="28dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rb_pre"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="前塔"
+                android:textColor="@color/black" />
+
+            <RadioButton
+                android:id="@+id/rb_next"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="后塔"
+                android:textColor="@color/black" />
+
+        </RadioGroup>
+
+
+    </LinearLayout>
+
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="3dp"
+        android:layout_marginBottom="3dp"
+        android:background="@color/text_gray_1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="45dp">
+
+        <TextView
+            android:id="@+id/tv_negative"
+            style="@style/red_ff3e3e_small"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="放弃" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/color_gray_3" />
+
+        <TextView
+            android:id="@+id/tv_positive"
+            style="@style/accent_small"
+            android:layout_width="0dp"
+            android:layout_height="45dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="确认" />
+
+    </LinearLayout>
+
+</LinearLayout>

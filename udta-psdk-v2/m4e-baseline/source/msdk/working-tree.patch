@@ -1,0 +1,680 @@
+diff --git a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/DetectionOverlay.kt b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/DetectionOverlay.kt
+index 3bc8e55..2c8174b 100644
+--- a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/DetectionOverlay.kt
++++ b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/DetectionOverlay.kt
+@@ -60,7 +60,8 @@ class DetectionOverlay @JvmOverloads constructor(
+         val fh: Int,
+         val boxes: List<Box>,
+         val atMs: Long,
+-        val epoch: Long = 0L
++        val epoch: Long = 0L,
++        val nativeSelected: Long? = null
+     )
+ 
+     private val snap = AtomicReference<Snapshot?>(null)
+@@ -106,6 +107,7 @@ class DetectionOverlay @JvmOverloads constructor(
+         2 -> "Bus"
+         3 -> "Person"
+         4 -> "Bicycle"
++        5 -> "无人机"
+         else -> "Obj${b.type}"
+     }
+ 
+@@ -149,8 +151,7 @@ class DetectionOverlay @JvmOverloads constructor(
+         postInvalidate()
+     }
+ 
+-    // ---- 点选目标(仅 VDET 人员框): 命中才消费触摸, 否则放行给下层 FPV/按钮 ----
+-    /** 主线程回调: 点中一个可跟踪的人员框。由 Activity 设置, 弹确认后跳跟踪页。 */
++    /** 点中可跟踪目标时，交给当前页面处理。 */
+     var onBoxTap: ((Box, Snapshot) -> Unit)? = null
+     private var downBox: Box? = null
+     private var downX = 0f
+@@ -193,7 +194,10 @@ class DetectionOverlay @JvmOverloads constructor(
+         var best: Box? = null
+         var bestArea = Float.MAX_VALUE
+         for (b in s.boxes) {
+-            if (!b.coco || b.type != 0 || b.id <= 0) continue
++            if (!b.coco || b.id <= 0) continue
++            val selectable = if (s.nativeSelected == null) b.type == 0
++                else s.nativeSelected == 0L && b.type in setOf(0, 2, 5, 7, 80)
++            if (!selectable) continue
+             val cx = b.cx / 10000f * s.fw * scale + offX
+             val cy = b.cy / 10000f * s.fh * scale + offY
+             val bw = b.w / 10000f * s.fw * scale
+@@ -307,7 +311,13 @@ class DetectionOverlay @JvmOverloads constructor(
+             val fh = f[5].trim().toIntOrNull() ?: return null
+             val n = f[6].trim().toIntOrNull() ?: return null
+             if (epoch <= 0 || age < 0 || age > 1200 || fw <= 0 || fh <= 0 || n < 0 || n > 32) return null
+-            if (f.size != 7 + n * 7) return null
++            val expected = 7 + n * 7
++            if (f.size != expected && f.size != expected + 1) return null
++            val nativeSelected = if (f.size == expected + 1) {
++                val id = f[expected].trim().toLongOrNull() ?: return null
++                if (id < 0L) return null
++                id
++            } else null
+             val boxes = ArrayList<Box>(n)
+             for (i in 0 until n) {
+                 val o = 7 + i * 7
+@@ -318,11 +328,12 @@ class DetectionOverlay @JvmOverloads constructor(
+                 val w = f[o + 4].trim().toIntOrNull() ?: return null
+                 val h = f[o + 5].trim().toIntOrNull() ?: return null
+                 val c = f[o + 6].trim().toIntOrNull() ?: return null
+-                if (id <= 0 || klass < 0 || klass >= 80 || cx < 0 || cx > 10000 ||
++                if (klass == VisualFollowProtocol.UAV_REVIEW && nativeSelected != null) continue
++                if (id <= 0 || klass < 0 || klass > 80 || cx < 0 || cx > 10000 ||
+                     cy < 0 || cy > 10000 || w <= 0 || h <= 0 || c < 0 || c > 100) return null
+                 boxes.add(Box(klass, cx, cy, w, h, c, id, true))
+             }
+-            return Snapshot(frame, fw, fh, boxes, System.currentTimeMillis() - age, epoch)
++            return Snapshot(frame, fw, fh, boxes, System.currentTimeMillis() - age, epoch, nativeSelected)
+         }
+     }
+ }
+diff --git a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3TrackProtocol.kt b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3TrackProtocol.kt
+index cc93887..79346e0 100644
+--- a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3TrackProtocol.kt
++++ b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3TrackProtocol.kt
+@@ -39,6 +39,11 @@ object M3TrackProtocol {
+         FOLLOW_RECON("FOLLOW_RECON", Expect.SINGLE, 0, "语音侦察航迹"),
+         FOLLOW_DETECT("FOLLOW_DETECT", Expect.SINGLE, 0, "启动视觉检测"),
+         FOLLOW_DETECT_STOP("FOLLOW_DETECT_STOP", Expect.SINGLE, 0, "停止视觉检测"),
++        UDTA_REVIEW("UDTA_REVIEW", Expect.SINGLE, 0, "读取无人机候选冻结画面"),
++        UDTA_REVIEW_CONFIRM("UDTA_REVIEW_CONFIRM", Expect.SINGLE, 0, "确认无人机候选身份"),
++        UDTA_SELECT("UDTA_SELECT", Expect.SINGLE, 0, "锁定点选的 UDTA 目标"),
++        UDTA_HEALTH("UDTA_HEALTH", Expect.SINGLE, 0, "更新 UDTA 操作保护状态"),
++        UDTA_AUTHORIZE("UDTA_AUTHORIZE", Expect.SINGLE, 0, "授权 UDTA 平飞"),
+         FOLLOW_START("FOLLOW_START", Expect.SINGLE, 0, "启动人员跟踪"),
+         FOLLOW_STOP("FOLLOW_STOP", Expect.SINGLE, 0, "停止人员跟踪"),
+         FOLLOW_STAT("FOLLOW_STAT", Expect.SINGLE, 0, "视觉跟踪状态"),
+diff --git a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetControlActivity.kt b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetControlActivity.kt
+index 99370dc..9be5ef3 100644
+--- a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetControlActivity.kt
++++ b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetControlActivity.kt
+@@ -328,9 +328,24 @@ class M3WidgetControlActivity : AppCompatActivity() {
+                 detOverlay.update(s)
+             }
+         })
+-        // 任务中点选人员框 → 确认 → 跳跟踪页接管(FOLLOW_START 换目标 + 心跳续租都在跟踪页)。
+         detOverlay.onBoxTap = { b, s ->
+-            if (!isFinishing && !isDestroyed) {
++            if (!isFinishing && !isDestroyed && s.nativeSelected == 0L) {
++                val expires = s.atMs + 450
++                M3WidgetController.sendTrackRequest(M3TrackProtocol.Verb.UDTA_SELECT,
++                    listOf(s.epoch.toString(), b.id.toString(), b.type.toString()),
++                    { !isFinishing && !isDestroyed && System.currentTimeMillis() <= expires }) { result ->
++                    runOnUiThread {
++                        if (isFinishing || isDestroyed) return@runOnUiThread
++                        if (result is M3TrackProtocol.TrackResult.Ok) {
++                            startActivity(Intent(this, VisualFollowActivity::class.java)
++                                .putExtra("follow_epoch", s.epoch)
++                                .putExtra("follow_id", b.id))
++                        } else {
++                            Toast.makeText(this, "目标框已更新，请重新点选", Toast.LENGTH_SHORT).show()
++                        }
++                    }
++                }
++            } else if (!isFinishing && !isDestroyed && s.nativeSelected == null) {
+                 AlertDialog.Builder(this)
+                     .setTitle("跟踪这个人？")
+                     .setMessage("目标 #${b.id} · 置信度 ${b.conf}%\n确认后进入跟踪页，按当前参数开始跟踪；跟踪中再点其他框可换目标。")
+diff --git a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetController.kt b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetController.kt
+index d8d96de..d4e282b 100644
+--- a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetController.kt
++++ b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/M3WidgetController.kt
+@@ -753,11 +753,11 @@ object M3WidgetController {
+     ) {
+         if(verb in listOf(M3TrackProtocol.Verb.BOX_STOP,M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP,M3TrackProtocol.Verb.TRACK_STOP,M3TrackProtocol.Verb.ABORT))M3CloudStatusRelay.cancelPendingVisualStart()
+         val motionToken = if (verb == M3TrackProtocol.Verb.EXEC || verb == M3TrackProtocol.Verb.EXEC_V2 || verb == M3TrackProtocol.Verb.TRACK_STOP ||
+-            verb == M3TrackProtocol.Verb.TRACK_RETURN || verb == M3TrackProtocol.Verb.FOLLOW_START || verb == M3TrackProtocol.Verb.FOLLOW_RECON || verb == M3TrackProtocol.Verb.WIDGET_LATEST ||
++            verb == M3TrackProtocol.Verb.TRACK_RETURN || verb == M3TrackProtocol.Verb.UDTA_AUTHORIZE || verb == M3TrackProtocol.Verb.FOLLOW_START || verb == M3TrackProtocol.Verb.FOLLOW_RECON || verb == M3TrackProtocol.Verb.WIDGET_LATEST ||
+             (verb == M3TrackProtocol.Verb.VOICE_LATEST && args.firstOrNull() != "STATUS"))
+             motionSequence.incrementAndGet() else null
+-        val visualToken=if(verb in listOf(M3TrackProtocol.Verb.FOLLOW_RECON,M3TrackProtocol.Verb.FOLLOW_DETECT,M3TrackProtocol.Verb.FOLLOW_START,M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP))visualOpSequence.incrementAndGet() else visualOpSequence.get()
+-        val isVisual=verb in listOf(M3TrackProtocol.Verb.FOLLOW_RECON,M3TrackProtocol.Verb.FOLLOW_DETECT,M3TrackProtocol.Verb.FOLLOW_START,M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP,M3TrackProtocol.Verb.FOLLOW_STAT,M3TrackProtocol.Verb.FOLLOW_PING)
++        val visualToken=if(verb in listOf(M3TrackProtocol.Verb.UDTA_AUTHORIZE,M3TrackProtocol.Verb.FOLLOW_RECON,M3TrackProtocol.Verb.FOLLOW_DETECT,M3TrackProtocol.Verb.FOLLOW_START,M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP))visualOpSequence.incrementAndGet() else visualOpSequence.get()
++        val isVisual=verb in listOf(M3TrackProtocol.Verb.UDTA_REVIEW,M3TrackProtocol.Verb.UDTA_REVIEW_CONFIRM,M3TrackProtocol.Verb.UDTA_SELECT,M3TrackProtocol.Verb.UDTA_HEALTH,M3TrackProtocol.Verb.UDTA_AUTHORIZE,M3TrackProtocol.Verb.FOLLOW_RECON,M3TrackProtocol.Verb.FOLLOW_DETECT,M3TrackProtocol.Verb.FOLLOW_START,M3TrackProtocol.Verb.FOLLOW_STOP,M3TrackProtocol.Verb.FOLLOW_DETECT_STOP,M3TrackProtocol.Verb.FOLLOW_STAT,M3TrackProtocol.Verb.FOLLOW_PING)
+         val shouldSend = { isCurrent() && (motionToken == null || motionSequence.get() == motionToken) && (!isVisual || visualOpSequence.get()==visualToken) }
+         if (!connected.get()) {
+             cb(M3TrackProtocol.TrackResult.LinkDown)
+@@ -767,7 +767,7 @@ object M3WidgetController {
+         val wasRouteHeld=GimbalTaskPriority.isRouteHeld()
+         val routeGeneration=if(isRoute)GimbalTaskPriority.beginTask() else null
+         val wasFollowHeld=GimbalTaskPriority.isFollowHeld()
+-        val followGeneration=if(verb==M3TrackProtocol.Verb.FOLLOW_START||verb==M3TrackProtocol.Verb.FOLLOW_RECON)GimbalTaskPriority.beginFollowTask() else null
++        val followGeneration=if(verb==M3TrackProtocol.Verb.UDTA_AUTHORIZE||verb==M3TrackProtocol.Verb.FOLLOW_START||verb==M3TrackProtocol.Verb.FOLLOW_RECON)GimbalTaskPriority.beginFollowTask() else null
+         val statusGeneration=motionSequence.get()
+         startDispatchLoop()
+ 
+diff --git a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowActivity.kt b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowActivity.kt
+index 2abc6ef..7baf06e 100644
+--- a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowActivity.kt
++++ b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowActivity.kt
+@@ -2,6 +2,7 @@ package com.airia.drone.m3
+ 
+ import android.content.res.ColorStateList
+ import android.content.Intent
++import android.graphics.Bitmap
+ import android.graphics.Canvas
+ import android.graphics.Color
+ import android.graphics.Paint
+@@ -18,15 +19,19 @@ import android.view.WindowManager
+ import android.widget.Button
+ import android.widget.EditText
+ import android.widget.FrameLayout
++import android.widget.ImageView
+ import android.widget.LinearLayout
+ import android.widget.SeekBar
+ import android.widget.TextView
+ import androidx.appcompat.app.AlertDialog
+ import androidx.appcompat.app.AppCompatActivity
+ import dji.sdk.keyvalue.key.CameraKey
++import dji.sdk.keyvalue.key.FlightControllerKey
++import dji.sdk.keyvalue.key.RemoteControllerKey
+ import dji.sdk.keyvalue.key.KeyTools
+ import dji.sdk.keyvalue.value.camera.CameraVideoStreamSourceType
+ import dji.sdk.keyvalue.value.common.ComponentIndexType
++import dji.sdk.keyvalue.value.flightcontroller.RemoteControllerFlightMode
+ import dji.v5.common.callback.CommonCallbacks
+ import dji.v5.common.error.IDJIError
+ import dji.v5.manager.KeyManager
+@@ -47,6 +52,23 @@ class VisualFollowActivity:AppCompatActivity(){
+     private var drawStart:Pair<Float,Float>?=null
+     private var drawEnd:Pair<Float,Float>?=null
+     private var ready=false
++    private val udtaAuthorization = UdtaTapAuthorization()
++    private var udtaAuthorizing = false
++    private var udtaHealthPending = false
++    private var udtaAcceptedAt = 0L
++    private var udtaLimit = 15
++    private lateinit var udtaLimitButton: Button
++    private var lastUdtaHealthAt = 0L
++    private lateinit var udtaAuthorizeButton: Button
++    private val udtaNative: Boolean get() = "udta_native_follow_v1" in caps
++    private val udtaAvailable: Boolean get() = udtaNative || "udta_person_follow_v1" in caps
++    private var udtaSelectPending = false
++    private fun udtaPercent(klass: Int): Int = when (klass) {
++        0 -> udtaLimit
++        else -> getSharedPreferences("visual_follow", MODE_PRIVATE)
++            .getInt(if (klass == 80) "udta_uav_stop_percent" else "udta_vehicle_stop_percent",
++                if (klass == 80) 5 else 12)
++    }
+     private var detecting=false
+     private var tracking=false
+     private var pending=false
+@@ -80,6 +102,7 @@ class VisualFollowActivity:AppCompatActivity(){
+     private val ticker=object:Runnable{override fun run(){
+         if(!alive)return
+         boxes.invalidate()
++        updateUdtaHealth()
+         if((tracking||reconActive||manualPhoto) && SystemClock.elapsedRealtime()-lastPing>=1000){
+             lastPing=SystemClock.elapsedRealtime()
+             request(M3TrackProtocol.Verb.FOLLOW_PING){}
+@@ -93,8 +116,9 @@ class VisualFollowActivity:AppCompatActivity(){
+                 pollPending=false
+                 if(r is M3TrackProtocol.TrackResult.Ok){
+                     val f=r.fields
+-                    if(f.size>=7){detecting=f[1]=="1";tracking=f[3]=="1";selected=f[4].toLongOrNull()?:0
+-                        if(detecting && f[2]=="1")pending=false
++                    if(f.size>=7){detecting=f[1]=="1";tracking=f[3]=="1"
++                        selected=udtaAuthorization.current?.id ?: (f[4].toLongOrNull()?:0)
++                        if(detecting && f[2]=="1" && !udtaAuthorizing)pending=false
+                         if(!detecting && f[5].isNotBlank())pending=false
+                         if(f[2]=="0"&&f[5].isNotBlank())message.text="检测不可用：${error(f[5])}"
+                         render()
+@@ -134,7 +158,20 @@ class VisualFollowActivity:AppCompatActivity(){
+         val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+         detect=button("开启检测","#087bb8"){toggleDetection()}
+         actions.addView(detect,LinearLayout.LayoutParams(dp(150),dp(48)))
++        udtaAuthorizeButton = button("授权 UDTA 平飞", "#087bb8") { confirmUdta() }
++        udtaAuthorizeButton.visibility = View.GONE
++        actions.addView(udtaAuthorizeButton, LinearLayout.LayoutParams(dp(158), dp(48)))
++        udtaLimit = getSharedPreferences("visual_follow", MODE_PRIVATE)
++            .getInt("udta_person_stop_percent", 15).coerceIn(1, 90)
++        udtaLimitButton = button("停止框高 ${udtaLimit}%", "#355676") { editUdtaLimit() }
++        udtaLimitButton.visibility = View.GONE
++        actions.addView(udtaLimitButton, LinearLayout.LayoutParams(dp(135), dp(48)))
+         actions.addView(button("停止跟踪 · 悬停","#cc3154"){
++            udtaSelectPending = false
++            udtaAuthorization.clear()
++            udtaAcceptedAt = 0L
++            udtaHealthPending = false
++            udtaAuthorizing = false
+             operation++;pollPending=false;reconActive=false;pending=false
+             manualPhoto=false;request(M3TrackProtocol.Verb.BOX_STOP){}
+             request(M3TrackProtocol.Verb.FOLLOW_STOP){r->message.text=if(r is M3TrackProtocol.TrackResult.Ok)"停止已提交，等待控制权交还确认" else resultText(r)}
+@@ -188,7 +225,7 @@ class VisualFollowActivity:AppCompatActivity(){
+             ready=r is M3TrackProtocol.TrackResult.Ok && "visual_follow_v1" in r.fields && "person_follow_v1" in r.fields
+             caps=if(r is M3TrackProtocol.TrackResult.Ok)r.fields else emptyList()
+             if(!ready)message.text="请先部署配套目标跟踪PSDK"
+-            if(ready&&reconHeading!=null&&!reconSubmitted){
++            if(ready&&!udtaNative&&reconHeading!=null&&!reconSubmitted){
+                 reconSubmitted=true
+                 if(r is M3TrackProtocol.TrackResult.Ok && (if(movingPersonSearch) "person_search_follow_v2" in r.fields else "voice_recon_v1" in r.fields && "voice_recon_sweep_v2" in r.fields && "voice_recon_bearing_v3" in r.fields))startRecon()
+                 else message.text="妙算尚未部署语音侦察版本，未转向或跟踪"
+@@ -199,7 +236,15 @@ class VisualFollowActivity:AppCompatActivity(){
+     override fun onNewIntent(value:Intent){super.onNewIntent(value);setIntent(value);externalTask=value.getBooleanExtra("external_task",externalTask);if(externalTask){manualLimit=value.getDoubleExtra("task_limit",20.0);manualNavigation=value.getIntExtra("task_navigation",0);speed.progress=((value.getDoubleExtra("task_speed",1.0)*10).toInt()-2).coerceIn(0,18);goal.progress=((value.getDoubleExtra("task_goal",.35)*100).toInt()-15).coerceIn(0,50)}}
+     override fun onResume(){super.onResume();alive=true;lifecycle++;pollPending=false;video.resume();main.post(ticker);checkCapabilities()}
+     override fun onPause(){
++        val stopUdta = udtaAvailable && (udtaAuthorizing || pending || tracking ||
++            udtaAcceptedAt != 0L || udtaAuthorization.current != null || udtaSelectPending)
++        udtaSelectPending = false
++        udtaAuthorization.clear()
++        udtaAuthorizing = false
++        udtaHealthPending = false
++        udtaAcceptedAt = 0L
+         alive=false;lifecycle++;operation++;pollPending=false;dialog?.dismiss();dialog=null;main.removeCallbacksAndMessages(null)
++        if (stopUdta) M3WidgetController.sendTrackRequest(M3TrackProtocol.Verb.FOLLOW_STOP) { _ -> }
+         if(manualPhoto&&!externalTask)M3WidgetController.sendTrackRequest(M3TrackProtocol.Verb.BOX_STOP){_ -> }
+         if(!externalTask&&(detecting||tracking||pending||reconActive))M3WidgetController.sendTrackRequest(M3TrackProtocol.Verb.FOLLOW_DETECT_STOP){_ -> }
+         reconActive=false
+@@ -243,15 +288,40 @@ class VisualFollowActivity:AppCompatActivity(){
+             override fun onFailure(e:IDJIError){main.post{if(alive&&operation==token&&lifecycle==session){pending=false;reconActive=false;message.text="广角切换失败，侦察未执行：${e.description()}";render()}}}
+         })}catch(e:Throwable){pending=false;reconActive=false;message.text="广角切换失败，侦察未执行：${e.message}";render()}
+     }
+-    private fun render(){detect.isEnabled=ready&&!pending;detect.text=if(pending)"处理中…" else if(detecting)"关闭检测" else "开启检测";goal.isEnabled=!tracking;speed.isEnabled=true;boxes.invalidate()}
++    private fun render(){
++        udtaAuthorizeButton.visibility = if (udtaAvailable) View.VISIBLE else View.GONE
++        udtaLimitButton.visibility = udtaAuthorizeButton.visibility
++        if (udtaNative) udtaLimitButton.text = "停止比例"
++        val selection = udtaAuthorization.current
++        udtaLimitButton.isEnabled = !tracking && !pending && !udtaAuthorizing && !udtaSelectPending
++        udtaAuthorizeButton.isEnabled = udtaAvailable && ready && detecting && !pending && !udtaAuthorizing &&
++            !udtaSelectPending && !tracking && !reconActive && selection != null &&
++            (!udtaNative || frame?.let { current ->
++                current.nativeSelected == selection.id && frameAgeMs(current) in 0L..450L &&
++                    current.boxes.any { it.id == selection.id && it.klass == selection.klass }
++            } == true)
++        detect.isEnabled=ready&&!pending;detect.text=if(pending)"处理中…" else if(detecting)"关闭检测" else "开启检测";goal.isEnabled=!tracking;speed.isEnabled=true;boxes.invalidate()}
+     private fun fresh(f:VisualFrame)=SystemClock.elapsedRealtime()-received+f.age<=700
+     /** 主页面点框进入后的自动接管: 等检测就绪且目标仍在画面, 再发 FOLLOW_START。
+      *  机载 FOLLOW_START 不拒绝跟踪中的请求: 旧任务让位、新目标无缝续跟。 */
+     private fun maybeAutoStart(f:VisualFrame){
+         if(autoId==0L||!ready||!detecting||pending||!fresh(f))return
+         if(f.epoch!=autoEpoch){autoId=0L;autoEpoch=0L;message.text="检测流已切换，请重新点选目标";return}
+-        val b=f.boxes.firstOrNull{it.id==autoId&&it.klass==0}?:return
++        val b=f.boxes.firstOrNull{it.id==autoId&&(udtaNative||it.klass==0)}?:return
++        if(udtaNative && f.nativeSelected!=b.id)return
+         autoId=0L;autoEpoch=0L
++        if (udtaNative) {
++            if (udtaAuthorization.select(f,b,udtaPercent(b.klass),frameAgeMs(f)) != null) {
++                selected=b.id
++                message.text="已锁定 ${VisualFollowProtocol.label(b.klass)} #${b.id}，请确认授权"
++                render()
++            }
++            return
++        }
++        if (udtaAvailable) {
++            selectUdta(f, b)
++            return
++        }
+         operation++;pollPending=false;selected=b.id;pending=true;render()
+         request(M3TrackProtocol.Verb.FOLLOW_START,listOf(f.epoch.toString(),b.id.toString(),"%.1f".format(java.util.Locale.US,(speed.progress+2)/10f),"%.2f".format(java.util.Locale.US,(goal.progress+15)/100f))){r->
+             pending=false
+@@ -260,6 +330,10 @@ class VisualFollowActivity:AppCompatActivity(){
+         }
+     }
+     private fun select(f:VisualFrame,b:VisualBox){
++        if (udtaAvailable) {
++            selectUdta(f, b)
++            return
++        }
+         if(!fresh(f)||pending||!detecting){message.text="目标框已过期，请重新点击";return}
+         dialog?.dismiss()
+         dialog=AlertDialog.Builder(this).setTitle(if(tracking||reconActive)"切换跟踪到这个目标？" else "跟踪这个目标？").setMessage("${VisualFollowProtocol.label(b.klass)} #${b.id}\n"+if(tracking||reconActive)"立即切换到该目标继续跟踪，参数不变。" else "开始后水平接近，达到设定框比例悬停并继续居中。")
+@@ -270,6 +344,257 @@ class VisualFollowActivity:AppCompatActivity(){
+                 request(M3TrackProtocol.Verb.FOLLOW_START,listOf(f.epoch.toString(),b.id.toString(),"%.1f".format(java.util.Locale.US,(speed.progress+2)/10f),"%.2f".format(java.util.Locale.US,(goal.progress+15)/100f))){r->if(r is M3TrackProtocol.TrackResult.Ok){tracking=true;message.text="跟踪已提交，等待飞机确认";render()}else message.text=resultText(r)}
+             }.create().also{it.show()}
+     }
++    private fun editUdtaLimit() {
++        if (tracking || pending || udtaAuthorizing) return
++        val prefs = getSharedPreferences("visual_follow", MODE_PRIVATE)
++        val kinds = if (udtaNative) listOf(0, 2, 80) else listOf(0)
++        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
++        val labels = mapOf(0 to "人员框高", 2 to "车辆框宽或高", 80 to "无人机框长边")
++        val inputs = kinds.associateWith { klass ->
++            form.addView(TextView(this).apply { text = labels.getValue(klass) })
++            EditText(this).apply {
++                inputType = InputType.TYPE_CLASS_NUMBER
++                setText(udtaPercent(klass).toString())
++                form.addView(this)
++            }
++        }
++        dialog?.dismiss()
++        dialog = AlertDialog.Builder(this)
++            .setTitle("停止比例（1–90%）")
++            .setView(form)
++            .setNegativeButton("取消", null)
++            .setPositiveButton("保存") { _, _ ->
++                val values = inputs.mapValues { it.value.text.toString().toIntOrNull() ?: 0 }
++                if (values.values.any { it !in 1..90 }) {
++                    message.text = "请输入 1 到 90"
++                    return@setPositiveButton
++                }
++                udtaLimit = values.getValue(0)
++                val edit = prefs.edit().putInt("udta_person_stop_percent", udtaLimit)
++                values[2]?.let { edit.putInt("udta_vehicle_stop_percent", it) }
++                values[80]?.let { edit.putInt("udta_uav_stop_percent", it) }
++                edit.apply()
++                udtaLimitButton.text = if (udtaNative) "停止比例" else "停止框高 ${udtaLimit}%"
++                if (udtaNative && udtaAuthorization.current != null) {
++                    request(M3TrackProtocol.Verb.FOLLOW_STOP) {}
++                }
++                udtaAuthorization.clear()
++                selected = 0L
++                message.text = "停止框高已更新，请重新点选"
++                render()
++            }.create().also { it.show() }
++    }
++
++    private fun selectUdta(frame: VisualFrame, target: VisualBox) {
++        if (!ready || !detecting || pending || udtaSelectPending || tracking || reconActive || manualPhoto) {
++            message.text = "请先结束当前任务，等待检测就绪"
++            return
++        }
++        dialog?.dismiss()
++        if (udtaNative && frame.nativeSelected != 0L) {
++            message.text = "请先停止当前跟踪，再重新点选"
++            return
++        }
++        if (target.klass == VisualFollowProtocol.UAV_REVIEW) {
++            if (udtaNative) reviewUav(frame, target)
++            return
++        }
++        val candidate = udtaAuthorization.select(frame, target, udtaPercent(target.klass), frameAgeMs(frame))
++        if (candidate == null) {
++            selected = 0L
++            message.text = "目标框已过期，请重新点选"
++        } else {
++            selected = candidate.id
++            if (udtaNative) {
++                udtaSelectPending = true
++                message.text = "正在锁定 ${VisualFollowProtocol.label(candidate.klass)} #${candidate.id}"
++                request(M3TrackProtocol.Verb.UDTA_SELECT, listOf(candidate.epoch.toString(),
++                    candidate.id.toString(), candidate.klass.toString())) { result ->
++                    udtaSelectPending = false
++                    if (result is M3TrackProtocol.TrackResult.Ok) {
++                        message.text = "已锁定 #${candidate.id}，请确认授权"
++                    } else {
++                        udtaAuthorization.clear()
++                        selected = 0L
++                        message.text = resultText(result)
++                    }
++                    render()
++                }
++            } else {
++                message.text = "已点选 #${candidate.id}，确认授权前保持当前飞行状态"
++            }
++        }
++        render()
++    }
++
++    private fun reviewUav(source: VisualFrame, target: VisualBox) {
++        val age = frameAgeMs(source)
++        if (age !in 0L..500L) {
++            message.text = "候选画面已更新，请重新点选"
++            return
++        }
++        val token = operation
++        val deadline = SystemClock.elapsedRealtime() + (8000L - age)
++        val edge = 96
++        val pixels = IntArray(edge * edge)
++        val args = listOf(source.epoch.toString(), target.id.toString())
++        fun current() = alive && operation == token && detecting && !tracking &&
++            frame?.epoch == source.epoch && SystemClock.elapsedRealtime() < deadline
++        fun finish(text: String) {
++            udtaSelectPending = false
++            message.text = text
++            render()
++        }
++        fun showReview() {
++            val preview = ImageView(this).apply {
++                setImageBitmap(Bitmap.createBitmap(pixels, edge, edge, Bitmap.Config.ARGB_8888))
++                scaleType = ImageView.ScaleType.FIT_CENTER
++                minimumHeight = dp(192)
++                contentDescription = "无人机候选的原始冻结画面"
++            }
++            var confirming = false
++            dialog = AlertDialog.Builder(this)
++                .setTitle("核对冻结画面")
++                .setMessage("请核对橙框里的目标。确认后开始图像跟踪，自动平移需要另行授权。")
++                .setView(preview)
++                .setNegativeButton("取消", null)
++                .setPositiveButton("确认为无人机") { _, _ ->
++                    if (!current()) {
++                        finish("冻结画面已过期，请重新点选")
++                        return@setPositiveButton
++                    }
++                    confirming = true
++                    request(M3TrackProtocol.Verb.UDTA_REVIEW_CONFIRM, args) { accepted ->
++                        if (accepted is M3TrackProtocol.TrackResult.Ok && accepted.fields.firstOrNull() == args[1]) {
++                            autoEpoch = source.epoch
++                            autoId = target.id
++                            finish("已确认候选，等待当前帧锁定")
++                            frame?.let(::maybeAutoStart)
++                        } else {
++                            finish("候选复核已过期，请重新点选")
++                        }
++                    }
++                }.create().also {
++                    it.setOnDismissListener { if (!confirming && alive && operation == token) finish("已关闭候选复核") }
++                    it.show()
++                }
++        }
++        fun read(part: Int) {
++            if (!current()) {
++                finish("冻结画面已过期，请重新点选")
++                return
++            }
++            request(M3TrackProtocol.Verb.UDTA_REVIEW, args + part.toString()) { reply ->
++                val fields = (reply as? M3TrackProtocol.TrackResult.Ok)?.fields
++                val hex = fields?.getOrNull(3)
++                if (!current() || fields?.size != 4 || fields[0] != "UDTA_IMG" ||
++                    fields[1] != args[1] || fields[2] != part.toString() || hex?.length != 2048) {
++                    finish("冻结画面未取回，请重新点选")
++                    return@request
++                }
++                for (i in 0 until 1024) {
++                    val hi = hex[2*i].digitToIntOrNull(16)
++                    val lo = hex[2*i+1].digitToIntOrNull(16)
++                    if (hi == null || lo == null) {
++                        finish("冻结画面数据无效，请重新点选")
++                        return@request
++                    }
++                    val value = hi*16 + lo
++                    pixels[part*1024+i] = Color.rgb((value shr 5)*255/7, ((value shr 2) and 7)*255/7, (value and 3)*255/3)
++                }
++                if (part < 8) read(part+1) else showReview()
++            }
++        }
++        udtaSelectPending = true
++        udtaAuthorization.clear()
++        selected = 0L
++        message.text = "正在取回候选对应的冻结画面…"
++        render()
++        read(0)
++    }
++
++    private fun frameAgeMs(frame: VisualFrame): Long =
++        SystemClock.elapsedRealtime() - received + frame.age
++
++    private fun udtaPilotHealthy(): Boolean = try {
++        val manager = KeyManager.getInstance()
++        val sticks = listOf(RemoteControllerKey.KeyStickLeftHorizontal,
++            RemoteControllerKey.KeyStickLeftVertical, RemoteControllerKey.KeyStickRightHorizontal,
++            RemoteControllerKey.KeyStickRightVertical)
++        manager.getValue(KeyTools.createKey(FlightControllerKey.KeyConnection)) == true &&
++            manager.getValue(KeyTools.createKey(FlightControllerKey.KeyIsFlying)) == true &&
++            manager.getValue(KeyTools.createKey(FlightControllerKey.KeyGPSIsValid)) == true &&
++            manager.getValue(KeyTools.createKey(FlightControllerKey.KeyIsHomeLocationSet)) == true &&
++            manager.getValue(KeyTools.createKey(FlightControllerKey.KeyIsLowBatteryWarning)) == false &&
++            manager.getValue(KeyTools.createKey(FlightControllerKey.KeyIsFailSafe)) == false &&
++            manager.getValue(KeyTools.createKey(FlightControllerKey.KeyRemoteControllerFlightMode)) ==
++                RemoteControllerFlightMode.P &&
++            sticks.all { manager.getValue(KeyTools.createKey(it))?.let { value -> value in -35..35 } == true }
++    } catch (_: RuntimeException) {
++        false
++    }
++
++    private fun updateUdtaHealth() {
++        val now = SystemClock.elapsedRealtime()
++        val starting = udtaAuthorizing || (udtaAcceptedAt != 0L && now - udtaAcceptedAt <= 2800)
++        if (!udtaAvailable || (!tracking && !starting) || udtaHealthPending ||
++            now - lastUdtaHealthAt < 300) return
++        lastUdtaHealthAt = now
++        val healthy = udtaPilotHealthy()
++        udtaHealthPending = true
++        request(M3TrackProtocol.Verb.UDTA_HEALTH, listOf(if (healthy) "1" else "0")) {
++            udtaHealthPending = false
++        }
++    }
++
++    private fun confirmUdta() {
++        val selection = udtaAuthorization.current ?: return
++        dialog?.dismiss()
++        dialog = AlertDialog.Builder(this)
++            .setTitle("授权 UDTA 平飞")
++            .setMessage("目标 #${selection.id}，停止框比例 ${selection.stopPercent}%。飞手可随时停止或接管。")
++            .setNegativeButton("取消", null)
++            .setPositiveButton("授权") { _, _ ->
++                val current = frame
++                val age = current?.let(::frameAgeMs) ?: Long.MAX_VALUE
++                if (!alive || !ready || !detecting || tracking || pending || reconActive || !udtaAvailable ||
++                    !udtaPilotHealthy() ||
++                    (udtaNative && current?.nativeSelected != selection.id) ||
++                    udtaAuthorization.confirm(selection, current, udtaPercent(selection.klass), age) == null) {
++                    message.text = "目标或状态已变化，请重新点选"
++                    render()
++                    return@setPositiveButton
++                }
++                operation++
++                pollPending = false
++                pending = true
++                udtaAuthorizing = true
++                render()
++                val op = operation
++                val session = lifecycle
++                val expiresAt = SystemClock.elapsedRealtime() + (450L - age)
++                M3WidgetController.sendTrackRequest(
++                    M3TrackProtocol.Verb.UDTA_AUTHORIZE,
++                    listOf(selection.epoch.toString(), selection.id.toString(),
++                           selection.klass.toString(), selection.stopPercent.toString(), "1"),
++                    { alive && operation == op && lifecycle == session &&
++                        SystemClock.elapsedRealtime() <= expiresAt && udtaPilotHealthy() }
++                ) { result ->
++                    main.post {
++                        if (alive && operation == op && lifecycle == session) {
++                            udtaAuthorizing = false
++                            pending = false
++                            udtaAcceptedAt = if (result is M3TrackProtocol.TrackResult.Ok)
++                                SystemClock.elapsedRealtime() else 0L
++                            message.text = if (result is M3TrackProtocol.TrackResult.Ok)
++                                "机载已受理授权，等待飞控确认" else resultText(result)
++                            render()
++                        }
++                    }
++                }
++            }.create().also { it.show() }
++    }
++
+     private fun armRegion(viewW:Float,viewH:Float){
+         val f=region?:run{message.text="等待机载区域跟踪画面元数据";return};val a=drawStart?:return;val b=drawEnd?:return
+         if(SystemClock.elapsedRealtime()-regionAt+(f[3].toLongOrNull()?:9999)>400){message.text="画面过期，请重新框选";return}
+@@ -302,8 +627,16 @@ class VisualFollowActivity:AppCompatActivity(){
+         }
+         if(line.startsWith("TRK,BOX_EVT,")){message.text="拍摄任务："+line.trim().split(',').drop(2).joinToString(" · ");return}
+         if(line.startsWith("VDET,")){val f=VisualFollowProtocol.parse(line)?:return
+-            if(frame?.epoch!=f.epoch){dialog?.dismiss();selected=0}
+-            frame=f;received=SystemClock.elapsedRealtime();boxes.invalidate()
++            if(frame?.epoch!=f.epoch){dialog?.dismiss();udtaAuthorization.clear();selected=0;render()}
++            if(udtaNative && frame?.epoch==f.epoch && (frame?.nativeSelected ?: 0L)>0L &&
++                f.nativeSelected==0L && !tracking) {
++                dialog?.dismiss()
++                udtaAuthorization.clear()
++                autoId=0L
++                selected=0L
++                message.text="原目标长时间未确认，点击候选框重新确认"
++            }
++            frame=f;received=SystemClock.elapsedRealtime();render()
+             maybeAutoStart(f);return}
+         val f=line.trim().split(',');val stage=f.getOrNull(2)?:return;val id=f.getOrNull(3)?.toLongOrNull()?:0
+         val eventEpoch=f.getOrNull(4)?.toLongOrNull()
+@@ -322,15 +655,20 @@ class VisualFollowActivity:AppCompatActivity(){
+             "RECON_SWEEP"->{reconActive=true;message.text="平视搜索：机头与云台在${reconDirection}左右各30°内转动，飞机保持原地"}
+             "RECON_LOCKED"->{reconActive=false;pending=false;tracking=true;selected=id;message.text="已自动锁定人物 #$id，按当前参数开始跟踪"}
+             "TRACKING"->{tracking=true;selected=id;message.text="正在跟踪 ${frame?.boxes?.firstOrNull{it.id==id}?.let{VisualFollowProtocol.label(it.klass)}?:"目标"} #$id"}
++            "UDTA_SEARCHING"->{tracking=true;selected=id;message.text="目标暂失，保持悬停并尝试重捕获"}
+             "HOLD"->{tracking=true;selected=id;message.text="已达到设定画面比例：悬停并居中跟踪"}
+             "COAST"->{tracking=true;message.text="目标暂时丢失：低速沿最后方向前进，最多3秒"}
+-            "STOPPED"->{tracking=false;pending=false;reconActive=false;selected=0;message.text="跟踪已停止"}
+-            else->{tracking=false;pending=false;reconActive=false;selected=0;message.text="跟踪结束：${error(stage)}"}
++            "STOPPED"->{udtaAuthorization.clear();udtaSelectPending=false;udtaAcceptedAt=0L;tracking=false;pending=false;reconActive=false;selected=0;message.text="跟踪已停止"}
++            else->{udtaAuthorization.clear();udtaSelectPending=false;udtaAcceptedAt=0L;tracking=false;pending=false;reconActive=false;selected=0;message.text="跟踪结束：${error(stage)}"}
+         };render()
+     }
+     private fun resultText(r:M3TrackProtocol.TrackResult)=when(r){is M3TrackProtocol.TrackResult.Error->error(r.code);else->"请求未确认，请检查MOP连接与飞机状态"}
+     private fun error(code:String)=when(code){
+-        "target_lost"->if(movingPersonSearch)"人员画面过期或丢失，已停止跟随" else "目标丢失超过3秒，已结束跟踪并悬停"
++        "target_lost"->when{
++            udtaNative -> "目标丢失，跟飞已结束。请重新点选目标并授权"
++            movingPersonSearch -> "人员画面过期或丢失，已停止跟随"
++            else -> "目标丢失超过3秒，已结束跟踪并悬停"
++        }
+         "recon_search_limit","recon_search_timeout"->"搜索距离或时间已达上限，未确认人员，任务停止"
+         "video_stale","video_not_ready"->"视频画面不可用，未继续前进"
+         "navigation_invalid","position_invalid"->"融合定位无效，任务停止"
+@@ -371,7 +709,7 @@ class VisualFollowActivity:AppCompatActivity(){
+             if(regionCandidate)return
+             val f=frame?:return;if(!fresh(f))return
+             val rect=VideoRect.fit(width.toFloat(),height.toFloat(),f.width,f.height)?:return
+-            for(b in f.boxes){val r=rect.box(b);paint.color=if(b.id==selected)Color.YELLOW else Color.CYAN;paint.style=Paint.Style.STROKE;c.drawRect(r[0],r[1],r[2],r[3],paint);paint.style=Paint.Style.FILL;c.drawText("${VisualFollowProtocol.label(b.klass)} #${b.id} ${b.confidence}%",r[0],maxOf(dp(20).toFloat(),r[1]-dp(4)),paint)}
++            for(b in f.boxes){val r=rect.box(b);paint.color=when{b.id==selected->Color.YELLOW;b.klass==VisualFollowProtocol.UAV_REVIEW->0xffffa326.toInt();else->Color.CYAN};paint.style=Paint.Style.STROKE;c.drawRect(r[0],r[1],r[2],r[3],paint);paint.style=Paint.Style.FILL;c.drawText("${VisualFollowProtocol.label(b.klass)} #${b.id} ${b.confidence}%",r[0],maxOf(dp(20).toFloat(),r[1]-dp(4)),paint)}
+         }
+         override fun onTouchEvent(e:MotionEvent):Boolean{
+             if(manualDrawing){
+diff --git a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowProtocol.kt b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowProtocol.kt
+index aa1ebc8..bf24cfe 100644
+--- a/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowProtocol.kt
++++ b/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/VisualFollowProtocol.kt
+@@ -2,7 +2,7 @@ package com.airia.drone.m3
+ 
+ /** Stream-coordinate data only. No Android/SDK dependency; covered by JVM tests. */
+ internal data class VisualBox(val id:Long,val klass:Int,val x:Float,val y:Float,val w:Float,val h:Float,val confidence:Int)
+-internal data class VisualFrame(val epoch:Long,val frame:Long,val age:Long,val width:Int,val height:Int,val boxes:List<VisualBox>)
++internal data class VisualFrame(val epoch:Long,val frame:Long,val age:Long,val width:Int,val height:Int,val boxes:List<VisualBox>,val nativeSelected:Long?=null)
+ internal data class VideoRect(val left:Float,val top:Float,val width:Float,val height:Float) {
+     fun box(b:VisualBox)=floatArrayOf(left+(b.x-b.w/2)*width,top+(b.y-b.h/2)*height,left+(b.x+b.w/2)*width,top+(b.y+b.h/2)*height)
+     companion object {
+@@ -15,18 +15,21 @@ internal data class VideoRect(val left:Float,val top:Float,val width:Float,val h
+     }
+ }
+ internal object VisualFollowProtocol {
++    const val UAV_REVIEW = 81
+     fun parse(line:String):VisualFrame?=try {
+         val f=line.trim().split(',')
+         if(f.size<7||f[0]!="VDET")null else {
+             val epoch=f[1].toLong();val frame=f[2].toLong();val age=f[3].toLong();val w=f[4].toInt();val h=f[5].toInt();val n=f[6].toInt()
+-            if(epoch<=0||frame<0||age !in 0..1000||w !in 1..4096||h !in 1..2160||n !in 0..32||f.size!=7+n*7)null else {
++            if(epoch<=0||frame<0||age !in 0..1000||w !in 1..4096||h !in 1..2160||n !in 0..32||f.size !in (7+n*7)..(8+n*7))null else {
+                 val ids=HashSet<Long>();val boxes=ArrayList<VisualBox>()
+                 for(i in 0 until n){
+                     val a=7+i*7;val id=f[a].toLong();val klass=f[a+1].toInt();val values=(2..5).map{f[a+it].toInt()};val conf=f[a+6].toInt()
+-                    require(id>0&&ids.add(id)&&klass in 0..79&&values.all{it in 0..10000}&&values[2]>0&&values[3]>0&&conf in 0..100)
++                    require(id>0&&ids.add(id)&&klass in 0..UAV_REVIEW&&(klass!=UAV_REVIEW||f.size==8+n*7)&&values.all{it in 0..10000}&&values[2]>0&&values[3]>0&&conf in 0..100)
+                     boxes+=VisualBox(id,klass,values[0]/10000f,values[1]/10000f,values[2]/10000f,values[3]/10000f,conf)
+                 }
+-                VisualFrame(epoch,frame,age,w,h,boxes)
++                val nativeSelected=if(f.size==8+n*7)f.last().toLong() else null
++                require(nativeSelected==null||nativeSelected>=0L)
++                VisualFrame(epoch,frame,age,w,h,boxes,nativeSelected)
+             }
+         }
+     }catch(_:RuntimeException){null}
+@@ -34,5 +37,5 @@ internal object VisualFollowProtocol {
+         val b=rect.box(it);x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]
+     }.minByOrNull{it.w*it.h}
+     val labels="person,bicycle,car,motorcycle,airplane,bus,train,truck,boat,traffic light,fire hydrant,stop sign,parking meter,bench,bird,cat,dog,horse,sheep,cow,elephant,bear,zebra,giraffe,backpack,umbrella,handbag,tie,suitcase,frisbee,skis,snowboard,sports ball,kite,baseball bat,baseball glove,skateboard,surfboard,tennis racket,bottle,wine glass,cup,fork,knife,spoon,bowl,banana,apple,sandwich,orange,broccoli,carrot,hot dog,pizza,donut,cake,chair,couch,potted plant,bed,dining table,toilet,tv,laptop,mouse,remote,keyboard,cell phone,microwave,oven,toaster,sink,refrigerator,book,clock,vase,scissors,teddy bear,hair drier,toothbrush".split(',')
+-    fun label(klass:Int)=mapOf(0 to "人",1 to "自行车",2 to "汽车",3 to "摩托车",5 to "公交车",7 to "卡车",14 to "鸟",15 to "猫",16 to "狗")[klass]?:labels.getOrElse(klass){"目标"}
++    fun label(klass:Int)=mapOf(0 to "人",1 to "自行车",2 to "汽车",3 to "摩托车",5 to "公交车",7 to "卡车",14 to "鸟",15 to "猫",16 to "狗",80 to "无人机",UAV_REVIEW to "待复核无人机")[klass]?:labels.getOrElse(klass){"目标"}
+ }

@@ -1,0 +1,11 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -861,7 +861,7 @@
+     private Reply nextGround(Pipeline link,int generation) throws IOException {
+         if(yieldObservation("before_batch")) return new Reply(204,new byte[0]);
+         if(pending==0) {
+-            batchWidth=trackingWindow?12:2;
++            batchWidth=trackingWindow?24:2;
+             if(ticket>2000009900L) ticket=2000000000L;
+             byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(6).putLong(ticket).putInt(batchWidth).array();
+             requestAt=SystemClock.elapsedRealtimeNanos();

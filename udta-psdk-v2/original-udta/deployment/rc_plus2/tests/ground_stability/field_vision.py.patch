@@ -1,0 +1,41 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -1,7 +1,6 @@
+ """Publish paired preview and detection metadata from a single perception pass."""
+ 
+ import argparse
+-import zlib
+ from collections import deque
+ from dataclasses import dataclass, field
+ import hmac
+@@ -991,11 +990,11 @@
+                 if accepted is None:
+                     self.reply(409)
+                     return
+-                self.reply(200,str(accepted).encode())
+                 lane=getattr(self.server.session,"lane",None)
+                 if lane:
+                     with lane.source.condition:
+                         lane.source.condition.notify_all()
++                self.reply(200,str(accepted).encode())
+                 return
+             else:
+                 seq, item = data["seq"], data["id"]
+@@ -1137,7 +1136,7 @@
+             packet=self.session.packet
+             if not packet or self.session.pending is not None or packet[0]!=self.base+index:
+                 return None
+-            d=dict(packet[3],replay_index=((index%144)//2)*5+(index%2)*2,ticket=ticket,served_ns=round(now*1e9),
++            d=dict(packet[3],replay_index=((index%144)//2)*5+(index%2)*2,ticket=ticket,ingress_ns=round(started*1e9),served_ns=round(now*1e9),
+                    source_age_ms=round((now-stamp)*1000,2),board_wait_ms=round((now-started)*1000,2))
+         guard=self.session.guard_session.packet
+         if guard:
+@@ -1145,7 +1144,7 @@
+             d['guard_decoded_ns']=guard[3]["decoded_at_monotonic_ns"]
+             d['guard_count']=len(guard[3]["uav_proposals"])
+         raw=json.dumps(d,separators=(',',':'),allow_nan=False).encode()
+-        return zlib.compress(raw,1) if 400<len(raw)<32768 else raw
++        return raw
+ 
+     def close(self):
+         self.done=True

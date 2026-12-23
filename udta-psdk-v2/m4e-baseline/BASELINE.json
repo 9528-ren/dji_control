@@ -1,0 +1,112 @@
+{
+  "name": "M4E UDTA TensorRT + ORT CUDA recovery",
+  "frozen_at": "2026-12-22T17:09:36+08:00",
+  "upstream_commits": {
+    "psdk": "352126fc6f4f3c9dd24a41651ae938ad75a0c734",
+    "msdk": "daaba08341cbed0ad33e358a5325982a80807950"
+  },
+  "artifact_checksums": {
+    "file": "artifacts/SHA256SUMS",
+    "sha256": "2d16a47e11a717694ca7e3e26433432efb8057b51536a47743cbd25bb5f70c94"
+  },
+  "android": {
+    "application_id": "com.airia.drone.zhiying",
+    "version_code": 15,
+    "version_name": "1.5_3.260717_r",
+    "certificate_sha256": "a3d9f2a0b1d9673b1205a268fe454b8e7f46d0cdddc3e6526c8628041724dc73",
+    "signing": "Android Debug"
+  },
+  "source_files": {
+    "source/msdk/new/clients/msdk-zm4/app_m30/src/main/java/com/airia/drone/m3/UdtaTapAuthorization.kt": "e9cd2142c24b2e89c6ba8ce81730c3c1c3ab22297934ceabf5369fe7f6c4a383",
+    "source/msdk/working-tree.patch": "06e8bd02e6aee67bffcb229fab074c8bc170944639cacd4bd537af619cc8dda9",
+    "source/psdk/new/native/source/module/udta/backend_api.h": "5b20ca7a827eb5378a08b1aa6e89a5b12097c3c1155a0c6990e5b16deea7fd36",
+    "source/psdk/new/native/source/module/udta/image_follow.cc": "65c6587a3341292720b57244d8a7f4a71dfa9760935bcdec5bf6117909d11e4f",
+    "source/psdk/new/native/source/module/udta/image_follow.h": "41e74dbfb61bcf91c5acd3ec44262759fddad8cec580056931c52697274464dd",
+    "source/psdk/new/native/source/module/vision/UdtaNativeDetector.cc": "f795cec0ebbe271a881c1825ecb9af2f1c9e10799fbfa1ba318c73f9f37f1304",
+    "source/psdk/new/native/source/module/vision/UdtaNativeDetector.h": "c2d682590aa892bb1bbf71acced05e0a529d088fd6413f987eeede504f881a28",
+    "source/psdk/working-tree.patch": "be022ccd1117c829537f276a5384d6559aeec8838595eb9ef5d13b67e97b4bfc",
+    "source/udta_psdk/CMakeLists.txt": "60ae090530d8a04e436345dc47718b4e94d1b6a899a897cbf5aa99ab454257fd",
+    "source/udta_psdk/adapters/psdk/flight_runtime.cc": "3f45afd6756ecceff7e592168b738047092d8b365695f4d962e3b6fa797bc049",
+    "source/udta_psdk/adapters/psdk/flight_runtime.h": "9c17b9da0dbe4224634bf8ee2e6627894bf49dbb7a1d94114b1968611e86bb43",
+    "source/udta_psdk/adapters/psdk/manifold_application.cc": "046221689f33393692018471ff5bf70b61089bd531f203f115c91fd533ff9cbb",
+    "source/udta_psdk/adapters/psdk/manifold_application.h": "b11c80d854dfddf926a4cdf3f7167ad01497203eeeda29b548ed45473fa69fc6",
+    "source/udta_psdk/adapters/psdk/manifold_platform.c": "971f7c39538b4958d616570d72aea14701b3b17f3cf53391df3de4e3d5c90011",
+    "source/udta_psdk/adapters/psdk/pilot_command.cc": "6428e0c208998a04bdf06486b119bbef9686ed818f698cfb1c58807958986b3d",
+    "source/udta_psdk/adapters/psdk/pilot_command.h": "f90163858d7e65347c2ed2e54fa4268f571b964f58da513a22fde918c5c782d0",
+    "source/udta_psdk/apps/udta_manifold_link_check.cc": "4d282fbf06248d5cd059fe0a6703e91e3c3ee10bb73bd7a0468dc22b685581e2",
+    "source/udta_psdk/apps/udta_psdk_probe.cc": "dff183b225174aecedb85fb24ce385c3c0021c905c12eba44b3bd2f657ff36a3",
+    "source/udta_psdk/apps/udta_replay.cc": "cd416fcebeda6b8481561abdc12fdbb32edaa915539ae67ed4981a4c9391c1b2",
+    "source/udta_psdk/apps/video_inspection.cc": "8fcbaff8581c9b454ce10d9cdcd73b014a0661736ff0cc55e0dc9d77a380f99b",
+    "source/udta_psdk/apps/video_inspection.h": "7edb5416d7694827780f9c2f34da784744bf575c81ce286d95a60e8467715313",
+    "source/udta_psdk/cmake/aarch64-linux.cmake": "05538e2706b775411b40ef9a42e496a8ae121f6bc04d5e6b53b1c7d24197af34",
+    "source/udta_psdk/control/follow_task.cc": "504f0aa28754c6d277346b86f6683ca1b1f6a5f54e2b36c9823488a358186b96",
+    "source/udta_psdk/control/follow_task.h": "819f39973510375fb551609c1e8e903c68778122c1a7ea7be66ded9c2e24d239",
+    "source/udta_psdk/control/image_follow.cc": "65c6587a3341292720b57244d8a7f4a71dfa9760935bcdec5bf6117909d11e4f",
+    "source/udta_psdk/control/image_follow.h": "41e74dbfb61bcf91c5acd3ec44262759fddad8cec580056931c52697274464dd",
+    "source/udta_psdk/control/psdk_horizontal_control.h": "1cb99d9bcecb6d5d88d3751e31c65f133742e0d41975f203033a02a284f43f5d",
+    "source/udta_psdk/control/takeover_latch.h": "33c9c2721a152e9d0762ce0558ff9bb233e9017f4340fbe9b19c471882f0f009",
+    "source/udta_psdk/tests/psdk_flight_runtime_test.cc": "9b04c2895ad14e5d479275ff5779032a36ce4d677d7011eed4af6aac36471eb4",
+    "source/udta_psdk/tests/psdk_horizontal_control_test.cc": "24088dafe7737e35cd148e7aff1c483e8b6ab9c4c9981b78c0d89ed774eb7ff5",
+    "source/udta_psdk/tests/replay_contract.py": "01fcf26b32b88670fe69911d9b59105534fa84073f838eafd8f65b7d8c06f06c",
+    "source/udta_psdk/vision/appearance.cc": "5939a93e0358952876395a27e4aa4a4ddaa64caedc374eae3420f2642a4d55d7",
+    "source/udta_psdk/vision/appearance.h": "02c94f8d6f7e82f736d7f941c45e3423ea7e5532e60ed83bd13da8007a527054",
+    "source/udta_psdk/vision/backend_api.h": "5b20ca7a827eb5378a08b1aa6e89a5b12097c3c1155a0c6990e5b16deea7fd36",
+    "source/udta_psdk/vision/detector.cc": "2cd764ce66b700679b1db2f2a13d45de1dd7b00ca3c3b8623c038d74a32ce71c",
+    "source/udta_psdk/vision/detector.h": "aba45f1417ce41b1eb091c08c028e4a1429010ae4356756e9a065d7bed41717f",
+    "source/udta_psdk/vision/identity_recovery.cc": "f3dcabafa9dddc257c814714cf528a7ef6530249e7b47dccf42c9cb96498e1df",
+    "source/udta_psdk/vision/identity_recovery.h": "7bc1861b27056ec4ecd307e9be112943d29362eaf7c500b1eeefd020f6c6bd4a",
+    "source/udta_psdk/vision/identity_track.cc": "ae1cd52966512c0fbdb26b7f51a35ea429ba0a0eb0b031e70c59497ac5cd2dcb",
+    "source/udta_psdk/vision/identity_track.h": "3fdc43ae390f0c5e25f9914d9de9d034872884783e862e92bfaf844c09217289",
+    "source/udta_psdk/vision/jetson_r3_env.sh": "845f8a1c6056936c21fecec196b3fb0694f0a8c97600b4d80581ad327e102ce5",
+    "source/udta_psdk/vision/letrack.cc": "d33f9732e3b14ff2474a6725a7d238cfd4e86508e64e63a46f04f1b0087b9617",
+    "source/udta_psdk/vision/letrack.h": "33b27d22d966896f06ea4fa7246549ac4b3c6b64962f30071db6ee1d5acf3508",
+    "source/udta_psdk/vision/native_backend.cc": "763f0c71669df653897dceb4e274713f41aea750eba1c1e86ff3dc64a4d5474f",
+    "source/udta_psdk/vision/r3_cuda_client.cc": "a35ec4dfb2c030437c25f9dbf1ef185b0cb152a2737566ea2b87e57455130cf2",
+    "source/udta_psdk/vision/r3_cuda_client.h": "b0bef400f0126413207a643e67d479af7e77693f96368f1151edca624c57a5dd",
+    "source/udta_psdk/vision/r3_cuda_worker.py": "b37090c723779a321992115464e5c5c5871c24d84da091d82ba72bd3eb60af64",
+    "source/udta_psdk/vision/session_options.h": "c21d4996264c14130222ca1672b8a36a2f694cde2081c7c7665ed6207ad525ca",
+    "source/udta_psdk/vision/tests/model_probe.cc": "f2ea4c2236c8fe4ec571f1c7add6e05d693be3e91861491a7bc6e786dee3b2ec",
+    "source/udta_psdk/vision/uav_search.cc": "122f4aab6a44d890a896a7fc439ad0ad2d1087c51d8b5830e7c90a9fa551b719",
+    "source/udta_psdk/vision/uav_search.h": "17c30a10c6d9322d5a7392a494465140d8fbe689ec57346386936e37bcb12b79",
+    "source/udta_psdk/vision/uav_verification.cc": "c1203d3b9fddc40db1c81ce3b8334674f452d51fa72a14de575f7c188a8626cd",
+    "source/udta_psdk/vision/uav_verification.h": "7897a9950b553e1422f8650bba84c16abb6e2fc135f1a263ffb313f887bf96a7"
+  },
+  "replay_files": {
+    "replay/replay-r3-jetson-prior-recovery.json": "fe66750b1e8b99a43971a83bf5baa492935985ce151e310353291a7b7a9286fc",
+    "replay/replay-r3-jetson-recovery-diagnostics.json": "ab2d4bf69e1cb4e0902636499c82b9f2291277b8eac084950d295ea56c8fdb37",
+    "replay/replay-r3-jetson-recovery-proposal-parity.json": "e3e07f17bf148dcf5b9b71ea61645fb4a2b85068a4f2aeb67db9d50c4f5b1a16",
+    "replay/replay-r3-jetson-trt-recovery.json": "ca311ee4b404de5570d5a15cf4af66ab973c5f1ac648c1231324991d524d44a3"
+  },
+  "acceptance": {
+    "board": "Manifold 3",
+    "source": "same far-range footage and occlusion windows",
+    "full_search": {
+      "window_ms": 500,
+      "matched_within_window": 28,
+      "sample_count": 28,
+      "median_ms": 348.886,
+      "max_ms": 456.495
+    },
+    "frame_1129_recovery_ms": {
+      "baseline": 333.695,
+      "previous_psdk_same_round": 716.778,
+      "original_udta": 714.111
+    },
+    "review_relock_frames": {
+      "recover_short": [
+        1004,
+        1009
+      ],
+      "recover_long": [
+        1169,
+        1174
+      ]
+    },
+    "local_ctest": {
+      "native": 1,
+      "psdk": 4
+    },
+    "local_kotlin": "VDET parsing, target hit test and one-time authorization checks passed"
+  },
+  "hardware_bench": "pending"
+}

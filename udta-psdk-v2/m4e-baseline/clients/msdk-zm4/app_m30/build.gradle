@@ -1,0 +1,337 @@
+apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+//apply plugin: 'kotlin-android-extensions'
+apply plugin: 'org.greenrobot.greendao'
+apply plugin: 'kotlin-kapt'
+
+def releaseTime() {
+    return new Date().format("yyyyMMdd-HHmm", TimeZone.getTimeZone("Asia/Shanghai"))
+}
+
+android {
+    compileSdkVersion CompileSdkVersion
+    buildToolsVersion BuildToolsVersion
+
+    signingConfigs {
+        release {
+            // 从本地属性文件读取签名配置
+            def keystorePropertiesFile = rootProject.file("keystore.properties")
+            def keystoreProperties = new Properties()
+            keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+            
+            storeFile file(keystoreProperties['storeFile'])
+            storePassword keystoreProperties['storePassword']
+            keyAlias keystoreProperties['keyAlias']
+            keyPassword keystoreProperties['keyPassword']
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
+
+    defaultConfig {
+        applicationId "com.airia.drone.zhiying"
+        minSdkVersion MinSdkVersion
+        targetSdkVersion TargetSdkVersion
+        versionCode 15
+        versionName "1.5_3.260717_r"
+        multiDexEnabled true
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++11 -frtti -fexceptions'
+            }
+        }
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+
+        renderscriptTargetApi 21
+        renderscriptSupportModeEnabled true
+    }
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources false
+            signingConfig signingConfigs.release
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+
+        debug {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    viewBinding {
+        enabled = true
+    }
+
+    sourceSets {
+        main {
+            res.srcDirs(
+                    'src/main/res',
+                    'src/main/res_base',
+                    'src/main/res_login',
+                    'src/main/res_guide',
+                    'src/main/res_flight_control',
+                    'src/main/res_pl',
+                    'src/main/res_dji',
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_1_8
+        freeCompilerArgs += ["-Xjvm-default=all"]
+    }
+
+    lintOptions {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    packagingOptions {
+        // 因为mrtc库内部使用了NDK的c++_shared的编译参数
+        // 与其他库重复引用了，因此选其中一个即可
+        pickFirst 'lib/arm64-v8a/libc++_shared.so'
+        pickFirst 'lib/armeabi-v7a/libc++_shared.so'
+        pickFirst 'lib/arm64-v8a/libwechatbacktrace.so'
+        pickFirst 'lib/armeabi-v7a/libwechatbacktrace.so'
+        pickFirst 'lib/arm64-v8a/libmaicro_rtk.so'
+    }
+
+    packagingOptions {
+        doNotStrip "*/*/libconstants.so"
+        doNotStrip "*/*/libdji_innertools.so"
+        doNotStrip "*/*/libdjibase.so"
+        doNotStrip "*/*/libDJICSDKCommon.so"
+        doNotStrip "*/*/libDJIFlySafeCore-CSDK.so"
+        doNotStrip "*/*/libdjifs_jni-CSDK.so"
+        doNotStrip "*/*/libDJIRegister.so"
+        doNotStrip "*/*/libdjisdk_jni.so"
+        doNotStrip "*/*/libDJIUpgradeCore.so"
+        doNotStrip "*/*/libDJIUpgradeJNI.so"
+        doNotStrip "*/*/libDJIWaypointV2Core-CSDK.so"
+        doNotStrip "*/*/libdjiwpv2-CSDK.so"
+        doNotStrip "*/*/libffmpeg.so"
+        doNotStrip "*/*/libFlightRecordEngine.so"
+        doNotStrip "*/*/libvideo-framing.so"
+        doNotStrip "*/*/libwaes.so"
+        doNotStrip "*/*/libagora-rtsa-sdk.so"
+        doNotStrip "*/*/libc++.so"
+        doNotStrip "*/*/libc++_shared.so"
+        doNotStrip "*/*/libmrtc_28181.so"
+        doNotStrip "*/*/libmrtc_agora.so"
+        doNotStrip "*/*/libmrtc_core.so"
+        doNotStrip "*/*/libmrtc_core_jni.so"
+        doNotStrip "*/*/libmrtc_data.so"
+        doNotStrip "*/*/libmrtc_log.so"
+        doNotStrip "*/*/libmrtc_onvif.so"
+        doNotStrip "*/*/libmrtc_rtmp.so"
+        doNotStrip "*/*/libmrtc_rtsp.so"
+    }
+
+    greendao {
+        schemaVersion 18 //数据库版本号
+        daoPackage 'com.fczw.aipatrol.db.gen'
+        // 设置DaoMaster、DaoSession、Dao 包名
+        targetGenDir 'src/main/java'//设置DaoMaster、DaoSession、Dao目录,请注意，这里路径用/不要用.
+    }
+
+    //版本输出路径
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            // 自定义输出路径
+//            variant.getPackageApplication().outputDirectory = new File(apkDir)
+
+            //自定义输出文件名
+            def apkName = "ZM4_PD2-v${defaultConfig.versionName}-${releaseTime()}-${variant.buildType.name}.apk"
+            outputFileName = apkName
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.aar'], dir: 'libs')
+    implementation project(path: ':android-sdk-v5-uxsdk')
+    implementation files('libs/dom4j-2.1.3.jar')
+
+    implementation('com.google.android.material:material:1.2.1', {
+        exclude module: 'constraintlayout'
+    })
+
+    implementation 'androidx.appcompat:appcompat:1.3.1'
+    implementation 'androidx.recyclerview:recyclerview:1.1.0'
+    implementation 'androidx.constraintlayout:constraintlayout:1.1.3'
+    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+    implementation 'androidx.multidex:multidex:2.0.0'
+
+    implementation project(path: ':OpenCVLibrary')
+
+    // ---- 离线语音识别(Vosk + 中文小模型) ----
+    // 注意: vosk-android 的 aar 用 JNA 调用 native, 必须一并引入 jna 的 aar,
+    // 否则运行时 NoClassDefFoundError: com.sun.jna.PointerType
+    implementation 'com.alphacephei:vosk-android:0.3.47'
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+    testImplementation 'junit:junit:4.12'
+
+    androidTestImplementation 'androidx.test.ext:junit:1.1.3'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.4.0'
+    implementation 'com.tbruyelle.rxpermissions2:rxpermissions:0.9.4@aar'
+    implementation 'com.google.code.gson:gson:2.10'
+    implementation 'com.alibaba:fastjson:1.1.72.android'
+
+    // replacement for sharepreference
+    implementation 'com.tencent:mmkv-static:1.0.24'
+
+    api 'org.litepal.android:core:2.0.0'
+
+
+    implementation 'com.tencent.mars:mars-xlog:1.2.6'
+    implementation 'com.tencent.bugly:crashreport_upgrade:1.5.23'
+    implementation 'com.tencent.bugly:nativecrashreport:3.9.2'
+
+    implementation 'me.jessyan:autosize:1.2.1'
+
+    implementation 'com.amap.api:navi-3dmap:8.1.0_3dmap8.1.0'
+    implementation 'com.amap.api:search:7.3.0'
+    implementation 'com.amap.api:location:6.1.0' // 补全：原工程缺失定位 SDK 依赖
+
+    implementation "com.github.SUPERCILEX.poi-android:poi:3.17"
+
+    implementation 'com.squareup.okhttp3:okhttp:3.14.9'
+    implementation "com.squareup.okhttp3:logging-interceptor:3.14.9"
+    // retrofit
+    implementation "com.squareup.retrofit2:retrofit:2.4.0"
+    implementation "com.squareup.retrofit2:converter-gson:2.1.0"
+    implementation "com.squareup.retrofit2:adapter-rxjava:2.1.0"
+    implementation 'com.squareup.retrofit2:adapter-rxjava2:2.3.0'
+    implementation 'io.reactivex.rxjava2:rxjava:2.2.8'
+    implementation 'io.reactivex.rxjava3:rxjava:3.0.0'
+    implementation 'io.reactivex.rxjava2:rxandroid:2.1.1'
+    implementation 'io.reactivex.rxjava3:rxandroid:3.0.0'
+    implementation 'com.squareup.retrofit2:retrofit:2.4.0'
+
+    //内存泄漏检测
+    //debugImplementation 'com.squareup.leakcanary:leakcanary-android:2.13'
+
+    implementation 'org.greenrobot:eventbus:3.0.0'
+    implementation 'org.greenrobot:greendao:3.3.0'
+    implementation 'net.zetetic:android-database-sqlcipher:4.3.0'
+
+    implementation 'com.github.bumptech.glide:glide:4.12.0'
+
+    implementation 'org.opensextant:geodesy:2.0.1'
+
+    implementation "androidx.core:core-ktx:1.3.2"
+    implementation "androidx.fragment:fragment-ktx:1.3.3"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.6.10"
+    implementation "androidx.navigation:navigation-fragment-ktx:2.2.1"
+    implementation "androidx.navigation:navigation-ui-ktx:2.2.1"
+    implementation('androidx.room:room-runtime:2.2.6')
+    implementation('androidx.room:room-compiler:2.2.6')
+    implementation('com.commonsware.cwac:saferoom.x:1.3.0')
+    implementation('androidx.room:room-rxjava2:2.1.0')
+    implementation('org.java-websocket:Java-WebSocket:1.5.1')
+
+    implementation 'androidx.arch.core:core-common:2.1.0'
+    implementation 'androidx.arch.core:core-runtime:2.1.0'
+
+    implementation('com.mapzen.android:lost:3.0.4')
+
+    implementation('com.google.protobuf:protobuf-java:3.8.0')
+
+    implementation('com.squareup.wire:wire-runtime:2.2.0')
+    api('org.maplibre.gl:android-sdk:9.4.2')
+    api('org.maplibre.gl:android-sdk-turf:5.9.0')
+    api('org.maplibre.gl:android-plugin-annotation-v9:1.0.0')
+    implementation('am.widget:tagtabstrip:25.1.0')
+    implementation('org.bouncycastle:bcpkix-jdk15on:1.57')
+    implementation('org.bouncycastle:bcprov-jdk15on:1.57')
+
+    //aspectJ
+//    implementation('org.aspectj:aspectjtools:1.9.6')
+    implementation('org.aspectj:aspectjrt:1.9.6')
+//    implementation('org.aspectj:aspectjweaver:1.9.6')
+
+    api('androidx.room:room-rxjava3:2.3.0')
+    api('androidx.room:room-runtime:2.3.0')
+    api('com.commonsware.cwac:saferoom.x:1.3.0')
+    annotationProcessor('androidx.room:room-compiler:2.3.0')
+    implementation 'com.google.flatbuffers:flatbuffers-java:23.3.3'
+    //爱奇艺捕获崩溃信息
+    //implementation "com.iqiyi.xcrash:xcrash-android-lib:2.4.9"
+    // photo view
+    api 'com.github.chrisbanes:PhotoView:2.3.0'
+
+    compileOnly deps.aircraftProvided
+    implementation(deps.aircraft, {
+        exclude module: 'room-rxjava3'
+        exclude module: 'room-runtime'
+    })
+    runtimeOnly deps.networkImp
+    api deps.lifecycleViewModel
+    api deps.lifecycleLiveData
+    api deps.ktxFrag
+    api deps.glide
+    api deps.dynamicanimation
+    kapt deps.glidecompiler
+    api deps.aacCommon
+    api deps.aacRuntime
+
+    implementation 'com.github.CymChad:BaseRecyclerViewAdapterHelper:2.9.50'
+
+    implementation 'com.contrarywind:Android-PickerView:4.1.9'
+    //检测网络连接库
+    implementation 'commons-net:commons-net:3.6'
+
+    // 二维码依赖
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0' // 请检查最新版本
+    implementation 'com.google.zxing:core:3.4.1' // 核心库
+
+//    implementation group: "com.tencent.matrix", name: "matrix-android-lib", version: MATRIX_VERSION, changing: true
+//    implementation group: "com.tencent.matrix", name: "matrix-android-commons", version: MATRIX_VERSION, changing: true
+//    implementation group: "com.tencent.matrix", name: "matrix-trace-canary", version: MATRIX_VERSION, changing: true
+////    implementation group: "com.tencent.matrix", name: "matrix-resource-canary-android", version: MATRIX_VERSION, changing: true
+////    implementation group: "com.tencent.matrix", name: "matrix-resource-canary-common", version: MATRIX_VERSION, changing: true
+//    implementation group: "com.tencent.matrix", name: "matrix-io-canary", version: MATRIX_VERSION, changing: true
+//    implementation group: "com.tencent.matrix", name: "matrix-sqlite-lint-android-sdk", version: MATRIX_VERSION, changing: true
+//    implementation group: "com.tencent.matrix", name: "matrix-battery-canary", version: MATRIX_VERSION, changing: true
+////    implementation group: "com.tencent.matrix", name: "matrix-hooks", version: MATRIX_VERSION, changing: true
+//    implementation group: "com.tencent.matrix", name: "matrix-backtrace", version: MATRIX_VERSION, changing: true
+//    implementation group: "com.tencent.matrix", name: "matrix-memory-canary", version: MATRIX_VERSION, changing: true
+
+    implementation 'com.github.DImuthuUpe:AndroidPdfViewer:2.8.1'
+
+    implementation  'io.github.scwang90:refresh-layout-kernel:3.0.0-alpha'      //核心必须依赖
+    implementation  'io.github.scwang90:refresh-header-classics:3.0.0-alpha'    //经典刷新头
+    implementation  'io.github.scwang90:refresh-footer-classics:3.0.0-alpha'    //经典加载
+
+    
+}
+
+//def isWindows() {
+//    def val= System.properties.getProperty('os.name').contains('Windows')
+//    println("============Current OS======" + System.properties.getProperty('os.name')+" ===trace enable= "+val)
+//    return val
+//}
+//
+//apply plugin: 'com.tencent.matrix-plugin'
+//matrix {
+//    trace {
+//        enable = isWindows() ? false : true    //if you don't want to use trace canary, set false
+//        baseMethodMapFile = "${project.buildDir}/matrix_output/Debug.methodmap"
+//        blackListFile = "${project.projectDir}/matrixTrace/blackMethodList.txt"
+//    }
+//}

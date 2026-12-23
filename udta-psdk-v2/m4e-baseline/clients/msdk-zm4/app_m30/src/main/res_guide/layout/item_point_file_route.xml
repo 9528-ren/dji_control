@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rl_item_point_file_route_bg"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/selector_bg_f2f3f5_white"
+    android:padding="@dimen/dp_10">
+
+    <ImageView
+        android:id="@+id/iv_load_point_file"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerHorizontal="true"
+        android:background="@mipmap/ic_file_import" />
+
+    <ImageView
+        android:id="@+id/iv_point_file_folder"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerHorizontal="true"
+        android:background="@mipmap/ic_point_file_folder" />
+
+    <TextView
+        android:id="@+id/tv_point_file_load"
+        style="@style/black_222222_small_bold"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/iv_load_point_file"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="@dimen/uxsdk_6_dp"
+        android:text="文件导入"
+        android:textAlignment="center" />
+
+    <CheckBox
+        android:id="@+id/cb_file_choose"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentEnd="true" />
+
+</RelativeLayout>

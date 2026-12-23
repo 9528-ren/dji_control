@@ -1,0 +1,276 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -630,6 +630,7 @@
+         self.review_history = deque(maxlen=16)
+         self.review_pins = deque(maxlen=4)
+         self.packet = None
++        self.preview_epoch = 0
+         self.pending = None
+         self.audit = audit
+         self.mode = mode
+@@ -647,7 +648,7 @@
+                 proposals=(), control_profile=None):
+         data = dict(seq=index, mode=self.mode, state=tracking.state, count=len(objects),
+                     compute_ms=round(compute_ms, 2),
+-                    source_size=[image.shape[1], image.shape[0]], jpeg_bytes=len(jpeg),
++                    source_size=[image.shape[1], image.shape[0]], jpeg_bytes=0 if callable(jpeg) else len(jpeg),
+                     content_box=content_box, detector_scope=detector_scope,
+                     objects=[dict(id=i, kind=kind, box=normalized(box, image), score=round(score, 4))
+                              for i, (kind, box, score) in enumerate(objects)])
+@@ -676,13 +677,19 @@
+             self.history.append((index, now, image, objects))
+             self.proposal_history.append((index,now,image,proposals))
+             self.review_history.append((index,now,image,data,captured_at))
+-            self.packet = (index, now, struct.pack(">I", len(header)) + header + jpeg,
++            self.packet = (index, now, jpeg,
+                            data, captured_at)
+             self.condition.notify_all()
+         self.log("frame", **data, diagnostics=diagnostics)
+ 
+     def get(self, after, metadata_only=False):
+         requested_at = monotonic()
++        if metadata_only and 2000000000<=after<2000010000:
++            with self.condition:
++                self.viewer=requested_at
++                self.condition.notify_all()
++                lane=getattr(self,'lane',None)
++            return lane.probe(after,requested_at) if lane else None
+ 
+         def ready():
+             if not (self.packet and self.packet[0] > after and monotonic() - self.packet[1] <= 1.6):
+@@ -717,22 +724,31 @@
+                     header=json.dumps(data,separators=(",",":"),allow_nan=False).encode()
+                     return header if metadata_only else struct.pack(">I",len(header))+header+jpeg.tobytes()
+                 return None
+-            if self.condition.wait_for(ready, timeout=0.8):
+-                now = monotonic()
+-                data = dict(self.packet[3],
+-                            source_age_ms=round((now - self.packet[4]) * 1000, 2),
+-                            publication_age_ms=round((now-self.packet[1])*1000,2),
+-                            fresh_result_requested=self.packet[3].get('control_profile')=='uav_roi_v1',
+-                            board_wait_ms=round((now - requested_at) * 1000, 2))
+-                header = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+-                if metadata_only:
+-                    return header
+-                # Rebuild only the header: JPEG stays paired with its detections.
+-                # Long-lens preview needs the same freshness evidence as metadata.
+-                packet = self.packet[2]
+-                original_header_size = struct.unpack(">I", packet[:4])[0]
+-                return struct.pack(">I", len(header)) + header + packet[4 + original_header_size:]
+-        return None
++            if not self.condition.wait_for(ready, timeout=0.8):
++                return None
++            _, published, jpeg, original, captured = self.packet
++            epoch = self.preview_epoch
++
++        # Bind pixels and metadata to the same publication. Compression must
++        # never hold the condition needed by the detector or metadata readers.
++        data = dict(original)
++        if not metadata_only and callable(jpeg):
++            started = monotonic()
++            jpeg, size, quality = jpeg()
++            with self.condition:
++                if epoch != self.preview_epoch:
++                    return None
++            data.update(jpeg_bytes=len(jpeg), jpeg_size=size, jpeg_quality=quality,
++                        jpeg_encode_ms=round((monotonic()-started)*1000, 2))
++        now = monotonic()
++        data.update(source_age_ms=round((now-captured)*1000, 2),
++                    publication_age_ms=round((now-published)*1000, 2),
++                    fresh_result_requested=original.get("control_profile")=="uav_roi_v1",
++                    board_wait_ms=round((now-requested_at)*1000, 2))
++        header = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
++        if metadata_only:
++            return header
++        return struct.pack(">I", len(header)) + header + jpeg
+ 
+     def wait_for_viewer(self):
+         with self.condition:
+@@ -743,8 +759,12 @@
+             return self.viewer is not None and monotonic() - self.viewer <= 4
+ 
+     def command(self, action, seq=None, item=None):
++        return False
++
++    def disabled_command(self, action, seq=None, item=None):
+         with self.condition:
+             if action == "clear":
++                self.preview_epoch += 1
+                 self.pending = (action, None, None)
+                 self.log("clear_request")
+                 return True
+@@ -757,6 +777,7 @@
+                         continue
+                     age=monotonic()-stamp
+                     if 0<=age<=8. and 0<=index<len(proposals) and proposals[index][0]=="uav":
++                        self.preview_epoch += 1
+                         self.pending=(action,image,proposals[index])
+                         self.log("manual_uav_confirmation",seq=seq,proposal=index,
+                                  reference_published_age_ms=round(age*1000,2))
+@@ -771,6 +792,7 @@
+                 if 0 <= age <= SELECTION_REFERENCE_MAX_AGE_S and 0 <= item < len(objects):
+                     # This image is an appearance reference for a manual selection.
+                     # Movement still requires a freshly verified tracking result.
++                    self.preview_epoch += 1
+                     self.pending = (action, image, objects[item])
+                     self.log("selection_request", seq=seq, item=item, kind=objects[item][0],
+                              reference_published_age_ms=round(age * 1000, 2))
+@@ -790,6 +812,7 @@
+ 
+     def reset(self):
+         with self.condition:
++            self.preview_epoch += 1
+             self.packet = None
+             self.pending = None
+             self.history.clear()
+@@ -863,6 +886,81 @@
+         self.reply(200 if ok else 409)
+ 
+ 
++class PersonLane:
++    """Single-writer bounded mailbox for live idle tests only."""
++    def __init__(self, session, source, models, base):
++        self.cv = Condition()
++        self.last = None
++        self.done = False
++        self.error = None
++        self.watermark = -1
++        self.base = base
++        self.session = session
++        self.source = source
++        self.models = models
++        self.worker = Thread(target=self.run,daemon=True)
++        self.worker.start()
++
++    def run(self):
++        index = -1
++        try:
++            while not self.done:
++                packet = self.source.get(index,lambda: not self.done and self.session.viewer_active())
++                if packet is None:
++                    break
++                index,epoch,raw,stamp = packet
++                start = monotonic()
++                image,area = clear_preview_padding(raw)
++                objects = self.models.detect(image,"person")
++                end = monotonic()
++                with self.cv:
++                    self.last = (index,epoch,image,stamp,area,objects,end)
++                    self.cv.notify_all()
++                self.session.log("coco_lane",seq=self.base+index,decoded_at_monotonic_ns=round(stamp*1e9),
++                                 count=len(objects),compute_ms=round((end-start)*1000,2))
++        except Exception as exc:
++            self.error = exc
++        finally:
++            with self.cv:
++                self.done=True
++                self.cv.notify_all()
++
++    def get(self,after,active):
++        with self.cv:
++            self.cv.wait_for(lambda: self.done or (self.last and self.last[0]>after),timeout=13)
++            if self.error:
++                raise self.error
++            if not self.last or self.last[0]<=after or self.done:
++                return None
++            return self.last
++
++    def probe(self,ticket,started):
++        with self.cv:
++            self.cv.wait_for(lambda:self.done or (self.last and self.last[0]>self.watermark),timeout=.5)
++            if self.done or not self.last or self.last[0]<=self.watermark:
++                return None
++            index,_,image,stamp,area,objects,end = self.last
++            self.watermark=index
++        now=monotonic()
++        d=dict(ticket=ticket,served_ns=round(now*1e9),board_id=self.session.session_id,seq=index+self.base,
++               decoded_at_monotonic_ns=round(stamp*1e9),source_age_ms=round((now-stamp)*1000,2),
++               board_wait_ms=round((now-started)*1000,2),content_box=area,
++               objects=[(kind,normalized(box,image),round(score,4)) for kind,box,score in objects])
++        with self.session.condition:
++            packet=self.session.packet
++            if packet:
++                guard=packet[3]
++                d['guard']=dict(seq=guard['seq'],decoded_at_monotonic_ns=guard['decoded_at_monotonic_ns'],
++                                proposals=guard['uav_proposals'],content_box=guard['content_box'])
++        return json.dumps(d,separators=(',',':'),allow_nan=False).encode()
++
++    def close(self):
++        self.done=True
++        with self.source.condition:
++            self.source.condition.notify_all()
++        self.worker.join()
++
++
+ class LatestInput:
+     def __init__(self, options, process=None):
+         self.options = options
+@@ -987,8 +1085,12 @@
+         with subprocess.Popen([str(options.live_command)], stdout=subprocess.PIPE,
+                               start_new_session=True) as camera:
+             try:
+-                base = process_frames(options, session, models, tracker,
+-                                      LatestInput(options, camera), session.viewer_active, base)
++                session.lane = PersonLane(session,LatestInput(options,camera),models,base)
++                try:
++                    base = process_frames(options, session, models, tracker,session.lane, session.viewer_active, base)
++                finally:
++                    session.lane.close()
++                    session.lane=None
+             except TimeoutError as error:
+                 session.log("camera_timeout", detail=str(error))
+             finally:
+@@ -1036,8 +1138,13 @@
+         frame_packet = source.get(index, active)
+         if frame_packet is None:
+             return base + max(0, index + 1)
+-        index, start, image, captured_at = frame_packet
+-        if options.live_command:
++        if isinstance(source,PersonLane):
++            index,start,image,captured_at,content_box,prepared_people,person_end=frame_packet
++        else:
++            index, start, image, captured_at = frame_packet
++        if isinstance(source,PersonLane):
++            pass
++        elif options.live_command:
+             image, content_box = clear_preview_padding(image)
+         else:
+             content_box = [0, 0, image.shape[1], image.shape[0]]
+@@ -1080,9 +1187,9 @@
+             # A selected UAV only associates with UAV detections. COCO inference
+             # does not contribute to its identity checks; discovery/person paths
+             # retain their existing detector and cadence.
+-            people = [] if uav_selected else models.detect(image, "person")
++            people = prepared_people if isinstance(source,PersonLane) else models.detect(image, "person")
+             person_done = monotonic()
+-            quick = tracker.target is None and quick_left>0
++            quick = not isinstance(source,PersonLane) and tracker.target is None and quick_left>0
+             if quick:
+                 quick_left-=1
+                 boxes, guard_trace = [], {'idle_fill':True}
+@@ -1111,6 +1218,9 @@
+                 verified,verification=guard.verify_candidates(image,content_box,boxes)
+                 qualified=acquisition.update(models.boxes([b+[0] for b in verified],image,"uav"),people,monotonic())
+                 diagnostics["public_verification"]=verification
++                # Rejected proposals must not starve the fresh person path.
++                if not qualified:
++                    quick_left=3
+             objects = people + qualified
+             diagnostics.update(guard_trace, uav_xyxy_score=boxes, guard_skipped_for_person=person_selected,
+                                person_ms=round((person_done-detection_at)*1000, 2),
+@@ -1152,12 +1262,9 @@
+         if tracker.state != previous_state or tracker.association_reason == "fast_uav_verified":
+             session.log("association_transition", seq=base + index, previous=previous_state,
+                         state=tracker.state, reason=tracker.association_reason)
+-        jpeg_at = monotonic()
+-        encoded, jpeg_size, jpeg_quality = encode_preview(image, options.preview_width,
+-                                                          options.preview_quality, uav_selected)
+-        diagnostics["jpeg_ms"] = round((monotonic()-jpeg_at)*1000, 2)
+-        diagnostics["jpeg_size"] = jpeg_size
+-        diagnostics["jpeg_quality"] = jpeg_quality
++        from functools import partial
++        encoded = partial(encode_preview, image, options.preview_width, options.preview_quality, uav_selected)
++        diagnostics["jpeg_deferred"] = True
+         session.publish(base + index, image, encoded, objects, tracker, locked, compute_ms,
+                         content_box, captured_at,
+                         detector_scope=scope, detector_profile=profile, diagnostics=diagnostics,

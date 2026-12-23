@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp">
+    <Switch android:id="@+id/diyu_lte_enable" android:layout_width="match_parent" android:layout_height="52dp" android:text="增强图传" android:textSize="16sp" android:textColor="#FFFFFF" android:enabled="false" />
+    <TextView android:id="@+id/diyu_lte_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="#C0CBD7" android:lineSpacingExtra="10dp" android:layout_marginTop="16dp" />
+</LinearLayout>

@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_page"
+    android:orientation="vertical"
+    tools:context=".ui.flightpath.fragment.PointFileManageNewFragment">
+
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        android:paddingHorizontal="@dimen/dp_16">
+
+        <ImageView
+            android:id="@+id/iv_point_file_manage_back"
+            android:layout_width="@dimen/uxsdk_29_dp"
+            android:layout_height="@dimen/uxsdk_38_dp"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:padding="@dimen/dp_10"
+            android:scaleType="centerInside"
+            android:src="@mipmap/ic_point_file_back" />
+
+        <TextView
+            android:id="@+id/tv_point_file_manage_name"
+            style="@style/black_222222_small_bold"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:layout_marginTop="@dimen/dp_20"
+            android:gravity="center"
+            android:text="航线库" />
+
+        <ImageView
+            android:id="@+id/iv_point_file_manage"
+            android:layout_width="@dimen/uxsdk_45_dp"
+            android:layout_height="@dimen/uxsdk_45_dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:padding="@dimen/dp_10"
+            android:scaleType="centerInside"
+            android:src="@mipmap/ic_point_file_add" />
+    </RelativeLayout>
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <View
+            android:id="@+id/strut"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_centerHorizontal="true"/>
+        <Button
+            android:id="@+id/normal_lines"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentLeft="true"
+            android:layout_alignRight="@+id/strut"
+            style="@style/black_222222_small_bold"
+            android:background="@drawable/selector_panel_line_bg"
+            android:gravity="center"
+            android:text="杆塔航线" />
+        <Button
+            android:id="@+id/edit_lines"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentRight="true"
+            android:layout_alignLeft="@+id/strut"
+            style="@style/black_222222_small_bold"
+            android:background="@drawable/selector_panel_line_bg"
+            android:gravity="center"
+            android:text="拼接航线" />
+    </RelativeLayout>
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_16"
+        android:paddingHorizontal="@dimen/dp_16">
+
+        <TextView
+            style="@style/grey_7A7F8B_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="15dp"
+            android:gravity="center"
+            android:visibility="gone"
+            android:text="航线名称" />
+
+        <EditText
+            android:id="@+id/sv_point_file_filter"
+            style="@style/black_222222_small"
+            android:layout_width="300dp"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="15dp"
+            android:autofillHints="搜索航线名称"
+            android:background="@drawable/shape_corner_all_f0f0f0"
+            android:drawableStart="@mipmap/icon_search"
+            android:drawablePadding="8dp"
+            android:hint="搜索航线名称"
+            android:imeOptions="actionDone"
+            android:inputType="text"
+            android:padding="10dp"
+            android:singleLine="true"
+            android:textColorHint="@color/grey_7A7F8B" />
+        <ImageView
+            android:id="@+id/iv_point_file_manage_add"
+            android:layout_width="@dimen/uxsdk_45_dp"
+            android:layout_height="@dimen/uxsdk_45_dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:padding="@dimen/dp_10"
+            android:scaleType="centerInside"
+            android:src="@mipmap/ic_point_file_add" />
+    </RelativeLayout>
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/uxsdk_0_5_dp"
+        android:layout_marginHorizontal="@dimen/dp_16"
+        android:layout_marginTop="@dimen/dp_16"
+        android:background="@color/color_D3D3D3" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rcv_point_file_manage"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <Button
+        android:id="@+id/btn_load_point_file"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_16"
+        android:layout_marginBottom="@dimen/dp_10"
+        android:background="@drawable/shape_circle_head_blue_button"
+        android:text="导入"
+        android:textColor="@color/white"
+        android:textSize="@dimen/dp_20"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/btn_delete_point_file"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/dp_16"
+        android:layout_marginBottom="15dp"
+        android:background="@drawable/shape_circle_head_red_button"
+        android:text="删除"
+        android:textColor="@color/white"
+        android:textSize="@dimen/dp_20"
+        android:visibility="gone" />
+
+
+</LinearLayout>

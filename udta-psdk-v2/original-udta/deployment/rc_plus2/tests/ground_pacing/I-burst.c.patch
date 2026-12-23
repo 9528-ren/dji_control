@@ -1,0 +1,40 @@
+--- a/burst.c
++++ b/burst.c
+@@ -211,6 +211,8 @@
+ static pthread_mutex_t fault_lock=PTHREAD_MUTEX_INITIALIZER;
+ static int fault_step=0;
+ static double drop_observation_at;
++static double cut_at;
++static int selection_no;
+ static int64_t fault_id=-1;
+ static void serve_peer(T_DjiMopChannelHandle peer, const char *token,
+                        uint8_t *packet, uint32_t chunk, int control)
+@@ -273,10 +275,28 @@
+                 snprintf(path, sizeof(path), "/%s?after=%" PRId64,
+                          operation == 5 ? "metadata" : "frame", sequence);
+                 status = fetch("GET", path, "", token, packet, &length);
++                if(operation==5 && status==200 && getenv("UDTA_LOCK_CUT") &&
++                   memmem(packet,length,"\"locked\":",9) && memmem(packet,length,"\"state\":\"tracking\"",18)) {
++                    pthread_mutex_lock(&fault_lock);
++                    if(cut_at && clock_ms()>=cut_at) {
++                        cut_at=0;
++                        printf("drop_locked %d %" PRId64 " %.3f\n",selection_no,sequence,clock_ms());
++                        pthread_mutex_unlock(&fault_lock);
++                        return;
++                    }
++                    pthread_mutex_unlock(&fault_lock);
++                }
+                 break;
+             case 2:
+                 snprintf(body, sizeof(body), "{\"seq\":%" PRId64 ",\"id\":%" PRId32 "}", sequence, item);
+                 status = fetch("POST", "/select", body, token, packet, &length);
++                if(status==200 && getenv("UDTA_LOCK_CUT")) {
++                    pthread_mutex_lock(&fault_lock);
++                    ++selection_no;
++                    cut_at=(selection_no==1 || selection_no==3 || selection_no==6)
++                        ? clock_ms()+1350.0 : 0;
++                    pthread_mutex_unlock(&fault_lock);
++                }
+                 break;
+             case 3:
+                 if (sequence<=0 || item<0) return;

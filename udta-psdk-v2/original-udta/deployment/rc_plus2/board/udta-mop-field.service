@@ -1,0 +1,15 @@
+[Unit]
+Description=UDTA independent RC Plus 2 MOP vision link
+After=network.target m3-mop-r1.service udta-field-vision.service
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /open_app/m3_home_archive/udta_indoor_bench/2026-12-02/field_vision_v1/run_mop.sh
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=18
+UMask=0077
+
+[Install]
+WantedBy=default.target

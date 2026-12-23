@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="400dp"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/shape_corner_all_black1"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:id="@+id/tv_select_function"
+        android:textColor="@color/light_blue_A400"
+        android:text="地图/图传画面切换"
+        android:padding="@dimen/dp_10"
+        android:textSize="@dimen/dp_16"
+        android:gravity="center"
+        android:layout_height="wrap_content" />
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/nsv_tab"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_10">
+
+        <LinearLayout
+            android:id="@+id/ly_tab_camera"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/ly_tab_gimbal"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:text="相机"
+                android:layout_gravity="center_horizontal"
+                android:padding="@dimen/dp_10"
+                android:paddingStart="@dimen/dp_25"
+                android:paddingEnd="@dimen/dp_25"
+                android:textColor="@color/white"
+                android:layout_height="wrap_content" />
+
+            <View
+                android:id="@+id/divider_tab_camera"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:background="@color/light_blue_A400" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/ly_tab_gimbal"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintStart_toEndOf="@+id/ly_tab_camera"
+            app:layout_constraintEnd_toStartOf="@+id/ly_tab_fc"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:text="云台"
+                android:layout_gravity="center_horizontal"
+                android:padding="@dimen/dp_10"
+                android:paddingStart="@dimen/dp_25"
+                android:paddingEnd="@dimen/dp_25"
+                android:textColor="@color/white"
+                android:layout_height="wrap_content" />
+
+            <View
+                android:id="@+id/divider_tab_gimbal"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:visibility="invisible"
+                android:background="@color/light_blue_A400" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/ly_tab_fc"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintEnd_toStartOf="@+id/ly_tab_app"
+            app:layout_constraintStart_toEndOf="@+id/ly_tab_gimbal"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:text="飞控"
+                android:layout_gravity="center_horizontal"
+                android:padding="@dimen/dp_10"
+                android:paddingStart="@dimen/dp_25"
+                android:paddingEnd="@dimen/dp_25"
+                android:textColor="@color/white"
+                android:layout_height="wrap_content" />
+
+            <View
+                android:id="@+id/divider_tab_fc"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:visibility="invisible"
+                android:background="@color/light_blue_A400" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/ly_tab_app"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintHorizontal_weight="1"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/ly_tab_fc"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:text="APP"
+                android:layout_gravity="center_horizontal"
+                android:padding="@dimen/dp_10"
+                android:paddingStart="@dimen/dp_25"
+                android:paddingEnd="@dimen/dp_25"
+                android:textColor="@color/white"
+                android:layout_height="wrap_content" />
+
+            <View
+                android:id="@+id/divider_tab_app"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:visibility="invisible"
+                android:background="@color/light_blue_A400" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/gray_divider_line"
+            app:layout_constraintTop_toBottomOf="@+id/ly_tab_camera" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_cb_settings"
+        android:layout_width="match_parent"
+        android:layout_height="250dp" />
+
+</LinearLayout>

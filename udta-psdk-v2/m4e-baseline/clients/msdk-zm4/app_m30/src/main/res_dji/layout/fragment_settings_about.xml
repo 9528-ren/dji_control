@@ -1,0 +1,362 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/app_version"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="App"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/app_version_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <View
+            android:id="@+id/divider1"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/app_version"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/remote_control"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="遥控器"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/divider1"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/remote_control_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/remote_control"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <View
+            android:id="@+id/divider2"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/remote_control"
+            android:background="@color/gray_light_divider_line" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/ly_aircraft"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:visibility="gone"
+            app:layout_constraintTop_toBottomOf="@+id/divider2">
+
+            <TextView
+                android:id="@+id/aircraft_version"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="飞机版本"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintBottom_toBottomOf="@+id/aircraft_version_check"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/aircraft_version_check"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="检查版本"
+                android:padding="@dimen/dp_5"
+                android:layout_marginEnd="@dimen/dp_10"
+                android:background="@drawable/shape_rectf_white"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintEnd_toStartOf="@+id/aircraft_version_value" />
+
+            <TextView
+                android:id="@+id/aircraft_version_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                app:layout_constraintBottom_toBottomOf="@+id/aircraft_version_check"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintEnd_toEndOf="parent" />
+
+            <View
+                android:id="@+id/divider3"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/aircraft_version_check"
+                android:background="@color/gray_light_divider_line" />
+
+            <TextView
+                android:id="@+id/gimbal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="云台"
+                android:textColor="@color/white"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/divider3"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/gimbal_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toTopOf="@+id/gimbal"
+                app:layout_constraintEnd_toEndOf="parent" />
+
+            <View
+                android:id="@+id/divider4"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/gimbal"
+                android:background="@color/gray_light_divider_line" />
+
+            <TextView
+                android:id="@+id/camera"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="相机"
+                android:textColor="@color/white"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/divider4"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/camera_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toTopOf="@+id/camera"
+                app:layout_constraintEnd_toEndOf="parent" />
+
+            <View
+                android:id="@+id/divider5"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/camera"
+                android:background="@color/gray_light_divider_line" />
+
+            <TextView
+                android:id="@+id/battery"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="电池"
+                android:textColor="@color/white"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/divider5"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/battery_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toTopOf="@+id/battery"
+                app:layout_constraintEnd_toEndOf="parent" />
+
+            <View
+                android:id="@+id/divider6"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/battery"
+                android:background="@color/gray_light_divider_line" />
+
+            <TextView
+                android:id="@+id/precise_fly_safe_db_fly"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="飞行安全精准数据库（飞行器部分）"
+                android:textColor="@color/white"
+                app:layout_constraintTop_toTopOf="@+id/precise_fly_safe_db_fly_check"
+                app:layout_constraintBottom_toBottomOf="@+id/precise_fly_safe_db_fly_check"
+                app:layout_constraintStart_toStartOf="parent" />
+
+            <TextView
+                android:id="@+id/precise_fly_safe_db_fly_check"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="检查版本"
+                android:padding="@dimen/dp_5"
+                android:background="@drawable/shape_rectf_white"
+                android:textColor="@color/white"
+                android:layout_marginEnd="@dimen/dp_10"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/divider6"
+                app:layout_constraintEnd_toStartOf="@+id/precise_fly_safe_db_fly_value" />
+
+            <TextView
+                android:id="@+id/precise_fly_safe_db_fly_value"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/white"
+                app:layout_constraintBottom_toBottomOf="@+id/precise_fly_safe_db_fly_check"
+                app:layout_constraintTop_toTopOf="@+id/precise_fly_safe_db_fly_check"
+                app:layout_constraintEnd_toEndOf="parent" />
+
+            <View
+                android:id="@+id/divider7"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="@dimen/dp_10"
+                app:layout_constraintTop_toBottomOf="@+id/precise_fly_safe_db_fly_check"
+                android:background="@color/gray_light_divider_line" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <TextView
+            android:id="@+id/precise_fly_safe_db_app"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="飞行安全精准数据库（App部分）"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/precise_fly_safe_db_app_check"
+            app:layout_constraintBottom_toBottomOf="@+id/precise_fly_safe_db_app_check"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/precise_fly_safe_db_app_check"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="检查版本"
+            android:padding="@dimen/dp_5"
+            android:background="@drawable/shape_rectf_white"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:layout_marginEnd="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/ly_aircraft"
+            app:layout_constraintEnd_toStartOf="@+id/precise_fly_safe_db_app_value" />
+
+        <TextView
+            android:id="@+id/precise_fly_safe_db_app_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            app:layout_constraintBottom_toBottomOf="@+id/precise_fly_safe_db_app_check"
+            app:layout_constraintTop_toTopOf="@+id/precise_fly_safe_db_app_check"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <View
+            android:id="@+id/divider8"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/precise_fly_safe_db_app_check"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/base_fly_safe_db"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="飞行安全基础数据库"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/base_fly_safe_db_check"
+            app:layout_constraintBottom_toBottomOf="@+id/base_fly_safe_db_check"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/base_fly_safe_db_check"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="检查版本"
+            android:padding="@dimen/dp_5"
+            android:background="@drawable/shape_rectf_white"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:layout_marginEnd="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/divider8"
+            app:layout_constraintEnd_toStartOf="@+id/base_fly_safe_db_value" />
+
+        <TextView
+            android:id="@+id/base_fly_safe_db_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            app:layout_constraintBottom_toBottomOf="@+id/base_fly_safe_db_check"
+            app:layout_constraintTop_toTopOf="@+id/base_fly_safe_db_check"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <View
+            android:id="@+id/divider9"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/base_fly_safe_db_check"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/fc_sn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="飞控序列号"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/divider9"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/fc_sn_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/fc_sn"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <View
+            android:id="@+id/divider10"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/fc_sn"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/rc_sn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="遥控器序列号"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/divider10"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/rc_sn_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            app:layout_constraintTop_toTopOf="@+id/rc_sn"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+        <View
+            android:id="@+id/divider11"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/rc_sn"
+            android:background="@color/gray_light_divider_line" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

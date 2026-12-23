@@ -1,0 +1,25 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -699,6 +699,8 @@
+     }
+     private static final int CONTROL=6471;
+     private volatile long minimumEpoch=-1;
++    private boolean testing;
++    private int testRemaining=2;
+     private static final class UnsentClear extends IOException {}
+     private synchronized Reply control(int op,long sequence,int item,int generation) throws IOException {
+         try {
+@@ -729,6 +731,13 @@
+                 } while(SystemClock.elapsedRealtime()<until && generation==session.get());
+                 if(link==null || link.getPipelineState()!=PipelineState.CONNECTED) throw new IOException("control timeout");
+             }
++            // Test only. Simulate CLOSED before any write, with real disconnect/reconnect.
++            if (BuildConfig.CAPTURE_ONLY && op==3 && testRemaining>0 && !testing) {
++                testing=true;
++                --testRemaining;
++                throw new UnsentClear();
++            }
++            if(op==3) testing=false;
+             Reply ack=transmit(link,op,sequence,item,generation,controls);
+             if(op!=4 && ack.status==200) {
+                 long epoch=Long.parseLong(new String(ack.payload,java.nio.charset.StandardCharsets.US_ASCII));

@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+String keyPath = providers.environmentVariable('UDTA_MSDK_KEY_FILE').orNull
+if (!keyPath) {
+    throw new GradleException('Set UDTA_MSDK_KEY_FILE to the local App Key file.')
+}
+String msdkKey = file(keyPath).getText('UTF-8').trim()
+if (!(msdkKey ==~ /[A-Za-z0-9]+/)) {
+    throw new GradleException('Expected a single alphanumeric MSDK App Key.')
+}
+
+String buildDirOverride = providers.environmentVariable('UDTA_MSDK_BUILD_DIR').orNull
+if (buildDirOverride) {
+    layout.buildDirectory.set(file(buildDirOverride))
+}
+
+android {
+    namespace 'org.udta.fieldvision'
+    compileSdk 35
+    buildFeatures { buildConfig true }
+    buildTypes {
+        debug { buildConfigField 'boolean', 'CAPTURE_ONLY', 'false' }
+        release { buildConfigField 'boolean', 'CAPTURE_ONLY', 'false' }
+        captureOnly {
+            initWith debug
+            matchingFallbacks = ['debug']
+            versionNameSuffix '-a20-capture'
+            buildConfigField 'boolean', 'CAPTURE_ONLY', 'true'
+        }
+    }
+    defaultConfig {
+        applicationId 'org.udta.fieldvision'
+        minSdk 26
+        targetSdk 30
+        versionCode 44
+        versionName '0.24.12-msdk'
+        manifestPlaceholders = [msdkKey: msdkKey]
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+    sourceSets {
+        main.java.srcDirs += '../android'
+    }
+    signingConfigs {
+        debug {
+            storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+            pickFirsts += ['lib/arm64-v8a/libc++_shared.so']
+            keepDebugSymbols += ['**/*.so']
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.lifecycle:lifecycle-process:2.6.2'
+    implementation 'com.iqiyi.xcrash:xcrash-android-lib:3.1.0'
+    implementation 'com.squareup.okhttp3:okhttp:3.14.9'
+    implementation 'io.reactivex.rxjava3:rxkotlin:3.0.0'
+    implementation 'com.dji:dji-sdk-v5-aircraft:5.20.1'
+    compileOnly 'com.dji:dji-sdk-v5-aircraft-provided:5.20.1'
+    runtimeOnly 'com.dji:dji-sdk-v5-networkImp:5.20.1'
+}

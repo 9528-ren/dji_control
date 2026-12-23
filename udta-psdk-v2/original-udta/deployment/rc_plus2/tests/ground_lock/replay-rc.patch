@@ -1,0 +1,113 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -202,7 +202,7 @@
+         toolbar.setGravity(Gravity.CENTER_VERTICAL);
+         toolbar.setPadding(dp(16), 0, dp(12), 0);
+         TextView title = new TextView(this);
+-        title.setText(radio!=null && radio.captureOnly() ? "地面只读" : "UDTA 视觉跟踪");
++        title.setText(radio!=null && radio.captureOnly() ? "录像回放" : "UDTA 视觉跟踪");
+         title.setTextSize(19);
+         title.setTextColor(Color.WHITE);
+         toolbar.addView(title);
+@@ -374,11 +374,7 @@
+     }
+ 
+     private void attachNativeSurface() {
+-        if (groundSurface!=null) {
+-            if (foreground && nativeSurface!=null && groundSurface.getWidth()>0 && groundSurface.getHeight()>0)
+-                radio.videoSurface(nativeSurface,groundSurface.getWidth(),groundSurface.getHeight());
+-            return;
+-        }
++        if (groundSurface!=null) return; // Separate paired replay surface.
+         if (foreground && radio != null && nativeSurface != null && nativeVideo.getWidth() > 0
+                 && nativeVideo.getHeight() > 0) {
+             if (lastNativeFrame==0) previewStartedAt=SystemClock.elapsedRealtime();
+@@ -1260,7 +1256,7 @@
+                 final int packetEpoch=groundEpoch;
+                 long requestStarted = SystemClock.elapsedRealtimeNanos();
+                 long radioReceived = 0;
+-                boolean direct = metadataSupported && (nativeReady() || (groundSurface!=null && radio.wideLensConfirmed() && preferNative && radio.videoSize()!=null))
++                boolean direct = metadataSupported && (nativeReady() || (groundSurface!=null && preferNative))
+                     && SystemClock.elapsedRealtime() >= geometryRetry;
+                 // No bitmap is displayed during wide startup. Never treat these
+                 // observations as control-ready before geometry is established.
+@@ -1321,7 +1317,7 @@
+                 } else if (direct) {
+                     compactPaired=false;
+                     JSONObject meta = new JSONObject(new String(radioPacket, StandardCharsets.UTF_8));
+-                    int[] video = radio.videoSize();
++                    int[] video = groundSurface!=null ? new int[]{800,600} : radio.videoSize();
+                     if (!sameGeometry(meta, video)) {
+                         JSONObject reason = detail("source", meta.optJSONArray("content_box"));
+                         if (video != null) reason.put("native", new JSONArray(video));
+@@ -1329,9 +1325,8 @@
+                         geometryRetry = SystemClock.elapsedRealtime() + 3000;
+                         continue;
+                     }
+-                    if(groundSurface!=null && (meta.has("replay_index") || !meta.has("ground_age_ms") || !"live".equals(meta.optString("mode"))))
+-                        throw new java.io.IOException("非现场数据，拒绝叠加");
+-                    meta.put("preview_transport", "native");
++                    if(groundSurface!=null && !meta.has("replay_index")) throw new java.io.IOException("回放源不匹配");
++                    meta.put("preview_transport", groundSurface!=null?"paired_replay":"native");
+                     meta.put("native_video_size", new JSONArray(video));
+                     meta.put("mop_metadata_bytes", radioPacket.length);
+                     decoded = new PreviewPacket(meta, null, radioReceived);
+@@ -1351,6 +1346,7 @@
+                         CameraControl.threeX(radio.zoomLensConfirmed(),radio.zoomRatio())
+                             && sameGeometry(decoded.frame,radio.videoSize()));
+                 }
++                final Bitmap replay=groundSurface==null ? null : BitmapFactory.decodeFile(new File(getFilesDir(),"ground-v4-1218/"+decoded.frame.getInt("replay_index")+".jpg").getAbsolutePath());
+                 long decodeDone = SystemClock.elapsedRealtimeNanos();
+                 JSONObject frame = decoded.frame;
+                 sequence = frame.getLong("seq");
+@@ -1366,9 +1362,9 @@
+                     if (radioPacket != null) frame.put("rc_payload_bytes",radioPacket.length);
+                     frame.put("rc_compact_requested",compact);
+                     frame.put("rc_metadata_supported",metadataSupported);
+-                    frame.put("rc_geometry_match",sameGeometry(frame,radio.videoSize()));
++                    frame.put("rc_geometry_match",sameGeometry(frame,groundSurface!=null ? new int[]{800,600} : radio.videoSize()));
+                     frame.put("rc_fixed_three_x",CameraControl.threeX(radio.zoomLensConfirmed(),radio.zoomRatio()));
+-                    int[] nativeSize = radio.videoSize();
++                    int[] nativeSize = groundSurface!=null ? new int[]{800,600} : radio.videoSize();
+                     if (nativeSize != null) frame.put("native_video_size", new JSONArray(nativeSize));
+                     frame.put("gimbal_pitch_deg", radio.actualGimbalPitch());
+                     frame.put("gimbal_body_yaw_deg", radio.actualGimbalYaw());
+@@ -1391,10 +1387,19 @@
+                     if (groundSurface!=null) {
+                         if (awaitingSelection) return;
+                         double age=frameAge(frame,decoded.received);
+-                        boolean ok=direct && age>=0 && age<400 && sameGeometry(frame,radio.videoSize()) && frame.has("native_video_size");
++                        boolean ok=direct && age>=0 && age<400 && sameGeometry(frame,new int[]{800,600}) && replay!=null;
++                        if(replay!=null && groundSurface.getHolder().getSurface().isValid()) {
++                            Canvas c=groundSurface.getHolder().lockCanvas();
++                            if(c!=null) try {
++                                c.drawColor(Color.BLACK);
++                                float scale=Math.min(c.getWidth()/800f,c.getHeight()/600f);
++                                float x=(c.getWidth()-800*scale)*.5f,y=(c.getHeight()-600*scale)*.5f;
++                                c.drawBitmap(replay,null,new RectF(x,y,x+800*scale,y+600*scale),null);
++                            } finally {groundSurface.getHolder().unlockCanvasAndPost(c);}
++                        } else ok=false;
+                         preview.updateNative(ok ? frame : null,age);
+                         preview.firstDrawReceived=decoded.received;
+-                        status.setText(frameStatus(frame));
++                        status.setText("本地录像回放 · "+frame.optString("state")+" · "+Math.round(age)+" ms");
+                         return;
+                     }
+                     observeControlPreview(frame,decoded.received,direct,compactPaired);
+@@ -1790,7 +1795,7 @@
+                 ink.setTextAlign(Paint.Align.LEFT);
+                 return;
+             }
+-            if (frame == null || stale() || (groundSurface!=null && !sameGeometry(frame,radio.videoSize()))) return;
++            if (frame == null || stale()) return;
+             JSONArray source = frame.optJSONArray("native_video_size");
+             int videoWidth = directVideo ? source.optInt(0) : image.getWidth();
+             int videoHeight = directVideo ? source.optInt(1) : image.getHeight();
+@@ -1923,7 +1928,6 @@
+         @Override public boolean onTouchEvent(MotionEvent event) {
+             if (event.getAction() == MotionEvent.ACTION_DOWN) return true;
+             if (event.getAction() != MotionEvent.ACTION_UP || nativeReviewOnly || frame == null || stale()) return false;
+-            if (groundSurface!=null && !sameGeometry(frame,radio.videoSize())) return true;
+             if (!imageArea.contains(event.getX(), event.getY())) return true;
+             performClick();
+             if (groundMode) {

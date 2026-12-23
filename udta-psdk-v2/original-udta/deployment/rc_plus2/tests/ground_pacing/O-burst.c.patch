@@ -1,0 +1,11 @@
+--- a/burst.c
++++ b/burst.c
+@@ -251,7 +251,7 @@
+         // Isolated idle-only experiment. Never repeat commands or JPEG requests.
+         int repeats = 1;
+         if (operation == 6 && sequence >= 2000000000LL && sequence < 2000010000LL
+-                && item >= 1 && item <= 12) {
++                && item >= 1 && item <= 24) {
+             if(getenv("UDTA_GROUND_DROP")) {
+                 pthread_mutex_lock(&fault_lock);
+                 if(fault_step==3 && started>=drop_observation_at) {

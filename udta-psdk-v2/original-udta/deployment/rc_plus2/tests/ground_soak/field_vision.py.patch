@@ -1,0 +1,244 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -64,7 +64,7 @@
+     return detector.detectAndCompute(cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY), mask)
+ 
+ 
+-def texture_evidence(reference, candidate):
++def texture_evidence(reference, candidate, mutual=False):
+     first, descriptors = reference
+     second, other = candidate
+     evidence = dict(accepted=False, reference_points=0 if descriptors is None else len(descriptors),
+@@ -73,6 +73,10 @@
+         return evidence
+     pairs = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(descriptors, other, k=2)
+     good = [pair[0] for pair in pairs if len(pair) == 2 and pair[0].distance < .72 * pair[1].distance]
++    if mutual:
++        reverse=cv2.BFMatcher(cv2.NORM_HAMMING).match(other,descriptors)
++        inverse={m.queryIdx:m.trainIdx for m in reverse}
++        good=[m for m in good if inverse.get(m.trainIdx)==m.queryIdx]
+     evidence["matches"] = len({match.trainIdx for match in good})
+     if evidence["matches"] < 8:
+         return evidence
+@@ -136,10 +140,60 @@
+     recovery_hits: int = 0
+     verified_appearance_at: float = float("-inf")
+     verified_appearance_count: int = 0
++    previous_pose: tuple = None
+     recovery_views: list = field(default_factory=list)
+     last_view_at: float = float("-inf")
+ 
+ 
++def previous_view(seed, box, history):
++    """Find one earlier pose tied to the selection by the same original feature tracks."""
++    def gray(frame):
++        return cv2.cvtColor(cv2.resize(frame,None,fx=.5,fy=.5),cv2.COLOR_BGR2GRAY)
++    def inside(points,b,margin):
++        x,y,w,h=np.array(b)*.5
++        return ((points[:,0]>x+w*margin)&(points[:,0]<x+w*(1-margin))&
++                (points[:,1]>y+h*.05)&(points[:,1]<y+h*.90))
++    if min(box[2:])<96:return
++    x,y,w,h=np.array(box)*.5
++    prev=gray(seed)
++    mask=np.zeros_like(prev)
++    mask[int(y+.12*h):int(y+.78*h),int(x+.24*w):int(x+.76*w)]=255
++    p=cv2.goodFeaturesToTrack(prev,120,.012,5,mask=mask)
++    if p is None or len(p)<24:return
++    p=p.reshape(-1,2)
++    original=p.copy()
++    last=box
++    first=appearance(seed,box,"person")
++    best=None
++    for age,frame,people in history:
++        if age>1.05:break
++        near=[(b,s) for k,b,s in people if k=="person" and overlap(b,last)>.15]
++        if len(near)!=1:break
++        b,score=near[0]
++        if score<.65 or overlap(b,last)<.60:break
++        last=b
++        if age<.05:continue
++        cur=gray(frame)
++        q,ok,err=cv2.calcOpticalFlowPyrLK(prev,cur,p,None,winSize=(17,17),maxLevel=2)
++        back,valid,_=cv2.calcOpticalFlowPyrLK(cur,prev,q,None,winSize=(17,17),maxLevel=2)
++        good=(ok.ravel()>0)&(valid.ravel()>0)&(err.ravel()<15)&(np.linalg.norm(p-back,axis=1)<1)&inside(q,b,.12)
++        p,original=q[good],original[good]
++        if len(p)<24:break
++        prev=cur
++        if age<.45:continue
++        m,inliers=cv2.estimateAffine2D(original,p,ransacReprojThreshold=min(6,.03*w))
++        if m is None or inliers.sum()<max(24,.70*len(p)):continue
++        if not np.isfinite(m).all() or np.linalg.det(m[:,:2])<=0:continue
++        scale=np.linalg.svd(m[:,:2],compute_uv=False)
++        if scale.min()<.6 or scale.max()>1.6:continue
++        pts=original[inliers.ravel()==1]
++        if np.ptp(pts[:,0])<.20*w or np.ptp(pts[:,1])<.20*h:continue
++        signature=appearance(frame,b,"person")
++        if cv2.compareHist(first,signature,cv2.HISTCMP_BHATTACHARYYA)>.40:continue
++        best=(frame,b,signature,age,int(inliers.sum()))
++    return best
++
++
+ class Tracking:
+     def __init__(self, tracker, verify_timeout, trace=None):
+         self.tracker = tracker
+@@ -152,7 +206,21 @@
+         self.prediction = None
+         self.feature_detector = cv2.ORB_create(nfeatures=180, edgeThreshold=8, patchSize=15, fastThreshold=12)
+ 
++    def torso(self, frame, box):
++        x,y,w,h=map(int,box)
++        if min(w,h)<64 or not .25<=w/h<=1.3:
++            return (),None
++        width=round(320*w/h)
++        patch=cv2.resize(frame[y:y+h,x:x+w],(width,320))
++        mask=np.zeros((320,width),np.uint8)
++        margin=round(.2*width)
++        mask[32:258,margin:-margin]=255
++        return self.torso_detector.detectAndCompute(cv2.cvtColor(patch,cv2.COLOR_BGR2GRAY),mask)
++
+     def start(self, frame, kind, box, now, selection_qualified=False):
++        if kind=="person":
++            self.torso_detector=cv2.ORB_create(nfeatures=800,edgeThreshold=8,patchSize=15,fastThreshold=10)
++            self.anchor_torso=self.torso(frame,box)
+         signature = appearance(frame, box, kind)
+         self.target = Target(kind, box, signature, now, signature,
+                              target_features(frame, box, self.feature_detector, kind), uuid4().hex,
+@@ -379,6 +447,21 @@
+                         detail["accepted"] = detail["accepted"] and detail["inliers"] >= 12
+                 views.append(detail)
+                 matched = matched or detail["accepted"]
++            if not matched and kind=="person" and score>=.65 and views[0]["color_distance"]<=.30:
++                extra=texture_evidence(self.anchor_torso,self.torso(frame,box),mutual=True)
++                matched=extra["accepted"] and extra["inliers"]>=10
++                extra.update(view="torso",accepted=matched)
++                views.append(extra)
++            if (not matched and kind=="person" and score>=.65 and selected.previous_pose
++                    and views[0]["color_distance"]<=.40):
++                sig,ref=selected.previous_pose
++                if cv2.compareHist(sig,signature,cv2.HISTCMP_BHATTACHARYYA)<=.30:
++                    if features is None:
++                        features=target_features(frame,box,self.feature_detector,kind)
++                    history_match=texture_evidence(ref,features)
++                    matched=history_match["accepted"] and history_match["inliers"]>=10
++                    history_match.update(view="history",accepted=matched)
++                    views.append(history_match)
+             diagnostics.append(dict(box=box, score=float(score), views=views))
+             if matched:
+                 candidates.append(box)
+@@ -628,7 +711,7 @@
+ class Session:
+     def __init__(self, audit, mode):
+         self.condition = Condition()
+-        self.history = deque(maxlen=16)
++        self.history = deque(maxlen=20)
+         self.proposal_history = deque(maxlen=16)
+         self.review_history = deque(maxlen=16)
+         self.review_pins = deque(maxlen=4)
+@@ -798,7 +881,9 @@
+                     # This image is an appearance reference for a manual selection.
+                     # Movement still requires a freshly verified tracking result.
+                     self.preview_epoch += 1
+-                    self.pending = (action, image, objects[item])
++                    past=[(stamp-t,frame,people) for num,t,frame,people in reversed(self.history)
++                          if num<seq and 0<stamp-t<=1.05]
++                    self.pending = (action, image, (*objects[item],past))
+                     self.log("selection_request", seq=seq, item=item, kind=objects[item][0],
+                              reference_published_age_ms=round(age * 1000, 2))
+                     return True
+@@ -880,6 +965,10 @@
+                 raise ValueError
+             if self.path == "/clear":
+                 ok = self.server.session.command("clear")
++                lane=getattr(self.server.session,"lane",None)
++                if lane:
++                    with lane.source.condition:
++                        lane.source.condition.notify_all()
+             else:
+                 seq, item = data["seq"], data["id"]
+                 if type(seq) is not int or type(item) is not int:
+@@ -910,10 +999,21 @@
+     def run(self):
+         from concurrent.futures import ThreadPoolExecutor
+         pool=ThreadPoolExecutor(max_workers=1)
++        lookback=ThreadPoolExecutor(max_workers=1)
++        prior_job=None
+         index = -1
+         try:
+             while not self.done:
+-                packet = self.source.get(index,lambda: not self.done and self.session.viewer_active())
++                def active():
++                    # Only the owner thread clears tracker state, also when waiting for input.
++                    with self.session.condition:
++                        if self.session.pending and self.session.pending[0]=="clear":
++                            self.session.consume()
++                            self.tracker.clear()
++                            self.session.packet=None
++                            self.session.log("selection_applied",action="clear",seq=self.base+index)
++                    return not self.done and self.session.viewer_active()
++                packet = self.source.get(index,active)
+                 if packet is None:
+                     break
+                 index,epoch,raw,stamp = packet
+@@ -928,8 +1028,20 @@
+                         self.tracker.clear()
+                     else:
+                         self.tracker.start(seed,item[0],item[1],monotonic())
++                        prior_job=lookback.submit(previous_view,seed,item[1],item[3])
++                        owner=self.tracker.target.track_id
++                        item=seed=None
+                     self.session.log("selection_applied",action=action,seq=self.base+index)
+                 selected=self.tracker.target
++                if prior_job is not None and prior_job.done():
++                    view=prior_job.result()
++                    prior_job=None
++                    if selected and selected.track_id==owner and view is not None:
++                        past,box,signature,age,count=view
++                        features=target_features(past,box,self.tracker.feature_detector,"person")
++                        selected.previous_pose=(signature,features)
++                        self.session.log("pose6",seq=self.base+index,track_id=owner,age=age,inliers=count)
++                    view=past=None
+                 prediction=...
+                 t0=monotonic()
+                 if selected and not selected.searching and t0-selected.confirmed<=max(self.tracker.verify_timeout,1.4):
+@@ -941,13 +1053,20 @@
+                     objects=self.models.detect(image,"person")
+                 locked=self.tracker.update(image,objects,monotonic(),(prediction,rgb) if prediction is not ... else ...)
+                 end = monotonic()
++                if index%120==0:
++                    import resource
++                    with open("/sys/class/thermal/thermal_zone0/temp") as f:
++                        temp=int(f.read())/1000
++                    with open("/proc/self/statm") as f:
++                        rss=int(f.read().split()[1])*os.sysconf("SC_PAGE_SIZE")
++                    self.session.log("health6",seq=self.base+index,temp=temp,rss=rss,peak=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+                 from functools import partial
+                 jpeg=partial(encode_preview,image,640,77,False)
+                 with self.session.condition:
+                     if self.session.pending is None and epoch_id==self.session.preview_epoch:
+                         self.session.publish(self.base+index,image,jpeg,objects,self.tracker,locked,
+                             (end-start)*1000,area,stamp,detector_scope="coco",detector_profile="r3_guard_border",
+-                            diagnostics={"source_age_ms":round((end-stamp)*1000,2)})
++                            diagnostics={"source_age_ms":round((end-stamp)*1000,2),"recovery":self.tracker.recovery_diagnostics})
+                 with self.cv:
+                     self.last = (index,epoch,image,stamp,area,objects,end)
+                     self.cv.notify_all()
+@@ -956,6 +1075,7 @@
+         except Exception as exc:
+             self.error = exc
+         finally:
++            lookback.shutdown(wait=True)
+             pool.shutdown(wait=True)
+             with self.cv:
+                 self.done=True
+@@ -975,6 +1095,11 @@
+             self.cv.wait_for(lambda:self.done or (self.last and self.last[0]>self.watermark),timeout=.5)
+             if self.done or not self.last or self.last[0]<=self.watermark:
+                 return None
++            # On batch boundaries discard a stale sample only when the next one is imminent.
++            if monotonic()-self.last[3]>.100 and monotonic()-self.last[6]>.045:
++                stale=self.last[0]
++                self.cv.wait_for(lambda:self.done or self.last[0]>stale,timeout=.045)
++                if self.done: return None
+             index,_,image,stamp,area,objects,end = self.last
+             self.watermark=index
+         now=monotonic()

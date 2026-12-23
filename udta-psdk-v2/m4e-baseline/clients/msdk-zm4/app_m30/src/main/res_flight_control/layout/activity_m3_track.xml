@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  航迹管理页: 顶部状态横幅 + RTK 指示 / 中部左图传右航迹列表 / 底部采点区 + 执行进度条
+  风格与 activity_m3_widget_control.xml 保持一致(深色主题、bg_m3_panel/bg_mop_status)。
+-->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0E1116"
+    android:padding="10dp">
+
+    <!-- ==================== 顶部: 标题 + MOP 状态横幅 + RTK 指示 ==================== -->
+    <TextView
+        android:id="@+id/tv_track_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="航迹管理"
+        android:textColor="#E8EAED"
+        android:textSize="17sp"
+        android:textStyle="bold"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/layout_track_status"
+        app:layout_constraintBottom_toBottomOf="@id/layout_track_status" />
+
+    <!-- MOP 状态横幅(复用控制页样式) -->
+    <LinearLayout
+        android:id="@+id/layout_track_status"
+        android:layout_width="0dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="14dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:background="@drawable/bg_mop_status"
+        android:backgroundTint="#C5221F"
+        app:layout_constraintStart_toEndOf="@id/tv_track_title"
+        app:layout_constraintEnd_toStartOf="@id/tv_rtk_status"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <View
+            android:id="@+id/view_track_dot"
+            android:layout_width="11dp"
+            android:layout_height="11dp"
+            android:background="@drawable/bg_mop_dot"
+            android:backgroundTint="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/tv_track_conn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="MOP 未连接"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_track_conn_detail"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:gravity="end"
+            android:text=""
+            android:textColor="#EEFFFFFF"
+            android:textSize="12sp"
+            android:singleLine="true"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <!-- RTK 实时状态(3s 轮询) -->
+    <TextView
+        android:id="@+id/tv_rtk_status"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
+        android:gravity="center_vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:background="@drawable/bg_m3_tag"
+        android:text="RTK: --"
+        android:textColor="#B9C0C7"
+        android:textSize="13sp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- ==================== 中部左: 无人机图传(采点时必须能边看边点) ==================== -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/layout_track_fpv"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_m3_panel"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/layout_track_list"
+        app:layout_constraintTop_toBottomOf="@id/layout_track_status"
+        app:layout_constraintBottom_toTopOf="@id/layout_track_capture"
+        app:layout_constraintHorizontal_weight="5">
+
+        <dji.v5.ux.core.widget.fpv.FPVWidget
+            android:id="@+id/widget_track_fpv"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:uxsdk_centerPointType="frameAndCross"
+            app:uxsdk_sourceCameraNameVisibility="true"
+            app:uxsdk_sourceCameraSideVisibility="false"
+            app:uxsdk_videoChannelType="primaryStreamChannel" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="6dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:background="@drawable/bg_m3_tag"
+            android:text="无人机图传"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- ==================== 中部右: 航迹列表 ==================== -->
+    <LinearLayout
+        android:id="@+id/layout_track_list"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:background="@drawable/bg_m3_panel"
+        android:padding="8dp"
+        app:layout_constraintStart_toEndOf="@id/layout_track_fpv"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layout_track_status"
+        app:layout_constraintBottom_toTopOf="@id/layout_track_capture"
+        app:layout_constraintHorizontal_weight="5">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="已保存航迹"
+            android:textColor="#E8EAED"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="6dp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_tracks"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/tv_track_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="24dp"
+            android:text="暂无航迹\n请先采集并保存"
+            android:textColor="#5F6368"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btn_track_refresh"
+            style="@style/M3ActionButton"
+            android:layout_width="match_parent"
+            android:layout_marginTop="6dp"
+            android:backgroundTint="#5F6368"
+            android:text="刷新列表" />
+    </LinearLayout>
+
+    <!-- ==================== 底部: 采点区 + 执行进度 ==================== -->
+    <LinearLayout
+        android:id="@+id/layout_track_capture"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_m3_panel"
+        android:padding="8dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/layout_track_progress">
+
+        <Button
+            android:id="@+id/btn_track_capture"
+            android:layout_width="wrap_content"
+            android:layout_height="56dp"
+            android:minWidth="140dp"
+            android:text="记录此点"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:stateListAnimator="@null"
+            android:background="@drawable/bg_m3_btn"
+            android:backgroundTint="#C5221F" />
+
+        <TextView
+            android:id="@+id/tv_cap_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:text="已采 0 点"
+            android:textColor="#E8EAED"
+            android:textSize="14sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btn_cap_clear"
+            style="@style/M3ActionButton"
+            android:backgroundTint="#5F6368"
+            android:text="清空" />
+
+        <Button
+            android:id="@+id/btn_cap_save"
+            style="@style/M3ActionButton"
+            android:layout_marginStart="8dp"
+            android:backgroundTint="#137333"
+            android:text="保存航迹" />
+    </LinearLayout>
+
+    <!-- ==================== 执行进度条 + 中止按钮 ==================== -->
+    <LinearLayout
+        android:id="@+id/layout_track_progress"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/bg_m3_panel"
+        android:padding="8dp"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <ProgressBar
+            android:id="@+id/pb_track_exec"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="0dp"
+            android:layout_height="14dp"
+            android:layout_weight="1"
+            android:max="100"
+            android:progress="0" />
+
+        <TextView
+            android:id="@+id/tv_track_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="0/0 · IDLE"
+            android:textColor="#E8EAED"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_track_abort"
+            style="@style/M3ActionButton"
+            android:layout_marginStart="12dp"
+            android:backgroundTint="#C5221F"
+            android:text="中止执行" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

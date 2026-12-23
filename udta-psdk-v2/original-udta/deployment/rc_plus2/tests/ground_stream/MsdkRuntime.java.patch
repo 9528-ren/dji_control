@@ -1,0 +1,122 @@
+--- a/MsdkRuntime.java
++++ b/MsdkRuntime.java
+@@ -130,8 +130,7 @@
+     private final Runnable poseTick = new Runnable() {
+         @Override public void run() {
+             if (!posePolling) return;
+-            readGimbalPose();
+-            probeSpeed();
++            if (!BuildConfig.CAPTURE_ONLY || previewSession.size()!=null) readGimbalPose();
+             poseHandler.postDelayed(this,50);
+         }
+     };
+@@ -173,11 +172,30 @@
+     private ICameraStreamManager.ReceiveStreamListener streamListener;
+ 
+     private void receiveVideo(ICameraStreamManager camera, long token) {
++        long[] raw = new long[4];
+         streamListener = (data, offset, length, info) -> {
+             if (!previewSession.current(token)) return;
++            if (BuildConfig.CAPTURE_ONLY) {
++                long now=SystemClock.elapsedRealtime();
++                if (raw[0]==0) raw[0]=now;
++                if(raw[2]>0) raw[3]=Math.max(raw[3],now-raw[2]);
++                raw[2]=now;
++                raw[1]++;
++                if(now-raw[0]>=1000) {
++                    BiConsumer<String,JSONObject> sink=audit;
++                    if (sink!=null) try {
++                        sink.accept("stream_input",new JSONObject().put("fps",raw[1]*1000.0/(now-raw[0]))
++                            .put("declared",info.getFrameRate()).put("gap",raw[3]));
++                    } catch(org.json.JSONException ignored) {}
++                    raw[0]=now;raw[1]=raw[3]=0;
++                }
++            }
+             int width = info.getWidth(), height = info.getHeight();
+-            if (previewSession.update(token, width, height))
++            if (previewSession.update(token, width, height)) {
++                BiConsumer<String,JSONObject> sink=audit;
++                if (sink!=null) sink.accept("native_stream_size", new JSONObject());
+                 Log.i(TAG, "native_video_size " + width + "x" + height + " fps=" + info.getFrameRate());
++            }
+             CameraRecording active = recording;
+             if (active != null && info.getMimeType() != null && width > 0 && height > 0
+                     && previewSession.current(token)) {
+@@ -597,7 +615,7 @@
+     }
+ 
+     private void refreshVideo() {
+-        if (attachedSurface == null && (!registered || !connected || requestedSurface == null)) return;
++        if (attachedSurface == null && (!connected || requestedSurface == null || !registered)) return;
+         ICameraStreamManager camera = MediaDataCenter.getInstance().getCameraStreamManager();
+         if (attachedSurface != null && (!registered || !connected || attachedSurface != requestedSurface)) {
+             camera.removeCameraStreamSurface(attachedSurface);
+@@ -605,9 +623,13 @@
+             if (receivingVideo) camera.removeReceiveStreamListener(streamListener);
+             receivingVideo = false;
+             previewSession.detach();
++
+         }
+         if (!registered || !connected || requestedSurface == null || !requestedSurface.isValid()) return;
+         if (!receivingVideo) {
++
++            BiConsumer<String,JSONObject> sink=audit;
++            if (sink!=null) sink.accept("native_attach",new JSONObject());
+             receiveVideo(camera, previewSession.attach());
+         }
+         camera.putCameraStreamSurface(CAMERA, requestedSurface, surfaceWidth, surfaceHeight,
+@@ -691,6 +713,10 @@
+                 checkedPipeline = link;
+                 Log.i(TAG, "mop_roundtrip_ok");
+             }
++            if (BuildConfig.CAPTURE_ONLY && operation==5 && sequence>=0 && !testedWindow) {
++                testedWindow=true;
++                for (int i=0;i<4;i++) probeWindow(link,generation,(i==0 || i==3)?1:12,i);
++            }
+             Reply response = transmit(link, operation, sequence, item, generation);
+             response.lockMs = lockMs;
+             return response;
+@@ -702,6 +728,43 @@
+         }
+     }
+ 
++    // Dedicated capture-only test. No packet is submitted to the controller.
++    private boolean testedWindow;
++    private void probeWindow(Pipeline link,int generation,int width,int phase) throws IOException {
++        final int count=96;
++        long[] started=new long[count], written=new long[count];
++        int sent=0;
++        for(int done=0;done<count;done++) {
++            if (done==sent) {
++                if(session.get()!=generation) throw new IOException("probe stopped");
++                int n=Math.min(width,count-sent);
++                byte[] request=ByteBuffer.allocate(20).putInt(MAGIC).putInt(n==1?5:6)
++                    .putLong(2000000000L+phase*1000+sent).putInt(n).array();
++                long before=SystemClock.elapsedRealtimeNanos();
++                DataResult result=link.writeData(request);
++                if(result.getError()!=null || result.getLength()!=20) throw new IOException("probe write");
++                long after=SystemClock.elapsedRealtimeNanos();
++                for(int j=0;j<n;j++) { started[sent]=before; written[sent++]=after; }
++            }
++            long deadline=SystemClock.elapsedRealtime()+4000;
++            ByteBuffer header=ByteBuffer.wrap(read(link,12,deadline,generation));
++            if(header.getInt()!=MAGIC) throw new IOException("probe header");
++            int status=header.getInt(), size=header.getInt();
++            if(size<0 || size>LIMIT) throw new IOException("probe length");
++            byte[] body=read(link,size,deadline,generation);
++            long end=SystemClock.elapsedRealtimeNanos();
++            try {
++                JSONObject d=status==200 ? new JSONObject(new String(body, java.nio.charset.StandardCharsets.UTF_8)) : new JSONObject();
++                if(status==200 && d.optLong("ticket")!=2000000000L+phase*1000+done)
++                    throw new IOException("probe order");
++                d.put("phase",phase).put("window",width).put("status",status).put("bytes",size)
++                    .put("start_ns",started[done]).put("end_ns",end).put("batch_index",done%width).put("rtt_ms",(end-started[done])/1e6).put("write_ms",(written[done]-started[done])/1e6);
++                BiConsumer<String,JSONObject> sink=audit;
++                if(sink!=null) sink.accept("window_probe",d);
++            } catch(org.json.JSONException e) { throw new IOException(e); }
++        }
++    }
++
+     private Reply transmit(Pipeline link, int operation, long sequence, int item, int generation)
+             throws IOException {
+         if (session.get() != generation) throw new IOException("MOP 会话已关闭");

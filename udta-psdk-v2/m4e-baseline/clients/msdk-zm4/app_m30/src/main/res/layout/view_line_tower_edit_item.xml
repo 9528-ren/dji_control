@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/shape_corner_f9f9fa_5"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="@dimen/dp_10">
+
+    <TextView
+        android:id="@+id/line_name"
+        style="@style/black_222222_mini"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:text="线路名称"
+        app:layout_constraintBottom_toBottomOf="@+id/ly_edittext_line_name"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/ly_edittext_line_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:background="@drawable/shape_edittext_stoke_gray_1"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/dp_5"
+        app:layout_constraintStart_toEndOf="@+id/line_name"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            style="@style/black_222222_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="10kV" />
+
+        <EditText
+            android:id="@+id/edittext_line_name"
+            style="@style/black_222222_mini"
+            android:layout_width="200dp"
+            android:layout_height="30dp"
+            android:layout_marginHorizontal="@dimen/dp_5"
+            android:background="@drawable/shape_edittext_stoke_gray_1"
+            android:hint="10kV配电线"
+            android:imeOptions="actionDone"
+            android:importantForAutofill="no"
+            android:singleLine="true"
+            android:textAlignment="center" />
+
+        <TextView
+            style="@style/black_222222_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="线" />
+    </LinearLayout>
+
+
+    <TextView
+        android:id="@+id/tower_no"
+        style="@style/black_222222_mini"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:text="当前杆塔号"
+        app:layout_constraintBottom_toBottomOf="@+id/edittext_tower_no"
+        app:layout_constraintStart_toEndOf="@+id/ly_edittext_line_name"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <EditText
+        android:id="@+id/edittext_tower_no"
+        style="@style/black_222222_mini"
+        android:layout_width="@dimen/dp_100"
+        android:layout_height="30dp"
+        android:layout_marginStart="@dimen/dp_5"
+        android:background="@drawable/shape_edittext_stoke_gray_1"
+        android:imeOptions="actionDone"
+        android:singleLine="true"
+        android:text="1"
+        android:textAlignment="center"
+        app:layout_constraintStart_toEndOf="@+id/tower_no"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/ly_record_tower_direction"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/ly_edittext_line_name">
+
+        <TextView
+            android:id="@+id/record_tower_direction"
+            style="@style/black_222222_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:text="杆塔采集方向:" />
+
+        <RadioGroup
+            android:id="@+id/rg_record_tower_direction"
+            android:layout_width="wrap_content"
+            android:layout_height="35dp"
+            android:orientation="horizontal"
+            app:layout_constraintStart_toEndOf="@+id/record_tower_direction"
+            app:layout_constraintTop_toBottomOf="@+id/ly_edittext_line_name">
+
+            <RadioButton
+                android:id="@+id/rb_sort_ascend"
+                style="@style/cb_text_color_able_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="大号侧 " />
+
+            <RadioButton
+                android:id="@+id/rb_sort_descend"
+                style="@style/cb_text_color_able_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="小号侧 " />
+        </RadioGroup>
+    </LinearLayout>
+
+
+    <ImageView
+        android:id="@+id/iv_delete_item"
+        android:layout_width="47dp"
+        android:layout_height="47dp"
+        android:layout_marginStart="15dp"
+        android:padding="@dimen/dp_10"
+        android:src="@mipmap/ic_delete"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toEndOf="@+id/edittext_tower_no"
+        app:layout_constraintTop_toTopOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

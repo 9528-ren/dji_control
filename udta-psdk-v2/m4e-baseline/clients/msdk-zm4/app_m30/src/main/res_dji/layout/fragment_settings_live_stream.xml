@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/color_black_1">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <TextView
+            android:id="@+id/gb28181_live"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="GB28181直播"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <Switch
+            android:id="@+id/switch_gb28181_live"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:trackTint="@color/transparent"
+            android:thumbTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/gb28181_live" />
+
+        <TextView
+            android:id="@+id/gb28181_live_set"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="--"
+            android:gravity="start|center_vertical"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:drawableEnd="@drawable/ic_arrow_right_nor"
+            app:layout_constraintTop_toBottomOf="@+id/switch_gb28181_live" />
+
+        <View
+            android:id="@+id/divider_gb28181_live"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/gb28181_live_set"
+            android:background="@color/gray_light_divider_line" />
+
+        <TextView
+            android:id="@+id/rtmp_live"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/white"
+            android:text="RTMP直播"
+            app:layout_constraintStart_toStartOf="parent"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/divider_gb28181_live" />
+
+        <Switch
+            android:id="@+id/switch_rtmp_live"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_switch"
+            android:trackTint="@color/transparent"
+            android:thumbTint="@color/transparent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@+id/rtmp_live" />
+
+        <TextView
+            android:id="@+id/rtmp_live_set"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="rtmp://"
+            android:gravity="start|center_vertical"
+            android:textColor="@color/white"
+            android:layout_marginTop="@dimen/dp_10"
+            android:drawableEnd="@drawable/ic_arrow_right_nor"
+            app:layout_constraintTop_toBottomOf="@+id/switch_rtmp_live" />
+
+        <View
+            android:id="@+id/divider_rtmp_live"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/dp_10"
+            app:layout_constraintTop_toBottomOf="@+id/rtmp_live_set"
+            android:background="@color/gray_light_divider_line" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</androidx.core.widget.NestedScrollView>

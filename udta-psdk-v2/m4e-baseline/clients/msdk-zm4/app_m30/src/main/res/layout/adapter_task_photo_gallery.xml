@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    tools:ignore="MissingDefaultResource">
+
+    <RelativeLayout
+        android:layout_width="148dp"
+        android:layout_height="93dp"
+        android:layout_centerInParent="true">
+
+        <ImageView
+            android:id="@+id/iv_photo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@color/color_f6" />
+
+        <LinearLayout
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_alignParentRight="true"
+            android:layout_alignParentBottom="true"
+            android:layout_marginEnd="@dimen/dp_5"
+            android:layout_marginBottom="@dimen/dp_5"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <CheckBox
+                android:id="@+id/cb_photo_select"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/selector_checkbox"
+                android:button="@null" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_more"
+            style="@style/white_large_bold"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/black_40_transparent"
+            android:text=""
+            android:gravity="center"/>
+
+    </RelativeLayout>
+</RelativeLayout>

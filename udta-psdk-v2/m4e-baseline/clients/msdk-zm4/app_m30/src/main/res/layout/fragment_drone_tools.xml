@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content">
+
+    <RelativeLayout
+        android:visibility="gone"
+        android:id="@+id/location_area1"
+        android:layout_width="50dp"
+        android:layout_height="100dp">
+        <ImageButton
+            android:id="@+id/btn_locaiton_drone"
+            android:background="@drawable/shape_drone_bg_2"
+            android:src="@drawable/ic_drone_uav"
+            android:layout_width="50dp"
+            android:layout_height="50dp"/>
+        <ImageButton
+            android:layout_below="@id/btn_locaiton_drone"
+            android:id="@+id/btn_locaiton_terminal"
+            android:src="@drawable/ic_drone_uvaterminal"
+            android:background="@drawable/shape_drone_bg_3"
+            android:layout_width="50dp"
+            android:layout_height="50dp"/>
+    </RelativeLayout>
+    <RelativeLayout
+        android:id="@+id/location_area2"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/shape_drone_bg_1"
+        android:paddingLeft="10dp"
+        android:paddingEnd="10dp">
+
+        <TextView
+            android:id="@+id/tv_location_device"
+            android:text="飞行设备"
+            android:textSize="15dp"
+            android:layout_marginLeft="5dp"
+            android:textColor="@color/uxsdk_centerpoint_blue"
+            android:gravity="center_vertical"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+        <ImageView
+            android:id="@+id/btn_location_qrc"
+            android:src="@drawable/ic_drone_bg_qrc"
+            android:layout_toRightOf="@id/tv_location_latAndlong"
+            android:layout_marginTop="10dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"/>
+
+        <TextView
+            android:id="@+id/tv_location_alt"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+
+            android:layout_below="@id/tv_location_device"
+            android:layout_marginStart="5dp"
+            android:layout_marginTop="5dp"
+            android:layout_marginEnd="5dp"
+            android:layout_marginBottom="5dp"
+            android:gravity="center_vertical"
+            android:text="ALT:0.0m"
+            android:textColor="@color/uxsdk_gray"
+            android:textSize="13dp" />
+
+        <TextView
+            android:id="@+id/tv_location_latAndlong"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+
+            android:layout_below="@id/tv_location_alt"
+            android:layout_marginStart="5dp"
+            android:layout_marginEnd="5dp"
+            android:layout_marginBottom="5dp"
+            android:gravity="center_vertical"
+            android:text="114514  N  114512  E"
+            android:textColor="@color/uxsdk_black"
+            android:textSize="16dp" />
+    </RelativeLayout>
+
+</RelativeLayout>

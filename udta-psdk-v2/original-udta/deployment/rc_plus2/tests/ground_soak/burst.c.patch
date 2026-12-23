@@ -1,0 +1,12 @@
+--- a/burst.c
++++ b/burst.c
+@@ -265,6 +265,9 @@
+         memcpy(packet, reply, sizeof(reply));
+         double send_started = clock_ms();
+         if (send_mop(peer, packet, (uint32_t)sizeof(reply) + length, chunk)) return;
++        if (operation == 5 || control)
++            printf("trace6 %u %" PRId64 " %.3f %.3f %.3f %u %d\n",
++                   operation, sequence, started, send_started, clock_ms(),length,status);
+         if ((operation == 1 || operation == 5) && status == 200 && (++preview_count % 12 == 1)) {
+             printf("mop_frame bytes=%u op=%u fetch_ms=%.2f send_ms=%.2f\n", length, operation,
+                    send_started - started, clock_ms() - send_started);

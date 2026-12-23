@@ -1,0 +1,16 @@
+build/
+*/build/
+.gradle/
+local.properties
+*.apk
+*.zip
+*.tar
+*.tar.gz
+*backup*/
+*.bak*
+voice_fast_backup_*
+track_photo_backup_*
+merge_backup_*
+det_backup/
+*.jks
+keystore.properties

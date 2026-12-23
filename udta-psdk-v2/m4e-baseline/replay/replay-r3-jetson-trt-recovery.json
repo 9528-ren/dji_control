@@ -1,0 +1,518 @@
+{
+  "board": true,
+  "full": [
+    {
+      "frame": 839,
+      "ms": 425.535,
+      "matched": true
+    },
+    {
+      "frame": 854,
+      "ms": 392.97,
+      "matched": true
+    },
+    {
+      "frame": 869,
+      "ms": 397.746,
+      "matched": true
+    },
+    {
+      "frame": 884,
+      "ms": 397.088,
+      "matched": true
+    },
+    {
+      "frame": 899,
+      "ms": 391.653,
+      "matched": true
+    },
+    {
+      "frame": 914,
+      "ms": 324.836,
+      "matched": true
+    },
+    {
+      "frame": 929,
+      "ms": 327.429,
+      "matched": true
+    },
+    {
+      "frame": 944,
+      "ms": 425.991,
+      "matched": true
+    },
+    {
+      "frame": 959,
+      "ms": 367.123,
+      "matched": true
+    },
+    {
+      "frame": 974,
+      "ms": 356.823,
+      "matched": true
+    },
+    {
+      "frame": 989,
+      "ms": 456.495,
+      "matched": true
+    },
+    {
+      "frame": 1004,
+      "ms": 399.601,
+      "matched": true
+    },
+    {
+      "frame": 1019,
+      "ms": 394.879,
+      "matched": true
+    },
+    {
+      "frame": 1034,
+      "ms": 295.785,
+      "matched": true
+    },
+    {
+      "frame": 1049,
+      "ms": 340.996,
+      "matched": true
+    },
+    {
+      "frame": 1064,
+      "ms": 299.906,
+      "matched": true
+    },
+    {
+      "frame": 1079,
+      "ms": 295.603,
+      "matched": true
+    },
+    {
+      "frame": 1094,
+      "ms": 298.604,
+      "matched": true
+    },
+    {
+      "frame": 1109,
+      "ms": 356.777,
+      "matched": true
+    },
+    {
+      "frame": 1124,
+      "ms": 293.54,
+      "matched": true
+    },
+    {
+      "frame": 1139,
+      "ms": 297.609,
+      "matched": true
+    },
+    {
+      "frame": 1154,
+      "ms": 291.296,
+      "matched": true
+    },
+    {
+      "frame": 1169,
+      "ms": 285.727,
+      "matched": true
+    },
+    {
+      "frame": 1184,
+      "ms": 432.185,
+      "matched": true
+    },
+    {
+      "frame": 1199,
+      "ms": 426.608,
+      "matched": true
+    },
+    {
+      "frame": 1214,
+      "ms": 292.787,
+      "matched": true
+    },
+    {
+      "frame": 1229,
+      "ms": 288.882,
+      "matched": true
+    },
+    {
+      "frame": 1244,
+      "ms": 284.929,
+      "matched": true
+    }
+  ],
+  "runs": [
+    {
+      "label": "recover_short",
+      "frames": [
+        {
+          "frame": 844,
+          "selected": 1,
+          "ms": 65.476,
+          "review_count": 0
+        },
+        {
+          "frame": 849,
+          "selected": 1,
+          "ms": 64.655,
+          "review_count": 0
+        },
+        {
+          "frame": 854,
+          "selected": 1,
+          "ms": 64.487,
+          "review_count": 0
+        },
+        {
+          "frame": 859,
+          "selected": 1,
+          "ms": 69.76,
+          "review_count": 0
+        },
+        {
+          "frame": 864,
+          "selected": 1,
+          "ms": 72.027,
+          "review_count": 0
+        },
+        {
+          "frame": 869,
+          "selected": 1,
+          "ms": 71.868,
+          "review_count": 0
+        },
+        {
+          "frame": 874,
+          "selected": 1,
+          "ms": 119.824,
+          "review_count": 0
+        },
+        {
+          "frame": 879,
+          "selected": 1,
+          "ms": 68.595,
+          "review_count": 0
+        },
+        {
+          "frame": 884,
+          "selected": 1,
+          "ms": 69.34,
+          "review_count": 0
+        },
+        {
+          "frame": 889,
+          "selected": 1,
+          "ms": 76.302,
+          "review_count": 0
+        },
+        {
+          "frame": 894,
+          "selected": 1,
+          "ms": 73.724,
+          "review_count": 0
+        },
+        {
+          "frame": 899,
+          "selected": 1,
+          "ms": 71.426,
+          "review_count": 0
+        },
+        {
+          "frame": 904,
+          "selected": 1,
+          "ms": 313.284,
+          "review_count": 0
+        },
+        {
+          "frame": 909,
+          "selected": 1,
+          "ms": 64.711,
+          "review_count": 0
+        },
+        {
+          "frame": 914,
+          "selected": 1,
+          "ms": 113.864,
+          "review_count": 0
+        },
+        {
+          "frame": 919,
+          "selected": 1,
+          "ms": 64.736,
+          "review_count": 0
+        },
+        {
+          "frame": 924,
+          "selected": 1,
+          "ms": 70.167,
+          "review_count": 0
+        },
+        {
+          "frame": 929,
+          "selected": 1,
+          "ms": 71.596,
+          "review_count": 0
+        },
+        {
+          "frame": 934,
+          "selected": 1,
+          "ms": 121.669,
+          "review_count": 0
+        },
+        {
+          "frame": 939,
+          "selected": 1,
+          "ms": 118.12,
+          "review_count": 0
+        },
+        {
+          "frame": 944,
+          "selected": 1,
+          "ms": 300.544,
+          "review_count": 0
+        },
+        {
+          "frame": 949,
+          "selected": 1,
+          "ms": 296.601,
+          "review_count": 0
+        },
+        {
+          "frame": 954,
+          "selected": 1,
+          "ms": 297.224,
+          "review_count": 0
+        },
+        {
+          "frame": 959,
+          "selected": 1,
+          "ms": 49.333,
+          "review_count": 0
+        },
+        {
+          "frame": 964,
+          "selected": 1,
+          "ms": 233.303,
+          "review_count": 0
+        },
+        {
+          "frame": 969,
+          "selected": 1,
+          "ms": 98.447,
+          "review_count": 0
+        },
+        {
+          "frame": 974,
+          "selected": 1,
+          "ms": 192.892,
+          "review_count": 0
+        },
+        {
+          "frame": 979,
+          "selected": 1,
+          "ms": 97.547,
+          "review_count": 0
+        },
+        {
+          "frame": 984,
+          "selected": 1,
+          "ms": 193.995,
+          "review_count": 0
+        },
+        {
+          "frame": 989,
+          "selected": 1,
+          "ms": 49.634,
+          "review_count": 0
+        },
+        {
+          "frame": 994,
+          "selected": 0,
+          "ms": 394.054,
+          "review_count": 1
+        },
+        {
+          "frame": 999,
+          "selected": 0,
+          "ms": 292.217,
+          "review_count": 1
+        },
+        {
+          "frame": 1004,
+          "selected": 0,
+          "ms": 399.856,
+          "review_count": 1
+        },
+        {
+          "frame": 1009,
+          "selected": 40,
+          "ms": 163.718,
+          "review_count": 0
+        }
+      ],
+      "review_frame": 1004,
+      "review_locked_frame": 1009,
+      "candidate_iou": 0.5025
+    },
+    {
+      "label": "recover_long",
+      "frames": [
+        {
+          "frame": 1054,
+          "selected": 1,
+          "ms": 64.615,
+          "review_count": 0
+        },
+        {
+          "frame": 1059,
+          "selected": 1,
+          "ms": 65.428,
+          "review_count": 0
+        },
+        {
+          "frame": 1064,
+          "selected": 1,
+          "ms": 64.528,
+          "review_count": 0
+        },
+        {
+          "frame": 1069,
+          "selected": 1,
+          "ms": 70.211,
+          "review_count": 0
+        },
+        {
+          "frame": 1074,
+          "selected": 1,
+          "ms": 73.498,
+          "review_count": 0
+        },
+        {
+          "frame": 1079,
+          "selected": 1,
+          "ms": 75.021,
+          "review_count": 0
+        },
+        {
+          "frame": 1084,
+          "selected": 1,
+          "ms": 69.074,
+          "review_count": 0
+        },
+        {
+          "frame": 1089,
+          "selected": 1,
+          "ms": 70.529,
+          "review_count": 0
+        },
+        {
+          "frame": 1094,
+          "selected": 1,
+          "ms": 70.406,
+          "review_count": 0
+        },
+        {
+          "frame": 1099,
+          "selected": 1,
+          "ms": 74.385,
+          "review_count": 0
+        },
+        {
+          "frame": 1104,
+          "selected": 1,
+          "ms": 70.693,
+          "review_count": 0
+        },
+        {
+          "frame": 1109,
+          "selected": 1,
+          "ms": 306.0,
+          "review_count": 0
+        },
+        {
+          "frame": 1114,
+          "selected": 1,
+          "ms": 296.979,
+          "review_count": 0
+        },
+        {
+          "frame": 1119,
+          "selected": 1,
+          "ms": 297.55,
+          "review_count": 0
+        },
+        {
+          "frame": 1124,
+          "selected": 1,
+          "ms": 279.907,
+          "review_count": 0
+        },
+        {
+          "frame": 1129,
+          "selected": 1,
+          "ms": 333.695,
+          "review_count": 0
+        },
+        {
+          "frame": 1134,
+          "selected": 1,
+          "ms": 281.308,
+          "review_count": 0
+        },
+        {
+          "frame": 1139,
+          "selected": 1,
+          "ms": 281.811,
+          "review_count": 0
+        },
+        {
+          "frame": 1144,
+          "selected": 1,
+          "ms": 280.617,
+          "review_count": 0
+        },
+        {
+          "frame": 1149,
+          "selected": 1,
+          "ms": 49.736,
+          "review_count": 0
+        },
+        {
+          "frame": 1154,
+          "selected": 1,
+          "ms": 49.423,
+          "review_count": 0
+        },
+        {
+          "frame": 1159,
+          "selected": 0,
+          "ms": 279.293,
+          "review_count": 1
+        },
+        {
+          "frame": 1164,
+          "selected": 0,
+          "ms": 284.857,
+          "review_count": 1
+        },
+        {
+          "frame": 1169,
+          "selected": 0,
+          "ms": 278.22,
+          "review_count": 1
+        },
+        {
+          "frame": 1174,
+          "selected": 45,
+          "ms": 67.421,
+          "review_count": 0
+        }
+      ],
+      "review_frame": 1169,
+      "review_locked_frame": 1174,
+      "candidate_iou": 0.7871
+    }
+  ],
+  "variant": "trt-recovery"
+}

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/uxsdk_240_dp"
+    android:layout_height="@dimen/uxsdk_291_dp"
+    android:background="@drawable/bg_toast"
+    android:orientation="vertical">
+
+    <include
+        android:id="@+id/layout_info_title"
+        layout="@layout/layout_info_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/dp_10" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="0.5dp"
+        android:layout_marginTop="@dimen/dp_10"
+        android:background="@color/color_878787" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="@dimen/dp_16"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/white_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="序号: " />
+
+            <TextView
+                android:id="@+id/tv_tongdao_alarm_no"
+                style="@style/white_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/white_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="告警事由：" />
+
+            <TextView
+                android:id="@+id/tv_tongdao_alarm_msg"
+                style="@style/white_mini"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="告警过近" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/iv_photo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginTop="@dimen/dp_10"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_no_photo" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="@dimen/dp_12"
+        android:background="@color/color_878787" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/uxsdk_45_dp"
+        android:elevation="4dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btn_last"
+            style="@style/color_cdd1d9_small"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="上一张"
+            android:textAlignment="center" />
+
+        <View
+            android:id="@+id/divider_vertical"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/color_45ffffff" />
+
+        <TextView
+            android:id="@+id/btn_next"
+            style="@style/white_f2f3f5_small"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="下一张"
+            android:textAlignment="center" />
+    </LinearLayout>
+
+</LinearLayout>

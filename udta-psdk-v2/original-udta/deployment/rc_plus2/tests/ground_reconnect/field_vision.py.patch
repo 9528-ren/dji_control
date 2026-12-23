@@ -1,0 +1,120 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -1,6 +1,7 @@
+ """Publish paired preview and detection metadata from a single perception pass."""
+ 
+ import argparse
++import zlib
+ from collections import deque
+ from dataclasses import dataclass, field
+ import hmac
+@@ -146,15 +147,21 @@
+ 
+ 
+ def previous_view(seed, box, history):
++    for scale in (.5,.75,1.):
++        view=pose_at_scale(seed,box,history,scale)
++        if view is not None:
++            return (*view,scale)
++
++def pose_at_scale(seed, box, history, factor):
+     """Find one earlier pose tied to the selection by the same original feature tracks."""
+     def gray(frame):
+-        return cv2.cvtColor(cv2.resize(frame,None,fx=.5,fy=.5),cv2.COLOR_BGR2GRAY)
++        return cv2.cvtColor(cv2.resize(frame,None,fx=factor,fy=factor),cv2.COLOR_BGR2GRAY)
+     def inside(points,b,margin):
+-        x,y,w,h=np.array(b)*.5
++        x,y,w,h=np.array(b)*factor
+         return ((points[:,0]>x+w*margin)&(points[:,0]<x+w*(1-margin))&
+                 (points[:,1]>y+h*.05)&(points[:,1]<y+h*.90))
+     if min(box[2:])<96:return
+-    x,y,w,h=np.array(box)*.5
++    x,y,w,h=np.array(box)*factor
+     prev=gray(seed)
+     mask=np.zeros_like(prev)
+     mask[int(y+.12*h):int(y+.78*h),int(x+.24*w):int(x+.76*w)]=255
+@@ -717,6 +724,7 @@
+         self.review_pins = deque(maxlen=4)
+         self.packet = None
+         self.preview_epoch = 0
++        self.last_clear = None
+         self.pending = None
+         self.audit = audit
+         self.mode = mode
+@@ -845,6 +853,21 @@
+         with self.condition:
+             return self.viewer is not None and monotonic() - self.viewer <= 4
+ 
++    def clear_once(self, request, epoch):
++        if type(request) is not int or type(epoch) is not int or request<=0 or epoch<0:
++            raise ValueError
++        with self.condition:
++            if self.last_clear==(request,epoch) and self.preview_epoch==epoch+1:
++                self.log("clear_duplicate",request=request,epoch=epoch)
++                return self.preview_epoch
++            if epoch!=self.preview_epoch or (self.last_clear and self.last_clear[0]==request):
++                self.log("clear_rejected",request=request,epoch=epoch)
++                return None
++            self.command("clear")
++            self.last_clear=(request,epoch)
++            self.log("clear_accepted",request=request,epoch=epoch)
++            return self.preview_epoch
++
+     def command(self, action, seq=None, item=None):
+         with self.condition:
+             if action != "clear":
+@@ -964,11 +987,16 @@
+             if not isinstance(data, dict):
+                 raise ValueError
+             if self.path == "/clear":
+-                ok = self.server.session.command("clear")
++                accepted=self.server.session.clear_once(data["request"],data["epoch"])
++                if accepted is None:
++                    self.reply(409)
++                    return
++                self.reply(200,str(accepted).encode())
+                 lane=getattr(self.server.session,"lane",None)
+                 if lane:
+                     with lane.source.condition:
+                         lane.source.condition.notify_all()
++                return
+             else:
+                 seq, item = data["seq"], data["id"]
+                 if type(seq) is not int or type(item) is not int:
+@@ -1037,10 +1065,12 @@
+                     view=prior_job.result()
+                     prior_job=None
+                     if selected and selected.track_id==owner and view is not None:
+-                        past,box,signature,age,count=view
++                        past,box,signature,age,count,scale=view
+                         features=target_features(past,box,self.tracker.feature_detector,"person")
+                         selected.previous_pose=(signature,features)
+-                        self.session.log("pose6",seq=self.base+index,track_id=owner,age=age,inliers=count)
++                        self.session.log("pose6",seq=self.base+index,track_id=owner,age=age,inliers=count,scale=scale)
++                    elif selected and selected.track_id==owner:
++                        self.session.log("missing_pose",seq=self.base+index,track_id=owner)
+                     view=past=None
+                 prediction=...
+                 t0=monotonic()
+@@ -1096,9 +1126,9 @@
+             if self.done or not self.last or self.last[0]<=self.watermark:
+                 return None
+             # On batch boundaries discard a stale sample only when the next one is imminent.
+-            if monotonic()-self.last[3]>.100 and monotonic()-self.last[6]>.045:
++            if monotonic()-self.last[3]>.080 and monotonic()-self.last[6]>.032:
+                 stale=self.last[0]
+-                self.cv.wait_for(lambda:self.done or self.last[0]>stale,timeout=.045)
++                self.cv.wait_for(lambda:self.done or self.last[0]>stale,timeout=.060)
+                 if self.done: return None
+             index,_,image,stamp,area,objects,end = self.last
+             self.watermark=index
+@@ -1114,7 +1144,8 @@
+             d['guard_seq']=guard[0]
+             d['guard_decoded_ns']=guard[3]["decoded_at_monotonic_ns"]
+             d['guard_count']=len(guard[3]["uav_proposals"])
+-        return json.dumps(d,separators=(',',':'),allow_nan=False).encode()
++        raw=json.dumps(d,separators=(',',':'),allow_nan=False).encode()
++        return zlib.compress(raw,1) if 400<len(raw)<32768 else raw
+ 
+     def close(self):
+         self.done=True

@@ -1,0 +1,16 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -1132,7 +1132,13 @@
+             # On batch boundaries discard a stale sample only when the next one is imminent.
+             if monotonic()-self.last[3]>.080 and monotonic()-self.last[6]>.032:
+                 stale=self.last[0]
++                # Keep the original age gate. If a newer input has already arrived
++                # allow its inference to finish, bounded by one additional 40 ms.
+                 self.cv.wait_for(lambda:self.done or self.last[0]>stale,timeout=.060)
++                if not self.done and self.last[0]==stale:
++                    latest=self.source.latest
++                    if latest is not None and latest[0]>stale:
++                        self.cv.wait_for(lambda:self.done or self.last[0]>stale,timeout=.040)
+                 if self.done: return None
+             index,_,image,stamp,area,objects,end = self.last
+             self.watermark=index

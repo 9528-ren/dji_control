@@ -1,0 +1,99 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -759,10 +759,11 @@
+             return self.viewer is not None and monotonic() - self.viewer <= 4
+ 
+     def command(self, action, seq=None, item=None):
+-        return False
+-
+-    def disabled_command(self, action, seq=None, item=None):
+         with self.condition:
++            if action != "clear":
++                if action!="select" or item is None or item<0: return False
++                if not any(k==seq and item<len(obs) and obs[item][0]=="person" for k,_,_,obs in self.history):
++                    return False
+             if action == "clear":
+                 self.preview_epoch += 1
+                 self.pending = (action, None, None)
+@@ -888,7 +889,8 @@
+ 
+ class PersonLane:
+     """Single-writer bounded mailbox for live idle tests only."""
+-    def __init__(self, session, source, models, base):
++    def __init__(self, session, source, models, base, tracker):
++        self.tracker=tracker
+         self.cv = Condition()
+         self.last = None
+         self.done = False
+@@ -912,7 +914,24 @@
+                 start = monotonic()
+                 image,area = clear_preview_padding(raw)
+                 objects = self.models.detect(image,"person")
++                cmd=self.session.consume()
++                epoch_id=self.session.preview_epoch
++                if cmd:
++                    action,seed,item=cmd
++                    if action=="clear":
++                        self.tracker.clear()
++                    else:
++                        self.tracker.start(seed,item[0],item[1],monotonic())
++                    self.session.log("selection_applied",action=action,seq=self.base+index)
++                locked=self.tracker.update(image,objects,monotonic())
+                 end = monotonic()
++                from functools import partial
++                jpeg=partial(encode_preview,image,640,77,False)
++                with self.session.condition:
++                    if self.session.pending is None and epoch_id==self.session.preview_epoch:
++                        self.session.publish(self.base+index,image,jpeg,objects,self.tracker,locked,
++                            (end-start)*1000,area,stamp,detector_scope="coco",detector_profile="r3_guard_border",
++                            diagnostics={"source_age_ms":round((end-stamp)*1000,2)})
+                 with self.cv:
+                     self.last = (index,epoch,image,stamp,area,objects,end)
+                     self.cv.notify_all()
+@@ -942,16 +961,17 @@
+             index,_,image,stamp,area,objects,end = self.last
+             self.watermark=index
+         now=monotonic()
+-        d=dict(ticket=ticket,served_ns=round(now*1e9),board_id=self.session.session_id,seq=index+self.base,
+-               decoded_at_monotonic_ns=round(stamp*1e9),source_age_ms=round((now-stamp)*1000,2),
+-               board_wait_ms=round((now-started)*1000,2),content_box=area,
+-               objects=[(kind,normalized(box,image),round(score,4)) for kind,box,score in objects])
+         with self.session.condition:
+             packet=self.session.packet
+-            if packet:
+-                guard=packet[3]
+-                d['guard']=dict(seq=guard['seq'],decoded_at_monotonic_ns=guard['decoded_at_monotonic_ns'],
+-                                proposals=guard['uav_proposals'],content_box=guard['content_box'])
++            if not packet or self.session.pending is not None or packet[0]!=self.base+index:
++                return None
++            d=dict(packet[3],ticket=ticket,served_ns=round(now*1e9),
++                   source_age_ms=round((now-stamp)*1000,2),board_wait_ms=round((now-started)*1000,2))
++        guard=self.session.guard_session.packet
++        if guard:
++            d['guard_seq']=guard[0]
++            d['guard_decoded_ns']=guard[3]["decoded_at_monotonic_ns"]
++            d['guard_count']=len(guard[3]["uav_proposals"])
+         return json.dumps(d,separators=(',',':'),allow_nan=False).encode()
+ 
+     def close(self):
+@@ -1085,11 +1105,18 @@
+         with subprocess.Popen([str(options.live_command)], stdout=subprocess.PIPE,
+                               start_new_session=True) as camera:
+             try:
+-                session.lane = PersonLane(session,LatestInput(options,camera),models,base)
++                # The guard and person paths share immutable input, never tracker state.
++                tracker.clear()
++                guard_session=Session(session.audit,session.mode)
++                guard_session.session_id=session.session_id
++                guard_session.log=lambda event,**kw: session.log("guard_frame" if event=="frame" else event,**kw)
++                session.guard_session=guard_session
++                session.lane = PersonLane(session,LatestInput(options,camera),models,base,tracker)
+                 try:
+-                    base = process_frames(options, session, models, tracker,session.lane, session.viewer_active, base)
++                    process_frames(options,guard_session,models,Tracking(runtime,.75),session.lane,session.viewer_active,base)
+                 finally:
+                     session.lane.close()
++                    if session.lane.last: base+=1+session.lane.last[0]
+                     session.lane=None
+             except TimeoutError as error:
+                 session.log("camera_timeout", detail=str(error))

@@ -1,0 +1,182 @@
+<resources>
+    <string-array name="string_array_default_live_video_resolution">
+        <item>1920 X 1080</item>
+        <item>1280 X 960</item>
+        <item>1280 X 720</item>
+        <item>960 X 720</item>
+        <item>960 X 540</item>
+        <item>720 X 540</item>
+        <item>480 X 360</item>
+    </string-array>
+
+
+    <string-array name="settings_list_seven_point_names">
+        <item>塔顶位置</item>
+        <item>塔头</item>
+        <item>塔全貌</item>
+        <item>左侧绝缘子横担</item>
+        <item>小号侧通道</item>
+        <item>右侧绝缘子横担</item>
+        <item>大号侧通道</item>
+        <item>变压器</item>
+        <item>隔离开关</item>
+        <item>柱上开关</item>
+        <item>跌落式熔断器</item>
+        <item>跌落式避雷器</item>
+    </string-array>
+
+    <string-array name="settings_list_six_point_names">
+        <item>塔头上侧</item>
+        <item>塔头右侧</item>
+        <item>塔头前侧</item>
+        <item>塔头左侧</item>
+        <item>塔头后侧</item>
+        <item>通道</item>
+        <item>变压器</item>
+        <item>隔离开关</item>
+        <item>柱上开关</item>
+        <item>跌落式熔断器</item>
+        <item>跌落式避雷器</item>
+    </string-array>
+
+    <string-array name="settings_list_shudian_point_names">
+        <item>塔全貌</item>
+        <item>塔头</item>
+        <item>塔身</item>
+        <item>塔基</item>
+        <item>塔号牌</item>
+        <item>横担侧挂点</item>
+        <item>导线侧挂点</item>
+        <item>小号侧通道</item>
+        <item>大号侧通道</item>
+        <item>地线</item>
+        <item>地线1</item>
+        <item>地线2</item>
+        <item>绝缘子</item>
+        <item>小号侧地线</item>
+        <item>大号侧地线</item>
+        <item>A相小号侧横担端挂点</item>
+        <item>A相小号侧绝缘子</item>
+        <item>A相小号侧导线端挂点</item>
+        <item>A相大号侧横担端挂点</item>
+        <item>A相大号侧绝缘子</item>
+        <item>A相大号侧导线端挂点</item>
+        <item>B相小号侧横担端挂点</item>
+        <item>B相小号侧绝缘子</item>
+        <item>B相小号侧导线端挂点</item>
+        <item>B相大号侧横担端挂点</item>
+        <item>B相大号侧绝缘子</item>
+        <item>B相大号侧导线端挂点</item>
+        <item>C相小号侧横担端挂点</item>
+        <item>C相小号侧绝缘子</item>
+        <item>C相小号侧导线端挂点</item>
+        <item>C相大号侧横担端挂点</item>
+        <item>C相大号侧绝缘子</item>
+        <item>C相大号侧导线端挂点</item>
+        <item>A相竖向横担端挂点</item>
+        <item>A相竖向绝缘子</item>
+        <item>A相竖向导线端挂点</item>
+        <item>B相竖向横担端挂点</item>
+        <item>B相竖向绝缘子</item>
+        <item>B相竖向导线端挂点</item>
+        <item>C相竖向横担端挂点</item>
+        <item>C相竖向绝缘子</item>
+        <item>C相竖向导线端挂点</item>
+        <item>A相横担端挂点</item>
+        <item>A相绝缘子</item>
+        <item>A相导线端挂点</item>
+        <item>B相横担端挂点</item>
+        <item>B相绝缘子</item>
+        <item>B相导线端挂点</item>
+        <item>C相横担端挂点</item>
+        <item>C相绝缘子</item>
+        <item>C相导线端挂点</item>
+        <item>左侧小号侧地线</item>
+        <item>左侧大号侧地线</item>
+        <item>右侧小号侧地线</item>
+        <item>右侧大号侧地线</item>
+    </string-array>
+
+
+    //直线
+    <string-array name="settings_list_shudian_zx_point_names">
+        <item>塔顶</item>
+        <item>地线</item>
+        <item>A相横担侧</item>
+        <item>A相绝缘子</item>
+        <item>A相导线侧</item>
+        <item>B相横担侧</item>
+        <item>B相绝缘子</item>
+        <item>B相导线侧</item>
+        <item>C相横担侧</item>
+        <item>C相绝缘子</item>
+        <item>C相导线侧</item>
+    </string-array>
+
+    //耐张无跳线
+    <string-array name="settings_list_shudian_nzwtx_point_names">
+        <item>塔顶</item>
+        <item>地线</item>
+        <item>A相小号侧横担侧</item>
+        <item>A相小号侧绝缘子</item>
+        <item>A相小号侧导线侧</item>
+        <item>A相大号侧横担侧</item>
+        <item>A相大号侧绝缘子</item>
+        <item>A相大号侧导线侧</item>
+        <item>B相小号侧横担侧</item>
+        <item>B相小号侧绝缘子</item>
+        <item>B相小号侧导线侧</item>
+        <item>B相大号侧横担侧</item>
+        <item>B相大号侧绝缘子</item>
+        <item>B相大号侧导线侧</item>
+        <item>C相小号侧横担侧</item>
+        <item>C相小号侧绝缘子</item>
+        <item>C相小号侧导线侧</item>
+        <item>C相大号侧横担侧</item>
+        <item>C相大号侧绝缘子</item>
+        <item>C相大号侧导线侧</item>
+    </string-array>
+
+    //耐张单跳线
+    <string-array name="settings_list_shudian_nzdtx_point_names">
+        <item>塔顶</item>
+        <item>地线</item>
+        <item>A相小号侧横担侧</item>
+        <item>A相小号侧绝缘子</item>
+        <item>A相小号侧导线侧</item>
+        <item>A相跳线横担侧</item>
+        <item>A相跳线绝缘子</item>
+        <item>A相跳线导线侧</item>
+        <item>A相大号侧横担侧</item>
+        <item>A相大号侧绝缘子</item>
+        <item>A相大号侧导线侧</item>
+        <item>B相小号侧横担侧</item>
+        <item>B相小号侧绝缘子</item>
+        <item>B相小号侧导线侧</item>
+        <item>B相跳线横担侧</item>
+        <item>B相跳线绝缘子</item>
+        <item>B相跳线导线侧</item>
+        <item>B相大号侧横担侧</item>
+        <item>B相大号侧绝缘子</item>
+        <item>B相大号侧导线侧</item>
+        <item>C相小号侧横担侧</item>
+        <item>C相小号侧绝缘子</item>
+        <item>C相小号侧导线侧</item>
+        <item>C相跳线横担侧</item>
+        <item>C相跳线绝缘子</item>
+        <item>C相跳线导线侧</item>
+        <item>C相大号侧横担侧</item>
+        <item>C相大号侧绝缘子</item>
+        <item>C相大号侧导线侧</item>
+    </string-array>
+
+    <string-array name="maicro_list_rtk_coordinates" translatable="false">
+        <item>WGS84</item>
+    </string-array>
+
+    <string-array name="maicro_list_rtk_service_type" translatable="false">
+        <item>自定义网络RTK</item>
+        <item>网络RTK(CMCC)</item>
+    </string-array>
+
+</resources>

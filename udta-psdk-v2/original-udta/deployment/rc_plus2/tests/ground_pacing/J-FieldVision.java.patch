@@ -1,0 +1,66 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -134,6 +134,29 @@
+     private String uncertainBoard="";
+     private long uncertainEpoch;
+     private String replayBoard="";
++    // Capture-only UI thread. Only resume a fresh lock from the same selection.
++    private JSONObject lastTracked, resumeFrom;
++    private boolean identityRejected;
++    private boolean allowReplayLock(JSONObject frame) {
++        if(identityRejected) return false;
++        if(resumeFrom!=null) {
++            boolean same=frame.has("track_id") && "person".equals(frame.optString("selected_kind"));
++            for(String key:new String[]{"board_id","track_id","selection_epoch","seed_seq","seed_item"})
++                same &= !resumeFrom.optString(key).isEmpty() && resumeFrom.optString(key).equals(frame.optString(key));
++            same &= frame.optLong("seq",-1)>resumeFrom.optLong("seq",Long.MAX_VALUE)
++                && frame.optLong("decoded_at_monotonic_ns",-1)>resumeFrom.optLong("decoded_at_monotonic_ns",Long.MAX_VALUE);
++            if(!same) {
++                identityRejected=true;
++                writeLog("identity_rejected",detail("seq",frame.optLong("seq",-1)));
++                return false;
++            }
++            if(!"tracking".equals(frame.optString("state")) || !frame.has("locked")) return false;
++            writeLog("identity_resumed",detail("seq",frame.optLong("seq",-1)));
++            resumeFrom=null;
++        }
++        lastTracked=frame.has("track_id") ? frame : null;
++        return true;
++    }
+     private long replayEpoch=-1;
+     private final Runnable replayTimeout=this::expireReplay;
+     private void expireReplay(){
+@@ -1425,6 +1448,11 @@
+                         preview.postDelayed(replayTimeout,600L);
+                         replayBoard=frame.optString("board_id");
+                         replayEpoch=frame.optLong("selection_epoch",-1);
++                        if(!clearUnconfirmed && !allowReplayLock(frame)){
++                            preview.updateNative(null,0);
++                            status.setText(identityRejected ? "目标身份变化，请解除后重新点选" : "连接已恢复，等待原目标确认");
++                            return;
++                        }
+                         if(uncertainSeq>=0 && !clearUnconfirmed) {
+                             if(frame.has("track_id") && !uncertainBoard.isEmpty() && uncertainBoard.equals(replayBoard)
+                                && uncertainEpoch==replayEpoch && uncertainSeq==frame.optLong("seed_seq",-1)
+@@ -1504,6 +1532,10 @@
+         runOnUiThread(() -> {
+             if (connection != generation) return;
+             status.setText(message);
++            if(clear && groundSurface!=null && !clearUnconfirmed && lastTracked!=null && resumeFrom==null) {
++                resumeFrom=lastTracked;
++                writeLog("identity_wait",detail("seq",lastTracked.optLong("seq",-1)));
++            }
+             boolean keepFollowing = clear && followingFlight();
+             if (keepFollowing) {
+                 radio.observeUavFlight(null, null, 0, 0);
+@@ -1547,7 +1579,9 @@
+         if(groundSurface!=null && (clearUnconfirmed || uncertainSeq>=0) && !"clear".equals(action)) return;
+         final long expected=replayEpoch+1;
+         final String boardAtTap=replayBoard;
+-        if("clear".equals(action)) uncertainSeq=-1;
++        if("clear".equals(action)) {
++            uncertainSeq=-1; lastTracked=resumeFrom=null; identityRejected=false;
++        }
+         awaitingSelection = true;
+         if(groundSurface!=null && "clear".equals(action)) clearUnconfirmed=true;
+         groundEpoch++;

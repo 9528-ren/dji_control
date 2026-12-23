@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".ui.activity.LaunchActivity">
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:src="@mipmap/bg_launch"
+        android:scaleType="centerCrop"
+        android:foreground="#44000000"/>
+
+    <LinearLayout
+        android:layout_width="250dp"
+        android:layout_height="35dp"
+        android:layout_margin="25dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:adjustViewBounds="true"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/login_frame" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_margin="2dp"
+            android:background="#80FFFFFF" />
+
+        <ImageView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:adjustViewBounds="true"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/login_group" />
+    </LinearLayout>
+
+    <ImageView
+        android:layout_width="280dp"
+        android:layout_height="wrap_content"
+        android:layout_centerVertical="true"
+        android:src="@mipmap/slogan_white"
+        android:scaleType="fitCenter"
+        android:layout_marginStart="80dp"/>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_marginTop="30dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="用户登录"
+            android:textSize="28sp"
+            android:textColor="@color/white"
+            android:textStyle="bold"
+            android:layout_marginBottom="24dp"/>
+
+        <RelativeLayout
+            android:layout_width="wrap_content"
+            android:layout_height="65dp">
+
+            <TextView
+                style="@style/color_D8EBFF_medium"
+                android:layout_width="80dp"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="6dp"
+                android:text="用户名: " />
+
+            <EditText
+                android:id="@+id/et_login_userName"
+                style="@style/white_medium"
+                android:layout_width="280dp"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:imeOptions="actionNext"
+                android:paddingStart="80dp"
+                android:singleLine="true"
+                android:textAlignment="textStart"
+                android:theme="@style/LauncherEditTextStyle" />
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:layout_width="wrap_content"
+            android:layout_height="65dp"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/color_D8EBFF_medium"
+                android:layout_width="80dp"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="6dp"
+                android:text="密码: " />
+
+            <EditText
+                android:id="@+id/et_login_passWord"
+                style="@style/white_medium"
+                android:layout_width="280dp"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:imeOptions="actionNext"
+                android:inputType="textPassword"
+                android:paddingStart="80dp"
+                android:textAlignment="textStart"
+                android:textColorHint="@color/color_c7c7c7"
+                android:theme="@style/LauncherEditTextStyle" />
+
+            <TextView
+                android:id="@+id/tv_password_forget"
+                style="@style/white_small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="8dp"
+                android:layout_toEndOf="@id/et_login_passWord"
+                android:text=" 忘记密码?"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/image_show"
+                android:layout_width="46dp"
+                android:layout_height="match_parent"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="8dp"
+                android:layout_toEndOf="@id/et_login_passWord"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="16dp"
+                android:src="@drawable/bg_showpwd_selected" />
+        </RelativeLayout>
+
+        <RelativeLayout
+            android:id="@+id/rl_login_verify_code"
+            android:layout_width="wrap_content"
+            android:layout_height="65dp"
+            android:visibility="gone"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/color_D8EBFF_medium"
+                android:layout_width="80dp"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="4dp"
+                android:text="验证码: " />
+
+            <EditText
+                android:id="@+id/et_login_code"
+                style="@style/white_medium"
+                android:layout_width="280dp"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:imeOptions="actionDone"
+                android:inputType="text"
+                android:paddingStart="80dp"
+                android:textAlignment="textStart"
+                android:textColorHint="@color/color_c7c7c7"
+                android:theme="@style/LauncherEditTextStyle" />
+
+            <ImageView
+                android:id="@+id/iv_login_code"
+                android:layout_width="120dp"
+                android:layout_height="52dp"
+                android:layout_centerVertical="true"
+                android:layout_marginStart="6dp"
+                android:layout_toEndOf="@id/et_login_code"
+                android:scaleType="fitXY" />
+        </RelativeLayout>
+
+        <TextView
+            style="@style/color_cdd1d9_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="场景"
+            android:visibility="gone"/>
+
+        <com.airia.drone.ui.view.ChooseSceneView
+            android:id="@+id/rv_select_scene"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/dp_10"
+            android:visibility="gone"/>
+
+        <CheckBox
+            android:id="@+id/cb_default_login"
+            style="@style/white_small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="记住我" />
+
+        <Button
+            android:id="@+id/btn_login"
+            style="@style/white_medium_bold"
+            android:layout_width="320dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_radius_3dp_99accent"
+            android:text="@string/login"
+            android:layout_marginTop="28dp"/>
+
+        <TextView
+            android:id="@+id/tv_app_version"
+            style="@style/color_cdd1d9_mini"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="V" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_change_setting"
+        style="@style/color_cdd1d9_mini"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_alignParentBottom="true"
+        android:layout_margin="20dp"
+        android:text=" 修改配置?" />
+
+        <Button
+            android:id="@+id/tv_login_pc_convert"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:backgroundTint="@android:color/transparent"
+            android:padding="20dp"
+            android:layout_alignParentStart="true"
+            android:layout_alignParentBottom="true"
+            android:layout_margin="@dimen/uxsdk_20_dp"
+            android:text="点云转换"
+            android:visibility="visible" />
+
+        <Button
+            android:id="@+id/tv_login_pc_test"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:backgroundTint="@android:color/transparent"
+            android:padding="20dp"
+            android:layout_alignParentStart="true"
+            android:layout_alignParentBottom="true"
+            android:layout_marginStart="@dimen/uxsdk_20_dp"
+            android:layout_marginBottom="@dimen/uxsdk_70_dp"
+            android:text="点云预览"
+            android:visibility="visible" />
+
+        <!-- <FrameLayout
+            android:layout_height="match_parent"
+            android:layout_width="match_parent"
+            android:id="@+id/test_container"/> -->
+</RelativeLayout>

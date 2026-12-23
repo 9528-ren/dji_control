@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_toast"
+    android:gravity="center"
+    android:paddingStart="@dimen/dp_10"
+    android:paddingTop="@dimen/dp_10"
+    android:paddingEnd="@dimen/dp_10"
+    android:paddingBottom="@dimen/dp_10">
+
+    <TextView
+        android:id="@+id/toast_msg"
+        style="@style/white_small"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="进入安全高度调整阶段" />
+</FrameLayout>

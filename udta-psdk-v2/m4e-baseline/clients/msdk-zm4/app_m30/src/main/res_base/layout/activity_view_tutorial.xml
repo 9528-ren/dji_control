@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <com.airia.drone.ui.view.base.checkable.CheckableLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:checkableMultiChoice="false"
+            android:padding="8dp">
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="配电"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="输电"
+                android:layout_marginStart="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="变电"
+                android:layout_marginStart="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="风电"
+                android:layout_marginStart="10dp"/>
+        </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+        <com.airia.drone.ui.view.base.checkable.CheckableLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:checkableMultiChoice="true"
+            app:darkMode="true"
+            app:checkableOrientation="vertical"
+            android:padding="8dp"
+            android:background="@color/black">
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="配电"
+                android:layout_marginTop="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="输电"
+                android:layout_marginTop="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="变电"
+                android:layout_marginTop="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableItemWidget
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:checkableItemTitle="风电"
+                android:layout_marginTop="10dp"/>
+        </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+        <com.airia.drone.ui.view.base.DividerView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="10dp"/>
+
+        <com.airia.drone.ui.view.base.checkable.CheckableLayout
+            android:id="@+id/view_tutorial_cl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="8dp"/>
+
+        <com.airia.drone.ui.view.base.DividerView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"/>
+
+        <com.airia.drone.ui.view.base.set.SettingCheckWidget
+            android:id="@+id/view_tutorial_sc"
+            android:layout_width="300dp"
+            android:layout_height="52dp"
+            app:settingCheckStyle="toggle"
+            app:settingCheckTitle="同步设置"
+            android:layout_marginTop="20dp"/>
+
+        <com.airia.drone.ui.view.base.set.SettingCheckWidget
+            android:id="@+id/view_tutorial_sc1"
+            android:layout_width="300dp"
+            android:layout_height="52dp"
+            app:settingCheckStyle="checkbox"
+            app:settingCheckTitle="异步设置"
+            app:darkMode="true"
+            android:background="@color/black"
+            android:layout_marginTop="20dp"/>
+
+        <com.airia.drone.ui.view.base.set.SettingCheckWidget
+            android:layout_width="300dp"
+            android:layout_height="52dp"
+            app:settingCheckStyle="radio"
+            app:settingCheckTitle="test"
+            app:darkMode="false"
+            android:layout_marginTop="20dp"/>
+
+        <com.airia.drone.ui.view.base.checkable.CheckableLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:checkableMultiChoice="false"
+            app:darkMode="false"
+            android:layout_marginTop="20dp">
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="前"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="后前"
+                android:layout_marginStart="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="左前侧"
+                android:layout_marginStart="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="左右开工"
+                android:layout_marginStart="10dp"/>
+        </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+        <com.airia.drone.ui.view.base.checkable.CheckableLayout
+            android:id="@+id/view_tutorial_cl1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:checkableMultiChoice="true"
+            app:darkMode="true"
+            android:background="@color/black"
+            android:layout_marginTop="20dp">
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="前"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="后前"
+                android:layout_marginStart="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="左前侧"
+                android:layout_marginStart="10dp"/>
+
+            <com.airia.drone.ui.view.base.checkable.CheckableTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="左右开工"
+                android:layout_marginStart="10dp"/>
+        </com.airia.drone.ui.view.base.checkable.CheckableLayout>
+
+        <com.airia.drone.ui.view.base.StepAdjustTextWidget
+            android:id="@+id/view_tutorial_sat"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@color/black"
+            android:layout_marginTop="10dp"/>
+
+        <com.airia.drone.ui.view.base.StepAdjustTextWidget
+            android:id="@+id/view_tutorial_sat1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@color/black"
+            android:layout_marginTop="10dp"/>
+
+        <com.airia.drone.ui.view.base.StepAdjustProgressWidget
+            android:layout_width="400dp"
+            android:layout_height="wrap_content"
+            app:stepAdjustProgressTitle="安全高度（m）："
+            app:stepAdjustProgressMin="10"
+            app:stepAdjustProgressMax="20"
+            app:stepAdjustProgressStep="0.1"
+            app:stepAdjustProgressAccuracy="1"
+            app:stepAdjustProgressData="12.1"
+            android:layout_marginTop="20dp"/>
+
+        <com.airia.drone.ui.view.base.StepAdjustProgressWidget
+            android:layout_width="400dp"
+            android:layout_height="wrap_content"
+            app:stepAdjustProgressTitle="安全高度（m）："
+            app:stepAdjustProgressMin="10"
+            app:stepAdjustProgressMax="20"
+            app:stepAdjustProgressStep="0.1"
+            app:stepAdjustProgressAccuracy="1"
+            app:stepAdjustProgressData="12.1"
+            app:darkMode="true"
+            android:layout_marginTop="20dp"
+            android:background="@color/black"/>
+    </LinearLayout>
+</ScrollView>

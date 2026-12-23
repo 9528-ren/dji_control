@@ -1,0 +1,8 @@
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR aarch64)
+set(CMAKE_C_COMPILER aarch64-linux-gnu-gcc)
+set(CMAKE_CXX_COMPILER aarch64-linux-gnu-g++)
+find_program(UDTA_QEMU qemu-aarch64-static)
+if(UDTA_QEMU AND EXISTS "/usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1")
+    set(CMAKE_CROSSCOMPILING_EMULATOR "${UDTA_QEMU};-L;/usr/aarch64-linux-gnu")
+endif()

@@ -1,0 +1,70 @@
+--- a/FieldVision.java
++++ b/FieldVision.java
+@@ -129,9 +129,15 @@
+     private TextureView nativeVideo;
+     private android.view.SurfaceView groundSurface;
+     private volatile boolean clearUnconfirmed;
++    private long uncertainSeq=-1;
++    private int uncertainItem=-1;
++    private String uncertainBoard="";
++    private long uncertainEpoch;
++    private String replayBoard="";
++    private long replayEpoch=-1;
+     private final Runnable replayTimeout=this::expireReplay;
+     private void expireReplay(){
+-        if(groundSurface==null || !foreground || awaitingSelection || clearUnconfirmed)return;
++        if(groundSurface==null || !foreground || awaitingSelection || clearUnconfirmed || uncertainSeq>=0)return;
+         preview.updateNative(null,0);
+         status.setText("观测已停更 · 等待新帧");
+         writeLog("ground_expired",null);
+@@ -1415,7 +1421,22 @@
+                             writeLog("ground_stale",detail("seq",frame.optLong("seq",-1)));
+                             return;
+                         }
+-                        preview.postDelayed(replayTimeout,Math.max(1L,(long)Math.ceil(400-age)));
++                        // Box expiry remains 400ms. Debounce the text warning independently.
++                        preview.postDelayed(replayTimeout,600L);
++                        replayBoard=frame.optString("board_id");
++                        replayEpoch=frame.optLong("selection_epoch",-1);
++                        if(uncertainSeq>=0 && !clearUnconfirmed) {
++                            if(frame.has("track_id") && !uncertainBoard.isEmpty() && uncertainBoard.equals(replayBoard)
++                               && uncertainEpoch==replayEpoch && uncertainSeq==frame.optLong("seed_seq",-1)
++                               && uncertainItem==frame.optInt("seed_item",-1)){
++                                writeLog("select_observed",detail("seq",uncertainSeq));
++                                uncertainSeq=-1;
++                            } else {
++                                preview.updateNative(null,0);
++                                status.setText("点选未确认，请先解除锁定");
++                                return;
++                            }
++                        }
+                         if(clearUnconfirmed && !frame.has("track_id") && "idle".equals(frame.optString("state")))
+                             clearUnconfirmed=false;
+                         preview.updateNative(ok && !clearUnconfirmed ? frame : null,age);
+@@ -1523,7 +1544,10 @@
+         int generation = connection;
+         String base = address;
+         String key = token;
+-        if(groundSurface!=null && clearUnconfirmed && !"clear".equals(action)) return;
++        if(groundSurface!=null && (clearUnconfirmed || uncertainSeq>=0) && !"clear".equals(action)) return;
++        final long expected=replayEpoch+1;
++        final String boardAtTap=replayBoard;
++        if("clear".equals(action)) uncertainSeq=-1;
+         awaitingSelection = true;
+         if(groundSurface!=null && "clear".equals(action)) clearUnconfirmed=true;
+         groundEpoch++;
+@@ -1564,6 +1588,14 @@
+                         "画面已更新，请重新点选目标", android.widget.Toast.LENGTH_SHORT).show();
+                 });
+             } catch (Exception failure) {
++                if(groundSurface!=null && "select".equals(action)) runOnUiThread(()->{
++                    if(generation==connection){
++                        uncertainSeq=body.optLong("seq",-1);
++                        uncertainItem=body.optInt("id",-1);
++                        uncertainEpoch=expected;
++                        uncertainBoard=boardAtTap;
++                    }
++                });
+                 writeLog(action + "_error", detail("type", failure.getClass().getSimpleName()));
+             } finally {
+                 if (request != null) request.disconnect();

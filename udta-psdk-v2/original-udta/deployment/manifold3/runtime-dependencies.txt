@@ -1,0 +1,17 @@
+# Dependency reference. Resolve target wheels after checking JetPack and Python ABI.
+# Supply torch and torchvision as a matched CUDA-enabled aarch64 pair first.
+# OpenCV must provide a video backend for input and output MP4.
+# Choose NumPy 1.x compatible with target Python and its torch wheel.
+numpy<2
+opencv-python==4.10.0.84
+ultralytics==8.4.215
+timm==0.9.16
+easydict==1.14
+einops==0.8.2
+yacs==0.1.8
+jpeg4py==0.1.4
+lmdb
+pandas
+visdom
+tensorboardX==2.6.2.2
+PyYAML

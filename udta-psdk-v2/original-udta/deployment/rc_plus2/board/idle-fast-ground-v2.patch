@@ -1,0 +1,134 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -630,6 +630,7 @@
+         self.review_history = deque(maxlen=16)
+         self.review_pins = deque(maxlen=4)
+         self.packet = None
++        self.preview_epoch = 0
+         self.pending = None
+         self.audit = audit
+         self.mode = mode
+@@ -647,7 +648,7 @@
+                 proposals=(), control_profile=None):
+         data = dict(seq=index, mode=self.mode, state=tracking.state, count=len(objects),
+                     compute_ms=round(compute_ms, 2),
+-                    source_size=[image.shape[1], image.shape[0]], jpeg_bytes=len(jpeg),
++                    source_size=[image.shape[1], image.shape[0]], jpeg_bytes=0 if callable(jpeg) else len(jpeg),
+                     content_box=content_box, detector_scope=detector_scope,
+                     objects=[dict(id=i, kind=kind, box=normalized(box, image), score=round(score, 4))
+                              for i, (kind, box, score) in enumerate(objects)])
+@@ -676,7 +677,7 @@
+             self.history.append((index, now, image, objects))
+             self.proposal_history.append((index,now,image,proposals))
+             self.review_history.append((index,now,image,data,captured_at))
+-            self.packet = (index, now, struct.pack(">I", len(header)) + header + jpeg,
++            self.packet = (index, now, jpeg,
+                            data, captured_at)
+             self.condition.notify_all()
+         self.log("frame", **data, diagnostics=diagnostics)
+@@ -717,22 +718,31 @@
+                     header=json.dumps(data,separators=(",",":"),allow_nan=False).encode()
+                     return header if metadata_only else struct.pack(">I",len(header))+header+jpeg.tobytes()
+                 return None
+-            if self.condition.wait_for(ready, timeout=0.8):
+-                now = monotonic()
+-                data = dict(self.packet[3],
+-                            source_age_ms=round((now - self.packet[4]) * 1000, 2),
+-                            publication_age_ms=round((now-self.packet[1])*1000,2),
+-                            fresh_result_requested=self.packet[3].get('control_profile')=='uav_roi_v1',
+-                            board_wait_ms=round((now - requested_at) * 1000, 2))
+-                header = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+-                if metadata_only:
+-                    return header
+-                # Rebuild only the header: JPEG stays paired with its detections.
+-                # Long-lens preview needs the same freshness evidence as metadata.
+-                packet = self.packet[2]
+-                original_header_size = struct.unpack(">I", packet[:4])[0]
+-                return struct.pack(">I", len(header)) + header + packet[4 + original_header_size:]
+-        return None
++            if not self.condition.wait_for(ready, timeout=0.8):
++                return None
++            _, published, jpeg, original, captured = self.packet
++            epoch = self.preview_epoch
++
++        # Bind pixels and metadata to the same publication. Compression must
++        # never hold the condition needed by the detector or metadata readers.
++        data = dict(original)
++        if not metadata_only and callable(jpeg):
++            started = monotonic()
++            jpeg, size, quality = jpeg()
++            with self.condition:
++                if epoch != self.preview_epoch:
++                    return None
++            data.update(jpeg_bytes=len(jpeg), jpeg_size=size, jpeg_quality=quality,
++                        jpeg_encode_ms=round((monotonic()-started)*1000, 2))
++        now = monotonic()
++        data.update(source_age_ms=round((now-captured)*1000, 2),
++                    publication_age_ms=round((now-published)*1000, 2),
++                    fresh_result_requested=original.get("control_profile")=="uav_roi_v1",
++                    board_wait_ms=round((now-requested_at)*1000, 2))
++        header = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
++        if metadata_only:
++            return header
++        return struct.pack(">I", len(header)) + header + jpeg
+ 
+     def wait_for_viewer(self):
+         with self.condition:
+@@ -745,6 +755,7 @@
+     def command(self, action, seq=None, item=None):
+         with self.condition:
+             if action == "clear":
++                self.preview_epoch += 1
+                 self.pending = (action, None, None)
+                 self.log("clear_request")
+                 return True
+@@ -757,6 +768,7 @@
+                         continue
+                     age=monotonic()-stamp
+                     if 0<=age<=8. and 0<=index<len(proposals) and proposals[index][0]=="uav":
++                        self.preview_epoch += 1
+                         self.pending=(action,image,proposals[index])
+                         self.log("manual_uav_confirmation",seq=seq,proposal=index,
+                                  reference_published_age_ms=round(age*1000,2))
+@@ -771,6 +783,7 @@
+                 if 0 <= age <= SELECTION_REFERENCE_MAX_AGE_S and 0 <= item < len(objects):
+                     # This image is an appearance reference for a manual selection.
+                     # Movement still requires a freshly verified tracking result.
++                    self.preview_epoch += 1
+                     self.pending = (action, image, objects[item])
+                     self.log("selection_request", seq=seq, item=item, kind=objects[item][0],
+                              reference_published_age_ms=round(age * 1000, 2))
+@@ -790,6 +803,7 @@
+ 
+     def reset(self):
+         with self.condition:
++            self.preview_epoch += 1
+             self.packet = None
+             self.pending = None
+             self.history.clear()
+@@ -1111,6 +1125,9 @@
+                 verified,verification=guard.verify_candidates(image,content_box,boxes)
+                 qualified=acquisition.update(models.boxes([b+[0] for b in verified],image,"uav"),people,monotonic())
+                 diagnostics["public_verification"]=verification
++                # Rejected proposals must not starve the fresh person path.
++                if not qualified:
++                    quick_left=3
+             objects = people + qualified
+             diagnostics.update(guard_trace, uav_xyxy_score=boxes, guard_skipped_for_person=person_selected,
+                                person_ms=round((person_done-detection_at)*1000, 2),
+@@ -1152,12 +1169,9 @@
+         if tracker.state != previous_state or tracker.association_reason == "fast_uav_verified":
+             session.log("association_transition", seq=base + index, previous=previous_state,
+                         state=tracker.state, reason=tracker.association_reason)
+-        jpeg_at = monotonic()
+-        encoded, jpeg_size, jpeg_quality = encode_preview(image, options.preview_width,
+-                                                          options.preview_quality, uav_selected)
+-        diagnostics["jpeg_ms"] = round((monotonic()-jpeg_at)*1000, 2)
+-        diagnostics["jpeg_size"] = jpeg_size
+-        diagnostics["jpeg_quality"] = jpeg_quality
++        from functools import partial
++        encoded = partial(encode_preview, image, options.preview_width, options.preview_quality, uav_selected)
++        diagnostics["jpeg_deferred"] = True
+         session.publish(base + index, image, encoded, objects, tracker, locked, compute_ms,
+                         content_box, captured_at,
+                         detector_scope=scope, detector_profile=profile, diagnostics=diagnostics,

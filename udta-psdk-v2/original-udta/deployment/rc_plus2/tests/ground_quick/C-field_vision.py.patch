@@ -1,0 +1,14 @@
+--- a/field_vision.py
++++ b/field_vision.py
+@@ -1130,9 +1130,9 @@
+             if self.done or not self.last or self.last[0]<=self.watermark:
+                 return None
+             # On batch boundaries discard a stale sample only when the next one is imminent.
+-            if monotonic()-self.last[3]>.080 and monotonic()-self.last[6]>.032:
++            if monotonic()-self.last[3]>.065 and monotonic()-self.last[6]>.018:
+                 stale=self.last[0]
+-                self.cv.wait_for(lambda:self.done or self.last[0]>stale,timeout=.060)
++                self.cv.wait_for(lambda:self.done or self.last[0]>stale,timeout=.075)
+                 if self.done: return None
+             index,_,image,stamp,area,objects,end = self.last
+             self.watermark=index
