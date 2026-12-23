@@ -108,7 +108,7 @@ class TestPlanner(unittest.TestCase):
         self.assertEqual(transport.call_count,2)
         payload=json.loads(transport.call_args.args[0].data)
         self.assertFalse(payload['chat_template_kwargs']['enable_thinking'])
-        self.assertIn('13个技能',payload['messages'][0]['content'])
+        self.assertEqual(payload['messages'][0]['content'],planner.system_prompt())
         self.assertIn('schema',payload['response_format'])
 
     def test_invalid_model_reply_is_not_retried_or_replaced_with_rules(self):
@@ -137,6 +137,34 @@ class TestPlanner(unittest.TestCase):
             with patch('skill.planner.urlopen',side_effect=[io.BytesIO(json.dumps(v).encode()) for v in (models,props)]) as transport:
                 self.assertFalse(Planner(settings).health()['ready'])
                 self.assertEqual(transport.call_count,2)
+
+    def test_intent_disambiguation_and_unsupported_requests(self):
+        from skill.planner import INTENT_WORDS, explicitly_requested
+        def req(text):
+            return {n for n in INTENT_WORDS if explicitly_requested(n, text)}
+        self.assertNotIn('person_follow', req('让2号机停止跟踪'))
+        self.assertNotIn('directional_recon', req('让3号机结束侦察'))
+        self.assertNotIn('person_follow', req('取消3号机的人员跟踪'))
+        self.assertNotIn('directional_recon', req('中止1号机定向侦察'))
+        self.assertIn('person_follow', req('1号机停止跟踪，然后开始跟踪目标3'))
+        self.assertEqual(req('让1号机切换前后队形'), {'formation_front'})
+        self.assertEqual(req('以2号机为基准进行前后编队'), {'formation'})
+        self.assertIn('formation', req('三机以1号为基准组成上下编队'))
+        self.assertEqual(req('让2号机在1号机左侧伴飞4米'), {'escort'})
+        self.assertEqual(req('让3号机朝向正东'), {'rotate'})
+        self.assertEqual(req('让1号机面向正南'), {'rotate'})
+        self.assertEqual(req('让2号机朝向西北方向'), {'rotate'})
+        self.assertEqual(req('把2号机云台向下转30度'), set())
+        planner = Planner()
+        with patch.object(planner, 'health', return_value={'ready': True, 'model': 'fixture'}):
+            with self.assertRaises(SkillError) as err:
+                planner.plan('让4号机起飞', [1])
+            self.assertEqual(err.exception.code, 'invalid_aircraft')
+        response = {'choices': [{'finish_reason': 'stop', 'message': {'content': '{"steps":[]}'}}]}
+        for text in ('给1号机拍一张照片', '1号机现在电量是多少'):
+            with patch.object(planner, 'health', return_value={'ready': True, 'model': 'fixture'}), patch(
+                    'skill.planner.urlopen', side_effect=[io.BytesIO(b'{"tokens":[1,2]}'), io.BytesIO(json.dumps(response).encode())]):
+                self.assertEqual(planner.plan(text, [1])['steps'], [])
 
 
 class StageDevice(FakeController):

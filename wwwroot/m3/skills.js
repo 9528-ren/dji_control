@@ -275,9 +275,10 @@
   async function modelStatus(){
     try{
       const response=await fetch('/api/skills/model-status');const result=await response.json();
-      el('skillModel').textContent=result.ready?'Qwen3-1.7B-v9 就绪':'Qwen未就绪';
+      const label=result.model_label||result.model||'Qwen';
+      el('skillModel').textContent=result.ready?`${label} 就绪`:'Qwen未就绪';
       el('skillModel').className='badge '+(result.ready?'live':'dead');
-      el('skillModel').title=result.ready?'原Q8_0权重已核验，思考关闭':result.error||'请检查模型服务';
+      el('skillModel').title=result.ready?`${label} Q8_0权重已核验，思考关闭${result.prompt_file?' · Prompt: '+result.prompt_file:''}`:result.error||'请检查模型服务';
     }catch(_){el('skillModel').textContent='模型服务不可用';}
   }
   void modelStatus();setInterval(modelStatus,15000);

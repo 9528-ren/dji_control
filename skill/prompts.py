@@ -14,6 +14,18 @@ def execution_prompt():
     return SWARM_BASIC_PROMPT + '\n' + _load_prompt('skill-system.txt')
 
 
+def load_system_prompt(filename=None):
+    """Load a configured prompt file under prompts/, falling back to execution_prompt()."""
+    if not filename:
+        return execution_prompt()
+    project_root = _PROMPT_ROOT.parent.resolve()
+    target = Path(filename)
+    path = (target if target.is_absolute() else project_root / target).resolve()
+    if not path.is_relative_to(_PROMPT_ROOT.resolve()) or not path.is_file():
+        raise ValueError(f'Invalid system_prompt_file: {filename}')
+    return path.read_text(encoding="utf-8").strip()
+
+
 from .visual_catalog import SKILLS as VISUAL_SKILL_SPECS
 from .preset_catalog import planner_prompt as preset_planner_prompt
 

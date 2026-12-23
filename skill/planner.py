@@ -14,7 +14,7 @@ from .catalog import valid_catalog_call
 from .command_params import valid_params
 from .fleet_runtime import valid_group
 from .preset_catalog import SKILLS as PRESETS
-from .prompts import execution_prompt
+from .prompts import load_system_prompt
 from .registry import EXECUTABLE_ACTIONS, execution_schema
 from .swarm import escort_group
 from .upstream import SkillError
@@ -27,23 +27,26 @@ INTENT_WORDS = {
     'directional_recon': r'侦察|侦查|搜索|寻找|找人|DIRECTIONAL_RECON',
     'visual_stop': r'停止|结束(?!编队|队形|伴飞|护航|协同)|取消(?!编队|队形|伴飞|护航|协同)|关闭|中止|VISUAL_STOP',
     'flight_prepare': r'准备|备飞|PREPARE', 'flight_ascend': r'(?:升高|抬升)(?!\s*[0-9一二两三四五六七八九十])|ASCEND',
-    'flight_depart': r'出发|DEPART', 'formation_front': r'前后|前队形|FORM_FRONT',
+    'flight_depart': r'出发|DEPART', 'formation_front': r'前后(?!编队)|前队形|FORM_FRONT',
     'formation_vertical': r'竖队形|上下变阵|上下队形|FORM_VERTICAL',
     'formation_origin': r'归位|回原点|回到原点|FORM_ORIGIN',
     'flight_stop': (
         r'停止|停下|中断|中止|解散|STOP|'
         r'(?:退出|解除|取消|结束)(?:编队|队形|伴飞|护航|协同)'
     ),
-    'formation': r'(?<!解散)(?<!退出)(?<!解除)(?<!取消)(?<!停止)(?<!结束)(?:编队|队形)|横队|纵队|三角队|人字队|FORMATION',
+    'formation': (
+        r'(?<!解散)(?<!退出)(?<!解除)(?<!取消)(?<!停止)(?<!结束)'
+        r'(?:编队|(?<!前后)(?<!前)(?<!上下)(?<!竖)队形)|横队|纵队|三角队|人字队|FORMATION'
+    ),
     'escort': r'(?<!解散)(?<!退出)(?<!解除)(?<!取消)(?<!停止)(?<!结束)(?:伴飞|护航)|ESCORT',
     'takeoff': r'起飞|升空|TAKEOFF',
     'land': r'降落|着陆|落地|LAND',
     'return_home': r'返航|回家|飞回起点|RETURN_HOME',
     'relative_move': (
-        r'向(?:前|后|上|下)|向(?:左|右)(?!转|偏转|旋转)|前进|后退|左移|右移|上升|下降|'
+        r'向(?:前|后|上|下)(?!转|偏转|旋转)|向(?:左|右)(?!转|偏转|旋转)|前进|后退|左移|右移|上升|下降|'
         r'抬高|拉高|爬升|降高|(?:升高|抬升)\s*[0-9一二两三四五六七八九十]|平移|正方形|'
-        r'往(?:前|后|左|右|上|下|东|西|南|北)|(?<!起)飞(?:行|往)?[0-9一二两三四五六七八九十]|'
-        r'向(?:正)?(?:东北|东南|西南|西北|东|西|南|北)(?!.{0,4}(?:侦察|侦查|搜索|寻找|找人|转))|RELATIVE_MOVE'
+        r'往(?:前|后|左|右|上|下|东|西|南|北)|(?<!起)(?<!伴)飞(?:行|往)?[0-9一二两三四五六七八九十]|'
+        r'(?<!朝)(?<!面)向(?:正)?(?:东北|东南|西南|西北|东|西|南|北)(?!.{0,4}(?:侦察|侦查|搜索|寻找|找人|转))|RELATIVE_MOVE'
     ),
     'rotate': r'转向|左转|右转|偏转|旋转|掉头|调头|朝向|面向|回到正[东西南北]|ROTATE',
     'hover': r'悬停|停顿|停留|HOVER',
@@ -59,10 +62,24 @@ def detection_polarity(text):
     return values
 
 
+_NEGATIVE_PREFIX = re.compile(r'(?:不要|不用|无需|不必|禁止|不能|别|已经|已|不)(?:让|飞机|无人机|[一二两三123]号机?|再|先|执行|自动|开启|打开|开始|启动)*$')
+_STOP_VISUAL_PREFIX = re.compile(r'(?:停止|结束|取消|关闭|中止|退出|解除)(?:(?![，,。；;！？!\n]|然后|接着|再|后|并).){0,10}$')
+_PAYLOAD_PREFIX = re.compile(r'(?:云台|镜头|相机)(?:(?![，,。；;！？!\n]|然后|接着|再|并).){0,6}$')
+_INVALID_AIRCRAFT_RE = re.compile(r'(?<![0-9])(?:[04-9]|[1-9][0-9]+)号(?:机|飞机|无人机)?|[零四五六七八九十]号(?:机|飞机|无人机)?')
+
+
 def explicitly_requested(name, text):
     pattern = INTENT_WORDS[name]
-    negative = re.compile(r'(?:不要|不用|无需|不必|禁止|不能|别|已经|已|不)(?:让|飞机|无人机|[一二两三123]号机?|再|先|执行|自动|开启|打开|开始|启动)*$')
-    return any(not negative.search(text[:match.start()]) for match in re.finditer(pattern, text, re.I))
+    for match in re.finditer(pattern, text, re.I):
+        prefix = text[:match.start()]
+        if _NEGATIVE_PREFIX.search(prefix):
+            continue
+        if name in ('person_follow', 'directional_recon') and _STOP_VISUAL_PREFIX.search(prefix):
+            continue
+        if name in ('relative_move', 'rotate') and _PAYLOAD_PREFIX.search(prefix):
+            continue
+        return True
+    return False
 
 
 def config():
@@ -325,11 +342,19 @@ class Planner:
             if (digest != settings['model_sha256'] or meta.get('n_params') != 1720574976
                     or meta.get('ftype') != 'Q8_0' or meta.get('n_ctx', 0) < settings['context_size']):
                 raise ValueError('model identity mismatch')
-            return {'ready': True, 'model': settings['model_alias'], 'sha256': digest,
+            return {'ready': True, 'model': settings['model_alias'],
+                    'model_label': settings.get('model_label', settings['model_alias']),
+                    'prompt_file': settings.get('system_prompt_file'),
+                    'sha256': digest,
                     'context_size': meta['n_ctx'], 'thinking': False}
         except (OSError, ValueError, KeyError, TypeError, StopIteration):
             return {'ready': False, 'model': settings['model_alias'],
+                    'model_label': settings.get('model_label', settings['model_alias']),
+                    'prompt_file': settings.get('system_prompt_file'),
                     'error': '模型未就绪或权重身份不匹配，请检查启动器及本机模型路径。'}
+
+    def system_prompt(self):
+        return load_system_prompt(self.config.get('system_prompt_file'))
 
     def plan(self, text, selected_ids):
         if not isinstance(text, str) or not text.strip() or len(text) > 1000:
@@ -343,23 +368,38 @@ class Planner:
             identity = self.health()
             if not identity['ready']:
                 raise SkillError('model_unavailable', identity['error'])
-            # Preserve the fine-tuned model's original prompt/user-message layout.
+            # Preserve the fine-tuned model's configured prompt/user-message layout.
             # Unnamed aircraft are constrained by the selected-ID grammar, not by
             # rewriting the user's sentence or injecting JSON ahead of it.
-            prompt = execution_prompt()
+            prompt = self.system_prompt()
             schema = execution_schema()
             spoken = unicodedata.normalize('NFKC', text)
+            if _INVALID_AIRCRAFT_RE.search(spoken):
+                raise SkillError('invalid_aircraft', '目前仅支持 1–3 号机，已拒绝该指令。')
+            def _node_name(node):
+                props = node['properties']
+                if 'skill' in props:
+                    return props['skill']['enum'][0]
+                if 'action' in props:
+                    return props['action']['enum'][0]
+                return props['op']['const']
             requested = {name for name in INTENT_WORDS if explicitly_requested(name, spoken)}
             if requested:
                 nodes = schema['properties']['steps']['items']['anyOf']
-                def _node_name(node):
-                    props = node['properties']
-                    if 'skill' in props:
-                        return props['skill']['enum'][0]
-                    if 'action' in props:
-                        return props['action']['enum'][0]
-                    return props['op']['const']
                 nodes[:] = [node for node in nodes if _node_name(node) in requested]
+            if 'formation' in requested:
+                shape_patterns = (
+                    ('column', r'前后编队|纵队'),
+                    ('line', r'左右编队|横队'),
+                    ('vertical', r'上下编队'),
+                    ('triangle', r'三角(?:队|编队|队形)'),
+                    ('v', r'人字(?:队|编队|队形)'),
+                )
+                matched_shapes = [s for s, pat in shape_patterns if re.search(pat, spoken)]
+                if len(matched_shapes) == 1:
+                    for node in schema['properties']['steps']['items']['anyOf']:
+                        if _node_name(node) == 'formation':
+                            node['properties']['shape'] = {'const': matched_shapes[0]}
             polarity = detection_polarity(spoken)
             if len(polarity) == 1:
                 for node in schema['properties']['steps']['items']['anyOf']:

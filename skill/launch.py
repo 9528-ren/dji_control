@@ -23,9 +23,10 @@ def main():
         raise SystemExit('请在 cfg/skill_planner.local.json 中设置已有GGUF文件的 model_path。')
     model = Path(settings['model_path']).expanduser().resolve()
     stat = model.stat()
-    print('正在核对原Qwen3-1.7B-v9 Q8_0权重…', flush=True)
+    label = settings.get('model_label') or settings['model_alias']
+    print(f'正在核对 {label} Q8_0 权重…', flush=True)
     if file_digest(str(model), stat.st_size, stat.st_mtime_ns) != settings['model_sha256']:
-        raise SystemExit('模型SHA-256与原权重不一致，未启动。')
+        raise SystemExit('模型SHA-256与配置权重不一致，未启动。')
     endpoint = urlsplit(settings['model_url'])
     if endpoint.scheme != 'http' or endpoint.hostname not in ('127.0.0.1', 'localhost') or not endpoint.port:
         raise SystemExit('自动启动仅支持本机回环HTTP模型地址。')
@@ -80,7 +81,7 @@ def main():
         if stopping:
             return
         web = spawn([sys.executable, '-m', 'skill.server', '--port', str(args.port)], 'web.log')
-        print(f'模型：Qwen3-1.7B-v9 Q8_0，思考关闭\n网页：http://127.0.0.1:{args.port}/', flush=True)
+        print(f'模型：{label} Q8_0，思考关闭\n网页：http://127.0.0.1:{args.port}/', flush=True)
         while not stopping:
             if any(process.poll() is not None for process in children):
                 raise RuntimeError('模型或网页进程退出，请查看 log/skills/。')

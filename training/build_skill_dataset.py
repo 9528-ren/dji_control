@@ -81,11 +81,12 @@ def pick_ids(rng, include_multi=True):
     return rng.choice([[1], [2], [3], [1, 2], [1, 3], [2, 3], [1, 2, 3], [1, 2, 3]])
 
 
-def sample_one(category, rng, v11=False):
+def sample_one(category, rng, v11=False, v12=False):
+    v11 = v11 or v12
     if category == "person_detect":
         enabled = rng.choice([True, False])
         ids = pick_ids(rng)
-        unnamed = rng.random() < 0.12 and enabled
+        unnamed = False if v12 else (rng.random() < 0.12 and enabled)
         verb = rng.choice(["开启", "打开", "开始", "启动"]) if enabled else rng.choice(["关闭", "停止", "取消", "结束"])
         noun = rng.choice(["人员识别", "人员检测", "行人识别", "人物检测", "识别"])
         if unnamed:
@@ -102,7 +103,17 @@ def sample_one(category, rng, v11=False):
         if rng.random() < 0.75:
             tid = rng.choice([1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 23])
             args["target_id"] = tid
-            parts.append(rng.choice([f"跟踪目标编号{tid}", f"跟踪{tid}号目标", f"跟踪编号{tid}的人员", f"跟随人员{tid}"]))
+            follow_phrases = [
+                f"跟踪目标编号{tid}", f"跟踪{tid}号目标", f"跟踪编号{tid}的人员", f"跟随人员{tid}",
+            ]
+            if v12:
+                follow_phrases.extend([
+                    f"跟踪画面里编号{tid}的人员", f"跟踪画面中{tid}号目标",
+                    f"跟踪画面里的{tid}号人员", f"跟随画面中编号{tid}的人",
+                    f"锁定编号{tid}的目标", f"跟住画面里编号{tid}的目标",
+                    f"跟踪目标{tid}", f"跟随目标编号{tid}",
+                ])
+            parts.append(rng.choice(follow_phrases))
         else:
             parts.append(rng.choice(["开启人员跟踪", "跟踪人员", "开始跟人", "跟踪当前目标"]))
         if rng.random() < 0.35:
@@ -139,8 +150,18 @@ def sample_one(category, rng, v11=False):
 
     if category == "visual_stop":
         ids = pick_ids(rng)
-        noun = rng.choice(["视觉任务", "跟踪", "人员跟踪", "侦察", "定向侦察"])
-        verb = rng.choice(["停止", "结束", "关闭", "取消", "中止"])
+        nouns = ["视觉任务", "跟踪", "人员跟踪", "侦察", "定向侦察"]
+        verbs = ["停止", "结束", "关闭", "取消", "中止"]
+        if v12:
+            nouns = ["视觉任务", "跟踪", "人员跟踪", "目标跟踪", "侦察", "定向侦察", "人员侦察", "搜索"]
+            if rng.random() < 0.25 and len(ids) == 1:
+                i = ids[0]
+                verb = rng.choice(verbs)
+                noun = rng.choice(nouns)
+                text = rng.choice([f"{verb}{i}号机的{noun}", f"{verb}{i}号机{noun}", f"请{verb}{i}号机的{noun}"])
+                return text, [{"skill": "visual_stop", "args": {}, "ids": ids}]
+        noun = rng.choice(nouns)
+        verb = rng.choice(verbs)
         text = f"{make_prefix(fmt_ids_text(ids, rng), rng)}{verb}{noun}"
         return text, [{"skill": "visual_stop", "args": {}, "ids": ids}]
 
@@ -205,7 +226,18 @@ def sample_one(category, rng, v11=False):
         rng.shuffle(others)
         use_two = rng.random() < 0.25
         members = [leader, others[0]] if use_two else [leader, others[0], others[1]]
-        shape, shape_words = rng.choice(SHAPES)
+        shapes_pool = SHAPES
+        if v12:
+            shapes_pool = [
+                ("line", ["横队", "横排队形", "一字横队", "左右编队", "横向编队"]),
+                ("column", ["纵队", "纵排编队", "一列纵队", "前后编队", "前后编队", "前后编队"]),
+                ("triangle", ["三角队", "三角编队", "三角形编队"]),
+                ("v", ["人字队", "人字形编队", "V字编队"]),
+                ("vertical", ["上下编队", "垂直编队", "竖直编队"]),
+            ]
+        shape, shape_words = rng.choice(shapes_pool)
+        if v12 and rng.random() < 0.35:
+            shape, shape_words = ("column", ["前后编队", "纵队", "纵排编队"])
         sword = rng.choice(shape_words)
         spacing = rng.choice([3, 4, 5, 6, 8, 10, 12])
         has_sp = rng.random() < 0.75
@@ -224,6 +256,10 @@ def sample_one(category, rng, v11=False):
             text = f"{ids_txt}以{leader}号为领机组成{sword}{sp_txt}"
             return text, [{"op": "formation", "ids": [leader, others[0]], "leader": leader, "shape": shape, "spacing": actual_sp}]
         lead_txt = rng.choice([f"以{leader}号为基准", f"以{leader}号为领机", f"由{leader}号领飞", f"以{leader}号为首"])
+        if v12 and rng.random() < 0.35:
+            join = rng.choice(["进行", "组成", "排成", "切换成"])
+            text = f"以{leader}号机为基准{join}{sword}{sp_txt}"
+            return text, [{"op": "formation", "ids": [leader, *sorted(others)], "leader": leader, "shape": shape, "spacing": actual_sp}]
         prefix = rng.choice(["三机", "3机", "1号、2号、3号机", "全部无人机"])
         text = f"{prefix}{lead_txt}组成{sword}{sp_txt}"
         return text, [{"op": "formation", "ids": [leader, *sorted(others)], "leader": leader, "shape": shape, "spacing": actual_sp}]
@@ -339,7 +375,7 @@ def sample_one(category, rng, v11=False):
         ]
 
     if category == "multi_step":
-        pattern = rng.choice([
+        patterns = [
             "prepare_ascend",
             "prepare_ascend_formation",
             "takeoff_move_rotate",
@@ -352,7 +388,14 @@ def sample_one(category, rng, v11=False):
             "recon_then_stop",
             "contrastive_neg",
             "two_aircraft_diff",
-        ])
+        ]
+        if v12:
+            patterns.extend([
+                "formation_then_stop", "formation_then_stop",
+                "stop_track_then_detect_off", "stop_track_then_detect_off",
+                "stop_track_then_recon",
+            ])
+        pattern = rng.choice(patterns)
         if pattern == "prepare_ascend":
             ids = pick_ids(rng)
             conn = rng.choice(["然后", "，再", "，接着", "，随后"])
@@ -448,6 +491,45 @@ def sample_one(category, rng, v11=False):
                 {"op": "formation", "ids": [leader, *others], "leader": leader, "shape": shape, "spacing": sp},
                 {"action": "return_home", "ids": [1, 2, 3]},
             ]
+        if pattern == "formation_then_stop":
+            leader = rng.choice([1, 2, 3])
+            others = [i for i in (1, 2, 3) if i != leader]
+            shape, swords = rng.choice([
+                ("line", ["横队", "左右编队"]), ("column", ["纵队", "前后编队"]),
+                ("triangle", ["三角队", "三角编队"]), ("v", ["人字队"]),
+                ("vertical", ["上下编队"]),
+            ])
+            sp = rng.choice([3, 4, 5, 6])
+            sp_txt = f"，间距{sp}米" if rng.random() < 0.6 else ""
+            stop_word = rng.choice(["解散编队", "退出编队", "解除编队", "取消编队", "停止编队"])
+            conn = rng.choice(["，然后", "，再", "，随后"])
+            text = f"三机以{leader}号为领机组成{rng.choice(swords)}{sp_txt}{conn}{stop_word}"
+            return text, [
+                {"op": "formation", "ids": [leader, *others], "leader": leader, "shape": shape, "spacing": sp},
+                {"skill": "flight_stop", "args": {}, "ids": [1, 2, 3]},
+            ]
+        if pattern == "stop_track_then_detect_off":
+            ids = pick_ids(rng, include_multi=False)
+            stop_v = rng.choice(["停止", "结束", "取消", "中止"])
+            stop_n = rng.choice(["跟踪", "人员跟踪", "侦察", "定向侦察"])
+            off_v = rng.choice(["关闭", "停止", "取消"])
+            off_n = rng.choice(["人员识别", "人员检测"])
+            conn = rng.choice(["，然后", "，再", "，接着"])
+            text = f"{fmt_ids_text(ids, rng)}{stop_v}{stop_n}{conn}{off_v}{off_n}"
+            return text, [
+                {"skill": "visual_stop", "args": {}, "ids": ids},
+                {"skill": "person_detect", "args": {"enabled": False}, "ids": ids},
+            ]
+        if pattern == "stop_track_then_recon":
+            ids = pick_ids(rng, include_multi=False)
+            hl, hd = rng.choice(HEADINGS)
+            stop_v = rng.choice(["停止", "结束", "取消"])
+            conn = rng.choice(["，然后", "，再"])
+            text = f"{fmt_ids_text(ids, rng)}{stop_v}跟踪{conn}向{hl}侦察"
+            return text, [
+                {"skill": "visual_stop", "args": {}, "ids": ids},
+                {"skill": "directional_recon", "args": {"heading_deg": hd}, "ids": ids},
+            ]
         if pattern == "recon_then_stop":
             ids = [rng.choice([1, 2, 3])]
             hl, hd = rng.choice(HEADINGS)
@@ -518,10 +600,18 @@ def sample_one(category, rng, v11=False):
             "3号机航向多少度", "今天风大吗", "适合飞行吗", "限高多少米", "最大速度多少",
             "不要去停车场", "别去南门", "不用看箱子", "不要拍照", "别录像",
         ])
+    if v12:
+        negatives.extend([
+            "把1号机云台向下转30度", "把3号机云台向上抬20度", "让2号机云台向下看45度",
+            "云台朝下转30度", "让1号机镜头向下转15度", "把2号机相机向上抬30度",
+            "让4号机降落", "让5号机返航", "让6号机向右飞5米", "让4号机和5号机起飞",
+            "0号机起飞", "10号机悬停", "给2号机拍一张照片", "给3号机录十秒视频",
+            "2号机现在电量是多少", "3号机现在什么状态", "1号机现在飞多高",
+        ])
     return rng.choice(negatives), []
 
 
-def build_records(count_map, seed, system_prompt, v11=False, exclude_texts=None):
+def build_records(count_map, seed, system_prompt, v11=False, v12=False, exclude_texts=None):
     rng = random.Random(seed)
     seen_texts = set(exclude_texts or ())
     records = []
@@ -530,7 +620,7 @@ def build_records(count_map, seed, system_prompt, v11=False, exclude_texts=None)
         got = 0
         while got < target and attempts < target * 50:
             attempts += 1
-            text, steps = sample_one(cat, rng, v11=v11)
+            text, steps = sample_one(cat, rng, v11=v11, v12=v12)
             if text in seen_texts:
                 continue
             try:
@@ -566,12 +656,36 @@ def main():
     parser.add_argument("--system-prompt-file", type=Path, default=None)
     parser.add_argument("--scale", type=int, default=1, help="Multiply category counts")
     parser.add_argument("--v11", action="store_true", help="Use v11 clean labels, expanded negatives, and boosted weak categories")
+    parser.add_argument("--v12", action="store_true", help="Build v12 incremental replay dataset targeting visual_stop, 前后编队, colloquial ID follow, formation+stop, and hard negatives (no unnamed positives)")
     parser.add_argument("--exclude-meta", type=Path, action="append", default=[], help="Exclude texts in these *_meta.jsonl files")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     system_prompt = args.system_prompt_file.read_text(encoding="utf-8").strip() if args.system_prompt_file else execution_prompt()
 
-    if args.v11:
+    if args.v12:
+        counts = {
+            "person_detect": 30,
+            "person_follow": 70,
+            "directional_recon": 45,
+            "visual_stop": 130,
+            "flight_prepare": 25,
+            "flight_ascend": 30,
+            "flight_depart": 35,
+            "formation_front": 30,
+            "formation_vertical": 30,
+            "formation_origin": 25,
+            "flight_stop": 35,
+            "formation": 115,
+            "escort": 55,
+            "takeoff": 25,
+            "relative_move": 50,
+            "rotate": 35,
+            "hover_wait": 25,
+            "land_rth": 25,
+            "multi_step": 130,
+            "negative": 85,
+        }
+    elif args.v11:
         counts = {
             "person_detect": 80,
             "person_follow": 90,
@@ -624,7 +738,7 @@ def main():
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 exclude_texts.add(json.loads(line)["text"])
-    all_records = build_records(counts, args.seed, system_prompt, v11=args.v11, exclude_texts=exclude_texts)
+    all_records = build_records(counts, args.seed, system_prompt, v11=args.v11, v12=args.v12, exclude_texts=exclude_texts)
     rng = random.Random(args.seed + 1)
     by_cat = {}
     for rec in all_records:

@@ -155,3 +155,31 @@ python3 training/eval_skill_gguf.py \
    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s skill/tests -p 'test_*.py'
    PYTHONDONTWRITEBYTECODE=1 python3 script/verify_skill_planner.py
    ```
+
+## 8. `v12` 增量微调记录（基于 `v11`，不含无主语正样本）
+
+针对 `v11` 在 100 条口语指令测试中暴露的短板（根本原因之一是旧版 `skill/planner.py` 的 `validate_intent` 曾在构建 `v11` 数据时静默过滤了大量 `停止跟踪`/`结束侦察` 样本），基于 `dist/qwen3-1.7b-skills-v11-Q8_0.gguf` 完成增量 LoRA 微调（`training/build_skill_dataset.py --v12`）：
+
+- **数据与训练**：`train: 836`、`valid: 97`、`test: 97`（严格排除全部 110 条评测指令；无主语 `person_detect` 正样本为 `0`），复用 `prompts/skill-compact-system-v11.txt`。`iters=836`、`batch_size=1`、`grad_accum=4`、`rank=16`、`scale=2.0`、`num_layers=28`、`lr=8e-5`、`grad_checkpoint=True`、`seed=1201`；耗时 `29m56s`，`Val loss: 0.059 → 0.001`。
+- **产物与 SHA-256**：
+  - `dist/qwen3-1.7b-skills-v12-Q8_0.gguf`（本地融合整包，未入库）：`2badfdd5e9fc8ae0a6cb0e7a4102536d851a3486e2532ef3df310cec203f2c55`
+  - `models/lora/qwen3-1.7b-skills-v12-lora-f16.gguf`（`33M` / 392 张量，`v11 → v12` 增量补丁）：`a8f741f094ea571a6de06fcdf31353aebe34192b4c74dc9f7d0e1ca4221ba79e`
+- **评估结果**：
+
+| 模式 | 测试集 | 通过 / 指标 | `visual_stop` | `以2号机为基准进行前后编队` | 平均时延 |
+| --- | --- | --- | ---: | --- | ---: |
+| `v12` 融合版（RAW） | 97 条新留出 | Exact `95/97` (97.94%)，Schema/Intent `97/97` (100%) | — | — | `734.0 ms` |
+| `v12` 融合版（RAW，无 Schema） | 100 条 | `97/100`（实质 `99/100`，仅 `#91` 误判） | **`6/6`** | `column` ✅ | `741.3 ms` |
+| `v12` 融合版（静态 Schema，无 `INTENT_WORDS`） | 100 条 | `97/100`（实质 `99/100`） | **`6/6`** | `column` ✅ | `758.3 ms` |
+| **`v12` 融合版（完整 `Planner`）** | **100 条** | **`98/100`**（剩余 2 条均为安全拦截，实质 **`100/100`**） | **`6/6`** | **`column` ✅** | **`656.0 ms`** |
+| **`v9` + `--lora v11,v12`（RAW）** | **100 条** | **`97/100`**（与融合版完全一致） | **`6/6`** | **`column` ✅** | **`703.5 ms`** |
+
+- **双补丁挂载启动示例**（与 `v12` 融合版一致）：
+  ```bash
+  llama-server \
+    -m /path/to/Qwen3-1.7B-emerge-planner-v9-Q8_0.gguf \
+    --lora models/lora/qwen3-1.7b-skills-v11-lora-f16.gguf,models/lora/qwen3-1.7b-skills-v12-lora-f16.gguf \
+    -c 2048 -ngl 99 --parallel 1 -t 4 \
+    --reasoning off --reasoning-budget 0 \
+    --chat-template-kwargs '{"enable_thinking":false}'
+  ```

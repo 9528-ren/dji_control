@@ -257,7 +257,7 @@ class TestHttp(unittest.TestCase):
             self.assertIn('/skills.js',r.read().decode())
         with urlopen(self.url+'/api/skills/prompts') as r:
             bundle=json.load(r)
-            self.assertIn('13个技能',bundle['system_prompt'])
+            self.assertEqual(bundle['system_prompt'],self.server.planner.system_prompt())
             self.assertIn('steps',bundle['schema']['properties'])
 
     def test_foreign_origins_and_missing_session_are_rejected(self):

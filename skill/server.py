@@ -367,9 +367,8 @@ class Handler(SimpleHTTPRequestHandler):
                     required=schema['required'])
             return self.reply(200, {'skills': catalog})
         if parsed.path == '/api/skills/prompts':
-            from .prompts import execution_prompt
             from .registry import execution_schema
-            return self.reply(200, {'system_prompt': execution_prompt(), 'schema': execution_schema()})
+            return self.reply(200, {'system_prompt': self.server.planner.system_prompt(), 'schema': execution_schema()})
         if parsed.path.startswith('/api/'):
             return self.reply(404, {'error': 'api_not_available'})
         super().do_GET()
