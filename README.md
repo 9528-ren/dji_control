@@ -69,3 +69,25 @@
 
 - 机载 PSDK：WSL /home/sura/work/dji_control_merged（GitHub 9528-ren/dji_control）
 - 遥控器 App：构建机 /home/sura/project/zm4_build
+
+## 2026-12-28 当前公网版本与 AI v5
+
+当前公网地址：https://122.51.8.93/ 。本次同步当前服务器源码；账号、语音、模型及中继的私有配置和 TLS 私钥仍需单独配置，不保存在仓库。
+
+- `asr/uav_v5_decision.py`、`wwwroot/m3/uav-v5-decision.schema.json`、`uav-v5-skill-map.json`：模型决策校验及技能定义。
+- `wwwroot/m3/uav-v5-executor.js`：按真实载荷回执执行；支持连续位移航迹、导入与读回验证、运行标识关联及终点位置/机头核对。
+- `track-library.js`：共享航迹及上传、保存、校验、执行接口。
+- `uav-v5-ui.js`、`index.html`：模型规划、上传点数、读回校验、动作完成数、耗时和中止按钮。只有真实回执推进进度；未知进度显示等待。
+- 点击“中止任务”会取消规划或后续动作，并发送现有 ABORT/STOP 请求。航迹退出和控制权释放均确认后显示“已确认中止”；未确认时明确提示核对遥控器，不声称飞机已静止。
+- 空中 PREPARE 拒绝会显示其要求地面停机的原因；不会自动跳过或放宽飞行准入。
+
+服务器仍使用 `C:\wwwroot\m3`、`C:\asr`、`C:\frp` 路径。模型推理由台式机服务提供，公网服务使用现有私有连接配置。App 和 PSDK 保持各自分支，不在本分支同步。
+
+无需连接飞机的回归检查（Node.js）：
+
+```sh
+node --test tests/v5/test_progress_ui.cjs tests/v5/test_legacy_executor.cjs tests/v5/test_motion_executor.cjs tests/v5/test_motion_library.cjs
+node tests/v5/test_legacy_library.cjs
+```
+
+31 项自动测试及 17 项旧航迹库检查通过。测试使用模拟接口，不操作真机。缓存版本为 `20261228-progress1`。

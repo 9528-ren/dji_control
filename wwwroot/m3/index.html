@@ -162,7 +162,7 @@ main{flex:1;display:grid;grid-template-columns:430px minmax(0,1fr);gap:12px;padd
 #distMatrix table th{font-weight:600}
 select{max-width:180px}
 .vtools .hint{flex:1 1 200px}
-</style>
+#v5ProgressPanel progress{appearance:none;-webkit-appearance:none;border:0;border-radius:8px;overflow:hidden;background:#25364c}#v5ProgressPanel progress::-webkit-progress-bar{background:#25364c;border-radius:8px}#v5TaskProgress::-webkit-progress-value{background:#65c9ff;border-radius:8px}#v5StageProgress::-webkit-progress-value{background:#74d8a1;border-radius:8px}</style>
 </head>
 <body><a href="/logout" style="position:fixed;right:12px;top:8px;z-index:9999;background:#1e293b;padding:6px 12px;border-radius:8px;color:#fff">退出登录</a>
 <!-- SECTION: http 提示条（http 下浏览器禁止开麦） -->
@@ -176,9 +176,9 @@ select{max-width:180px}
 <header>
   <div class="brand">妙算3 <em>云端作业平台</em> · 多机</div>
   <span class="hint">面板：<span id="selName" class="selname">1号机</span></span>
+  <span id="m3Build" class="hint" style="font-size:11px"></span>
   <span class="sp" style="flex:1"></span>
-  <span class="hint">访问令牌</span>
-  <input id="tokenInp" type="password" placeholder="公网中转必填（内网直连可空）" style="width:230px;font-size:13px;padding:6px 8px" autocomplete="off">
+  <span class="hint">账号已登录</span>
 </header>
 <!-- SECTION: fleet bar（唯一状态排: 四机全状态在此显示） -->
 <div class="fleet" id="fleetBar"></div>
@@ -259,13 +259,37 @@ select{max-width:180px}
           <div style="display:grid;gap:8px;margin-top:8px">
             <label for="aiText">任务口令（最多 2000 字）</label>
             <textarea id="aiText" maxlength="2000" rows="6" placeholder="先准备，再按预设上升，最后查询状态" style="width:100%;padding:8px;background:#0c1220;color:var(--txt);border:1px solid var(--line);border-radius:8px"></textarea>
-            <input id="aiToken" type="password" aria-label="大模型访问令牌" placeholder="大模型访问令牌" autocomplete="off" maxlength="256" style="width:100%;padding:8px;background:#0c1220;color:var(--txt);border:1px solid var(--line);border-radius:8px">
+            <div class="note">模型调用使用当前网页登录授权。</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button id="aiGenerate" type="button">生成计划</button>
+              <label class="chk"><input id="fbUseModel" type="checkbox">通过 AI 模型理解口令</label>
+              <label class="chk"><input id="v5Model" type="checkbox" checked>UAV v5 模型 → 决策 JSON</label>
+              <button id="aiGenerate" type="button">直接解析队形</button>
               <button id="aiExecute" type="button" class="danger" hidden>确认下一步</button>
             </div>
+            <div class="note">默认不调用模型，可在上方输入框直接提交队形口令。勾选后用模型理解任务，登录后即可使用。</div>
             <div id="aiStatus" class="hint" role="status"></div>
-            <ol id="aiSteps" style="margin:0 0 0 22px"></ol>
+            <section id="v5ProgressPanel" hidden aria-label="AI任务进度" style="padding:12px;border:1px solid var(--line);border-radius:10px;background:#101b2c">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                <strong id="v5ProgressTitle" style="color:#8fd7ff">任务进度</strong>
+                <button id="v5Stop" type="button" class="danger" disabled style="min-height:44px">■ 中止任务</button>
+              </div>
+              <div id="v5TaskProgressRow" hidden style="margin-top:9px">
+                <div id="v5TaskProgressText" class="hint">动作已确认 0/0</div>
+                <progress id="v5TaskProgress" max="1" value="0" aria-label="已确认完成动作" style="width:100%;height:12px;accent-color:#65c9ff"></progress>
+              </div>
+              <div id="v5StageProgressText" style="margin-top:9px" role="status" aria-live="polite" class="hint"></div>
+              <progress id="v5StageProgress" max="100" aria-label="当前阶段进度" style="width:100%;height:12px;accent-color:#74d8a1"></progress>
+              <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:#91a3bc"><span>按机载回执更新；未知进度时显示等待</span><span id="v5ProgressElapsed">已用时 0 秒</span></div>
+            </section>
+            <ol id="aiSteps" style="margin:0 0 0 22px;max-height:220px;overflow:auto"></ol>
+            <section id="v5Details" hidden style="padding:10px;border:1px solid var(--line);border-radius:8px">
+              <div class="note">25项基本技能；位移相对执行时机头，使用App绝对高度。模型规划与实际执行状态分别记录。</div>
+              <label>位移速度 <input id="v5Speed" type="number" min="0.3" max="3" step="0.1" value="1" style="width:5em"> m/s</label>
+              <label class="chk"><input id="v5Auto" type="checkbox">生成合格JSON后自动执行（试听除外）</label>
+              <button id="v5Run" type="button" class="danger" disabled>执行v5计划</button>
+
+              <details open><summary>决策 JSON</summary><pre id="v5Json" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;font-size:12px"></pre></details>
+            </section>
             <section id="boxInspection" hidden aria-labelledby="boxHeadingLabel" style="padding:10px;border:1px solid var(--line);border-radius:8px">
               <div style="display:grid;gap:8px">
                 <strong id="boxHeadingLabel">找箱拍照 · 演示</strong>
@@ -295,6 +319,50 @@ select{max-width:180px}
       </div>
     </div>
 
+    <div class="card pri" id="trackLibraryCard">
+      <h2>网页打点与共享航迹 <span class="sp"></span><span id="libraryCount" class="hint">加载中</span></h2>
+      <div class="bd">
+        <style>
+          #trackLibraryCard .quick-recorder{border:1px solid var(--line);border-radius:12px;padding:14px;background:rgba(99,183,255,.035)}
+          #trackLibraryCard .quick-recorder .row{margin:8px 0;gap:10px}
+          #trackLibraryCard .quick-recorder th,#trackLibraryCard .quick-recorder td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:12px;text-align:left}
+          #trackLibraryCard .quick-recorder input,#trackLibraryCard .quick-recorder select{min-height:38px}
+          #quickCapture,#quickSave{border-color:#5c9bc5;color:#8fd6ff;padding:11px 16px}
+          #quickStatus{padding:9px 11px;border-radius:8px;background:rgba(0,0,0,.12);line-height:1.65}
+          #quickNameHint{min-height:1.5em}#quickName[aria-invalid=true]{border-color:#ff8a95}
+        #v5ProgressPanel progress{appearance:none;-webkit-appearance:none;border:0;border-radius:8px;overflow:hidden;background:#25364c}#v5ProgressPanel progress::-webkit-progress-bar{background:#25364c;border-radius:8px}#v5TaskProgress::-webkit-progress-value{background:#65c9ff;border-radius:8px}#v5StageProgress::-webkit-progress-value{background:#74d8a1;border-radius:8px}</style>
+        <section class="quick-recorder" aria-label="记录当前飞机位置">
+          <div class="row"><strong>① 选机打点</strong><span class="hint">记录位置不会移动飞机</span></div>
+          <div class="row"><label>采集飞机 <select id="quickSource"><option value="0">请选择飞机</option><option value="1">1号机</option><option value="2">2号机</option><option value="3">3号机</option><option value="4">4号机</option></select></label><span id="quickSourceNote" class="hint"></span></div>
+          <div class="row"><label style="flex:1">航迹名称 <input id="quickName" maxlength="24" autocomplete="off" style="width:100%;box-sizing:border-box" aria-describedby="quickNameHint"></label><button id="quickAutoName">自动命名</button></div>
+          <div id="quickNameHint" class="hint" role="status"></div>
+          <div class="row"><span id="quickGimbal" class="hint" role="status">打点时自动读取实际俯仰、偏航、横滚；尚未记录</span><label><input id="quickPhoto" type="checkbox">此点拍照</label></div>
+          <p id="quickStatus" class="hint" role="status" aria-live="polite">正在加载打点模块。记录实际云台姿态，不使用默认角度；未保存的点刷新后会丢失。</p>
+          <div class="row"><button id="quickCapture" class="big" onclick="document.getElementById('quickStatus').textContent='打点模块未加载成功，请刷新本页；尚未发送请求。';alert('打点模块未加载成功，请刷新本页；尚未发送请求。')">＋ 记录当前点</button><button id="quickUndo" disabled>撤回最后一点</button><button id="quickClear" disabled>清空本次打点</button><strong id="quickCount">已记录 0 点</strong></div>
+          <div style="overflow:auto;max-height:260px"><table style="width:100%"><thead><tr><th>点</th><th>纬度</th><th>经度</th><th>绝对高 m</th><th>俯仰 °</th><th>偏航 °</th><th>横滚 °</th><th>拍照</th><th>操作</th></tr></thead><tbody id="quickRows"></tbody></table></div>
+          <div class="row"><button id="quickSave" disabled>② 保存本次航迹到服务器</button></div>
+
+        </section>
+        <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+        <div class="row"><strong>③ 选择航迹，下发、校验并执行</strong></div>
+        <div class="row"><label>航迹 <select id="libraryRoute" style="max-width:100%"></select></label><button id="libraryRefresh">刷新航迹库</button><a id="libraryDownload" hidden>下载原文件</a></div>
+        <p id="libraryDetails" class="hint"></p>
+        <div class="row"><label>执行机 <select id="libraryExecutor"><option value="">请选择执行机</option><option value="0">1号机</option><option value="1">2号机</option><option value="2">3号机</option><option value="3">4号机</option></select></label><label>速度 m/s <input id="librarySpeed" type="number" min="0.3" max="3" step="0.1" value="1" style="width:85px"></label></div>
+        <p id="libraryHeightNote" class="hint"></p>
+        <div class="row"><button id="libraryTransfer" class="danger" disabled>下发、校验并执行</button><button id="libraryExecute" class="danger" style="display:none!important" disabled>执行所选航迹</button></div>
+        <p id="libraryReceipt" class="hint"></p><p id="libraryStatus" role="status" aria-live="polite"></p>
+        <details><summary>查看航点（绝对高度及来源见上方，米）</summary><div style="overflow:auto;max-height:300px"><table><thead><tr><th>航点</th><th>纬度</th><th>经度</th><th>绝对高</th><th>云台俯仰</th><th>云台偏航</th><th>云台横滚</th><th>拍照</th></tr></thead><tbody id="libraryPreview"></tbody></table></div></details>
+        <details><summary>高级导入：上传TRK / 手动输入坐标</summary>
+          <div class="row"><label>名称 <input id="libraryName" maxlength="24" placeholder="不超过24字节"></label><label>采集来源 <select id="librarySource"><option value="0">未标注</option><option value="1">1号机</option><option value="2">2号机</option><option value="3">3号机</option><option value="4">4号机</option></select></label></div>
+          <div class="row"><label>输入格式 <select id="libraryFormat"><option value="file">原生TRK完整文本</option><option value="app_points">App上报航点（经纬度与绝对高度）</option><option value="rtk_points">RTK航点（每行一个）</option><option value="simulator_points">仿真航点（仅仿真导航可执行）</option></select></label><input id="libraryFile" type="file" accept=".trk"><button id="libraryCapture" style="display:none!important">读取当前航点（RTK / 仿真）</button></div>
+          <p class="hint">上传原生 .trk 或粘贴完整文件；RTK航点格式：纬度,经度,RTK绝对高度[,云台俯仰,拍照0/1]。只能填写同一RTK基准的高度。旧相对高文件可归档查看，不能自动转换。</p>
+          <textarea id="libraryText" rows="7" style="width:100%;box-sizing:border-box" placeholder="粘贴完整TRK文件，或选择RTK航点格式后逐行输入"></textarea>
+          <div class="row"><button id="libraryValidate">校验格式</button><button id="libraryAdd" disabled>添加到服务器航迹库</button></div><p id="libraryValidation" class="hint">格式及校验码通过后才能添加。</p>
+        </details>
+        <p class="hint"><a href="/history/formation-20261222/" target="_blank" rel="noopener">查看昨天的编队航迹图与历史记录</a>。从其他飞机执行前，先选择执行机，再保存并逐点校验。</p>
+      </div>
+    </div>
+
     <div class="card">
       <h2>建图（MAP）· 多机 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
       <div class="bd">
@@ -320,16 +388,39 @@ select{max-width:180px}
       </div>
     </div>
 
-    <div class="card">
-      <h2>航迹（TRK）· 多机 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
+    <div class="card pri" id="pointRouteCard" style="display:none">
+      <h2>📍 网页打点航迹 <span class="sp"></span><span class="hint">只作用于本栏选择的飞机</span></h2>
       <div class="bd">
-        <div id="trkRows" style="display:flex;flex-direction:column;gap:4px"></div>
-        <div class="grid3">
-          <button id="btnTrkBegin">开始新会话</button>
-          <button id="btnTrkCap">记录当前点</button>
-          <button id="btnTrkStat">执行状态</button>
+        <div class="row">
+          <label>目标机 <select id="pointAircraft"><option value="0">1号机</option><option value="1">2号机</option><option value="2">3号机</option><option value="3">4号机</option></select></label>
+          <label>航点速度 m/s <input id="pointSpeed" type="number" min="0.5" max="3" step="0.1" value="1" style="width:80px"></label>
+          <label>云台俯仰 ° <input id="pointPitch" type="number" min="-90" max="30" step="1" value="-15" style="width:80px"></label>
+          <label class="chk"><input id="pointPhoto" type="checkbox">到点拍照</label>
         </div>
         <div class="row">
+          <button id="pointCapture">读取并记录当前点</button>
+          <button id="pointUndo">撤回最后一点</button>
+          <span class="hint" id="pointCount">0 个航点</span>
+        </div>
+        <div style="overflow-x:auto;max-height:240px"><table style="width:100%;font-size:12px"><thead><tr><th>点</th><th>纬度</th><th>经度</th><th>相对高 m</th><th>机头 °</th><th>速度 m/s</th><th>拍照</th></tr></thead><tbody id="pointRows"></tbody></table></div>
+        <div class="row"><input id="pointName" type="text" maxlength="24" placeholder="航迹名称（最多 24 字节）"><button id="pointSave">保存到选定飞机</button></div>
+        <div class="row"><button id="pointExec" class="danger" disabled>执行已校验的航迹</button></div>
+        <div id="pointStatus" class="hint" role="status" aria-live="polite">选择飞机后记录当前点；记录不会移动飞机。</div>
+        <div class="note">每次打点都重新读取载荷位置和高度，至少记录 2 点。保存经公网写入该机航迹库，收到保存回执并读回核对名称和点数后才开放执行。本栏执行从第 1 点开始回放，仍需飞机在空中并通过机载检查。刷新前请先保存。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>机载航迹列表与执行 · 多机 <span class="sp"></span><span class="hint">作用于上方勾选目标</span></h2>
+      <div class="bd">
+        <p class="hint">打点统一在<a href="#trackLibraryCard">网页打点与共享航迹</a>完成；本栏用于已有机载航迹的查询、执行和中止。</p>
+        <div id="trkRows" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div class="grid3">
+          <button id="btnTrkBegin" style="display:none!important">开始新会话</button>
+          <button id="btnTrkCap" style="display:none!important">记录当前点</button>
+          <button id="btnTrkStat">执行状态</button>
+        </div>
+        <div class="row" style="display:none">
           <input id="trkName" type="text" placeholder="航迹名称（各机同名保存）" style="flex:1">
           <button id="btnTrkSave">保存航迹</button>
         </div>
@@ -341,6 +432,7 @@ select{max-width:180px}
       </div>
     </div>
 
+    <div class="card"><h2>飞行轨迹存档 <span class="sp"></span><button id="formationArchiveRefresh">刷新记录</button><button id="formationStop" class="danger">中止本次队形</button></h2><div class="bd"><p class="hint">单机航迹记录起始参考点，编队记录参考机的位置、机头和云台角度；实际位置由服务器只读采集。虚线为计划，实线为实际。缺少遥测时保留缺口。</p><a id="formationArchiveLink" hidden target="_blank">查看本次二维轨迹图</a><div id="formationArchiveList"></div></div></div>
     <!-- SECTION: choreography -->
     <div class="card pri">
       <h2>🧭 任务编排 · 每机独立航迹</h2>
@@ -362,7 +454,8 @@ select{max-width:180px}
           <label class="chk" style="min-height:32px"><input id="chPar" type="radio" name="chMode">同时执行</label>
         </div>
         <div class="pbar"><i id="chProg"></i></div>
-        <div class="note">喂入=写入各机航迹库（同名自动覆盖），执行=各机从最近点起逐点飞自己的航迹。安全闸保留：执行时必须 RTK 稳定固定解、在空中、段距不超限；相对高限 1~500m。⚠️ 载荷需部署含 TRK,PUT 的新版（离线时无法喂入）。</div>
+        <div id="chProgText" class="hint" role="status">喂入进度：—</div>
+        <div class="note">喂入=写入各机航迹库（同名自动覆盖），执行=各机先飞向第1点，再按记录顺序完整回放自己的航迹。请核对当前位置至第1点的飞行路径。新版机载航迹策略要求 RTK 状态已连接且新鲜，允许解为 0；飞机仍须在空中、位置和高度有效、段距不超限，相对高限 1~500m。旧版机载继续采用其原有检查。</div>
       </div>
     </div>
 
@@ -370,7 +463,7 @@ select{max-width:180px}
     <div class="card">
       <h2>🛬 编队排面 · 以两机为基准</h2>
       <div class="bd">
-        <div class="subhead">基准两机原位不动，轴线=基准A→B，间距=|AB|；其余在线机沿轴外推槽位（3号=B+1×间距，4号=B+2×间距…）。途中高度按机号错开防交叉，到位统一悬停高度。生成后自动填入上方编排并勾选，喂入→硬检查→同时执行。</div>
+        <div class="subhead">基准两机原位不动，轴线=基准A→B，间距=|AB|；其余在线机沿轴外推槽位（3号=B+1×间距，4号=B+2×间距…）。途中高度按机号错开防交叉，到位统一悬停高度。队形口令生成后自动喂入；所有参与机收到 IMPORTED 且通过空中、RTK、高度、链路及安全间距检查后，同时自动执行。任一条件不满足就不启动并说明原因。</div>
         <div class="row">
           <label style="font-size:12px">基准A <select id="fmA"></select></label>
           <label style="font-size:12px">基准B <select id="fmB"></select></label>
@@ -383,14 +476,14 @@ select{max-width:180px}
         </div>
         <div class="row">
           <label>中心机 <select id="fbCenter"><option value="0">1号机</option><option value="1" selected>2号机</option><option value="2">3号机</option><option value="3">4号机</option></select></label>
-          <label>距中心间距（米） <input id="fbSpacing" type="number" min="5" max="100" value="5" style="width:64px"></label>
+          <label>距中心间距（米） <input id="fbSpacing" type="number" min="3" max="100" value="5" style="width:64px"></label>
         </div>
         <div class="grid2">
           <button id="fbPreview">预览前后队形</button>
-          <button id="fbFeed" disabled>喂入队形航迹</button>
+          <button id="fbFeed" disabled>重试未确认航迹</button>
         </div>
         <div id="fbStatus" class="hint" role="status">勾选三架飞机。可说「以二号机为中心，排成前后队形」。前后队形=固定场地点位（航向33°、间距5m、高7m），三机各飞自己的槽位（含中心机）。</div>
-        <div class="note" id="fmInfo">前后队形用固定场地槽位：1号=左5m、2号=中心、3号=右5m，统一相对高7m（与载荷预设一致，间距输入对动态编队生效：前后=水平间距、上下=垂直间距）。真机上下队形请说「以X号机为中心排成上下队形」：按统一椭球高基准算上/下层，先原地调高再平移；面板上下预览仍为演示。硬检查：执行前所有参与机必须在空中且 RTK 固定解（演示模式豁免）；机间 3m 硬停由本页安全监视 + 服务器独立监视双层保障，网页关闭服务器仍会中止。</div>
+        <div class="note" id="fmInfo">前后队形用固定场地槽位：1号=左5m、2号=中心、3号=右5m，统一相对高7m（与载荷预设一致，间距输入对动态编队生效：前后=水平间距、上下=垂直间距）。真机上下队形请说「以X号机为中心排成上下队形」：按统一海拔高度基准算上/下层，先原地调高再平移；面板上下预览仍为演示。执行前参与机须在空中，RTK 连接状态和融合海拔有效（旧载荷仍按其原策略）。海拔来自 DJI 融合导航高度，实机间可能存在偏差，不能代替机载避障。机间距离由网页和服务器监视；海拔缺失时不使用相对高度判断垂直净空。</div>
       </div>
     </div>
 
@@ -474,7 +567,7 @@ select{max-width:180px}
     <div class="card">
       <h2>链路说明</h2>
       <div class="bd">
-        <div class="note">每架 M4E 挂一台妙算3，各跑同一载荷（端口 8766，ws/wss 自适应）。飞行卡片顶部的勾选是全局目标：飞行/云台/建图/检测/航迹/语音全部多机同发，状态按机逐行显示；升级面板单独选机；任务编排每机独立航迹。地图默认「跟随全部」自动缩放集中显示所有飞机。喂航迹（TRK,PUT/PTP/PTE）需部署新版载荷。「演示×4」离线体验全流程。<b>外网操控</b>：把某机地址改为 ws://115.159.157.186:8770（腾讯云中转），顶部令牌框填访问令牌，即经遥控器 App 桥接远程操控该机（机号自动按卡片序号 1~4 配对；打开页面自动接通中转链路，控制目标默认不勾选、设备上线自动选中）。</div>
+        <div class="note">每架 M4E 挂一台妙算3，各跑同一载荷（端口 8766，ws/wss 自适应）。飞行卡片顶部的勾选是全局目标：飞行/云台/建图/检测/航迹/语音全部多机同发，状态按机逐行显示；升级面板单独选机；任务编排每机独立航迹。地图默认「跟随全部」自动缩放集中显示所有飞机。喂航迹（TRK,PUT/PTP/PTE）需部署新版载荷。「演示×4」离线体验全流程。<b>外网操控</b>：把某机地址改为 ws://122.51.8.93:8770（腾讯云中转），登录后，即经遥控器 App 桥接远程操控该机（机号自动按卡片序号 1~4 配对；打开页面自动接通中转链路，控制目标默认不勾选、设备上线自动选中）。</div>
       </div>
     </div>
   </div>
@@ -508,10 +601,11 @@ select{max-width:180px}
           <div class="kv"><span>纬度</span><b id="posLat">—</b></div>
           <div class="kv"><span>经度</span><b id="posLon">—</b></div>
           <div class="kv"><span>相对高</span><b id="posAlt">—</b></div>
+          <div class="kv"><span>融合海拔</span><b id="posMsl">—</b></div>
           <div class="kv"><span>机头朝向</span><b id="posYaw">—</b></div>
           <div class="kv"><span>机身俯仰 / 横滚</span><b id="posAttitude">—</b></div>
         </div>
-        <div class="subhead" style="margin-top:8px">机间最近距离（实时 · 含高差 · 0.5s 刷新）</div>
+        <div class="subhead" style="margin-top:8px">机间最近距离（海拔有效时含高差，否则仅水平 · 0.5s）</div>
         <div id="posDist" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px"></div>
         <div class="vtools">
           <span class="hint">四机同图：颜色对应机位 · 细线=轨迹 · 旗=起点 · 虚线圈=面板选中机。读数显示选中机。拖动平移 · 滚轮缩放。</span>
@@ -530,8 +624,7 @@ select{max-width:180px}
         <label class="chk" style="min-height:32px;font-size:12px"><input id="safetyEn" type="checkbox" checked>自动中止</label>
         <span class="hint">最小间距</span>
         <select id="safetyDist" aria-label="最小安全间距">
-          <option value="2" selected>2 m</option>
-          <option value="3">3 m</option>
+          <option value="3" selected>3 m</option>
           <option value="5">5 m</option>
           <option value="8">8 m</option>
         </select>
@@ -540,9 +633,9 @@ select{max-width:180px}
         <div id="safetyAlert" style="display:none;background:#3a1220;border:1px solid var(--err);border-radius:8px;padding:8px 10px;color:#ff8a95;font-size:13px;font-weight:600"></div>
         <div class="subhead">机间实时距离（米，含高差；红=低于阈值，黄=低于2倍阈值）</div>
         <div id="distMatrix" style="overflow-x:auto"></div>
-        <div class="subhead">任务中 RTK 监视（执行航迹/编排期间掉固定解 → 自动中止该机）</div>
+        <div class="subhead">任务中 RTK 监视（执行期间掉出固定/浮点解 → 自动中止该机）</div>
         <div id="rtkWatch" style="display:flex;flex-direction:column;gap:4px"></div>
-        <div class="note">触发条件：①任务执行中任一机 RTK 失去固定解；②任意两机三维间距低于阈值（含空中非任务机）。触发后自动向涉事机发 TRK,ABORT——载荷中止航迹/当前动作并刹停悬停，编排任务链同步停止，此处与日志红色告警。⚠️ 网页端保护依赖网页在线；载荷端自身另有单机 RTK 掉解停住。距离按 POS 1Hz 计算，最长 1 秒滞后，阈值请留余量。</div>
+        <div class="note">触发条件：①任务执行中任一机 RTK 掉出固定/浮点解（找箱与编队航迹容忍浮点，其余任务需固定解）；②任意两机三维间距低于阈值（含空中非任务机）。触发后自动向涉事机发 TRK,ABORT——载荷中止航迹/当前动作并刹停悬停，编排任务链同步停止，此处与日志红色告警。⚠️ 网页端保护依赖网页在线；载荷端自身另有单机 RTK 掉解停住。距离按 POS 1Hz 计算，最长 1 秒滞后，阈值请留余量。</div>
       </div>
     </div>
 
@@ -581,6 +674,8 @@ window.addEventListener('error',ev=>{
 });
 /* SECTION: state */
 const $=id=>document.getElementById(id);
+const M3_BUILD='formation-feedback-20261223-r15-reference-formation'; // 页面版本标识: 外场核对浏览器是否拿到新版
+$('m3Build').textContent='版本 '+M3_BUILD;
 const COLORS=['#38c8ff','#2fe7a9','#ffb648','#c792ff'];
 const NAMES=['1号机','2号机','3号机','4号机'];
 const DEFAULT_URLS=['ws://192.168.137.2:8766','ws://192.168.137.3:8766','ws://192.168.137.4:8766','ws://192.168.137.5:8766'];
@@ -592,6 +687,7 @@ let armed=false;                  // 飞行解锁(全局, 作用于勾选目标)
 // const 暂时性死区会导致 ReferenceError 中断整个脚本 —— v8 空白面板的根因)
 const chPending={};               // rid -> 回包回调(喂入/执行专用)
 const chState={targets:new Set(),plans:{},previews:null,feeding:false,run:null};
+let pointRouteBusy=false;
 for(let i=0;i<4;i++)chState.plans[i]={name:'任务'+(i+1),text:''};
 const drones=[];
 function newDrone(i){
@@ -658,7 +754,7 @@ const aircraft1FlightPending=new Map();
 const aircraft1ManualControls=new Set([
   'TAKEOFF','LANDING','FLY_TO_TARGET','MOVE_FORWARD','MOVE_BACKWARD','MOVE_LEFT','MOVE_RIGHT','GO_HOME','GO_HOME_RTK'
 ]);
-const aircraft1MotionTrack=/^TRK,[0-9]{1,9},(?:ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BOX_GO|BOX_PAUSE|BOX_RESUME|TRACK_CAPS|BEGIN|CLEAR|CAPTURE|FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|FOLLOW_RECON|FOLLOW_RECON_V2|FOLLOW_START),[ -~]+|VOICE_LATEST,(?!STATUS$)[ -~]+)$/;
+const aircraft1MotionTrack=/^TRK,[0-9]{1,9},(?:ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BOX_GO|BOX_PAUSE|BOX_RESUME|TRACK_CAPS|BEGIN|CLEAR|CAPTURE|FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|PUT_RTK|PTP_RTK|PTE_RTK|EXEC|EXEC_RTK|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|FOLLOW_RECON|FOLLOW_RECON_V2|FOLLOW_START),[ -~]+|VOICE_LATEST,(?!STATUS$)[ -~]+)$/;
 function aircraft1IsFlightCommand(line){
   return aircraft1ManualControls.has(line)||aircraft1MotionTrack.test(line);
 }
@@ -852,7 +948,11 @@ function clearAircraftTelemetry(d){
   d.pos=null;
   d.posTime=0;
   d.posTs=0;
-  d.ellAlt=null;
+  d.mslAlt=null;d.mslAt=0;
+  delete d.mslBase;
+  d.navigationAt=0;
+  d.navigationError='链路已断开，需要重新获取高度';
+  d.trackRtkPolicy=null;d.trackRtkConnected=false;d.trackRtkAt=0;
   d.attitude=null;
   d.recentPositions=[];
   mv.dirty=true;
@@ -884,6 +984,12 @@ function onLine(d,raw){
   if(line.startsWith('CF1_ACK,')){onAircraft1FlightAck(d,line);return;}
   if(line==='SYS,CONTROL_READY,1'){if(d.i===0&&d.viaRelay)showAircraft1FlightStatus(d,true);return;}
   if(line==='HB'){noteAircraftTelemetry(d);return;}
+  if(line.startsWith('ALTMSL,')){
+    const f=line.split(',');if(f.length===6)updateSeaLevelHeight(d,...f.slice(1));return;
+  }
+  if(line.startsWith('TRKPOL,status,')){
+    const f=line.split(',');if(f.length===4)updateTrackRtkPolicy(d,f[2],f[3]);return;
+  }
   if(line==='SYS,PAYLOAD_HEARTBEAT,'+(d.i+1)&&d.mode==='ws'&&d.viaRelay){
     const wasOnline=standalonePayloadOnline(d);d.payloadPresenceAt=Date.now();
     if(!wasOnline&&!d.devOnline){log('sy','机载程序已启动，等待遥控器 App 连接',d);refreshFleet();}
@@ -929,7 +1035,7 @@ function onLine(d,raw){
     onAttitudeStat(d,line.split(','));
     return;
   }
-  if(!line.startsWith('RTK,')&&!line.startsWith('POS,')&&!line.startsWith('FLT,')&&!line.startsWith('VIS,OK,STAT,')&&!line.startsWith('MAP,OK,STAT,')&&!line.startsWith('TRK,FOLLOW_EVT,')&&!(line.startsWith('TRK,')&&/,OK,\d+,[01],[01],[01],/.test(line)))log('rx','← '+line,d);
+  if(!line.startsWith('RTK,')&&!line.startsWith('POS,')&&!line.startsWith('FLT,')&&!line.startsWith('RFRAME,')&&!line.startsWith('RTKABS,')&&!line.startsWith('VIS,OK,STAT,')&&!line.startsWith('MAP,OK,STAT,')&&!line.startsWith('TRK,FOLLOW_EVT,')&&!(line.startsWith('TRK,')&&/,OK,\d+,[01],[01],[01],/.test(line)))log('rx','← '+line,d);
   const f=line.split(',');
   if(f[0]==='FLT'&&f.length>=2){if(!noteAircraftTelemetry(d))return;d.flight=+f[1];if(d.i===sel)refreshTop();refreshFleet();return;}
   if(f[0]==='RTK'&&f.length>=5){if(!noteAircraftTelemetry(d))return;d.rtk={sol:+f[1],fix:f[2]==='1',sat:+f[3],net:f[4]==='1'};if(d.i===sel)refreshTop();refreshFleet();return;}
@@ -1038,16 +1144,78 @@ function readAttitudeFields(d,f,offset){
   return true;
 }
 function onAttitudeStat(d,f){
+  readRouteRtkPolicy(d,f);
   if(f.length<25||f[2]!=='OK'||f[10]!=='1'||!noteAircraftTelemetry(d))return;
   if(!readAttitudeFields(d,f,f.length-5)&&f[19]?.trim()&&f[23]?.trim())setAttitude(d,+f[19],+f[23]);
   if(d.i===sel)refreshPosReadout();
+}
+// Legacy STAT f[18] remains ellipsoid; sea-level data must use ALTMSL1.
+function seaLevelPositionReady(p,now=Date.now()){
+  return !!p&&Number.isFinite(p.mslAlt)&&Number.isFinite(p.mslBase)&&p.heightSource==='fused'&&
+    Number.isFinite(p.mslAt)&&now-p.mslAt>=0&&now-p.mslAt<=2500;
+}
+function updateSeaLevelHeight(d,valid,value,age,relative,source){
+  const values=[value,age,relative];
+  if(String(valid)!=='1'||source!=='fused'||values.some(v=>!String(v??'').trim()||!Number.isFinite(Number(v)))||+age<0||+age>2500){
+    d.mslAlt=null;delete d.mslBase;d.mslAt=0;
+    if(d.pos){delete d.pos.mslAlt;delete d.pos.mslBase;d.pos.mslAt=0;}
+    return false;
+  }
+  d.mslAlt=+value;d.mslBase=+value-(+relative);d.mslAt=Date.now()-(+age);d.heightSource=source;
+  if(d.pos)Object.assign(d.pos,{mslAlt:d.mslAlt,mslBase:d.mslBase,mslAt:d.mslAt,heightSource:source});
+  return true;
+}
+function readSeaLevelHeight(d,f){
+  const at=f.indexOf('ALTMSL1');
+  if(at<0)return updateSeaLevelHeight(d,'0','','','','');
+  return updateSeaLevelHeight(d,...f.slice(at+1,at+6));
+}
+function updateTrackRtkPolicy(d,fresh,age){
+  if(!['0','1'].includes(String(fresh))||!String(age??'').trim()||!Number.isFinite(Number(age))||Number(age)<0)return false;
+  d.trackRtkPolicy='status';d.trackRtkConnected=String(fresh)==='1';d.trackRtkAt=Date.now()-Number(age);return true;
+}
+function readRouteRtkPolicy(d,f){
+  if(f.length<24||f[0]!=='TRK'||f[2]!=='OK')return false;
+  const marker=f.indexOf('TRKPOL1');
+  return marker>=0&&f[marker+1]==='status'&&updateTrackRtkPolicy(d,f[11],f[21]);
+}
+function trackRtkStatusReady(d,now=Date.now()){
+  return d.trackRtkPolicy==='status'&&d.trackRtkConnected&&now-d.trackRtkAt>=0&&now-d.trackRtkAt<=2500;
+}
+function applyStatqNavigation(d,f){
+  readRouteRtkPolicy(d,f);
+  const fail=message=>{updateSeaLevelHeight(d,'0','','','','');d.navigationError=message;log('er','高度获取失败：'+message,d);return false;};
+  if(f.length<24)return fail('STAT 回包过短（'+f.length+' 字段），请核对机载程序版本');
+  if(f[2]!=='OK')return fail('载荷拒绝查询：'+f.slice(2).join(','));
+  if(f[10]!=='1')return fail('载荷遥测已过期');
+  if(f[14]!=='1')return fail('载荷相对高度无效');
+  if([15,16,17,19,22,23].some(i=>!String(f[i]??'').trim()))return fail('STAT 回包缺少高度、位置或数据时效字段');
+  const rel=+f[15],lat=+f[16],lon=+f[17],yaw=+f[19],age=+f[22],attAge=+f[23];
+  if(![rel,lat,lon,yaw,age,attAge].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||
+      (Math.abs(lat)<1e-6&&Math.abs(lon)<1e-6))return fail('STAT 回包的位置或高度字段无效');
+  if(age<0||age>2500)return fail('载荷位置数据已过期（'+age+' ms）');
+  if(!noteAircraftTelemetry(d))return fail('App 已离线，未采用该回包');
+  // Both heights must come from this versioned snapshot. Zero/negative MSL is valid.
+  if(!readSeaLevelHeight(d,f))return fail('载荷未提供有效融合海拔，请更新 PSDK 或检查海拔数据时效');
+  const marker=f.indexOf('ALTMSL1');
+  if(Math.abs(Number(f[marker+4])-rel)>0.01)return fail('海拔与相对高度不属于同一回包');
+  d.navigationAt=Date.now()-age;
+  d.navigationError='';
+  if(String(f[13]??'').trim()&&[0,1,2].includes(Number(f[13])))d.flight=Number(f[13]);
+  onPos(d,['POS',String(lat),String(lon),String(rel),String(yaw),String(d.rtk?d.rtk.sol:0),String(d.navigationAt)]);
+  if(d.pos)Object.assign(d.pos,{mslAlt:d.mslAlt,mslBase:d.mslBase,mslAt:d.mslAt,heightSource:d.heightSource});
+  setAttitude(d,yaw,attAge);
+  log('sy','海拔基准已更新：相对高 '+rel.toFixed(2)+'m，融合海拔 '+d.mslAlt.toFixed(2)+'m，基准差 '+d.mslBase.toFixed(2)+'m',d);
+  if(f[8])d.trkDetail=f[8];
+  return true;
 }
 function onPos(d,f){
   const lat=+f[1],lon=+f[2],alt=+f[3],yaw=+f[4],sol=+f[5];
   if(![lat,lon,alt,yaw].every(Number.isFinite)||Math.abs(lat)>90||Math.abs(lon)>180||
       (Math.abs(lat)<1e-6&&Math.abs(lon)<1e-6)||!noteAircraftTelemetry(d))return;
   d.pos={lat,lon,alt,yaw,sol};
-  if(Number.isFinite(d.ellAlt))d.pos.ellAlt=d.ellAlt; // 最近一次STAT椭球高(统一高程基准/垂直安全距离用)
+  d.pos.simulated=d.mode==='sim';
+  if(seaLevelPositionReady(d))Object.assign(d.pos,{mslAlt:d.mslAlt,mslBase:d.mslBase,mslAt:d.mslAt,heightSource:d.heightSource});
   d.posTime=Date.now();
   d.posTs=f.length>=7?+f[6]:0;  // 载荷采样时刻(epoch ms), 判数据滞后用
   const recent=(d.recentPositions||[]).filter(point=>d.posTime-point.at<2500);
@@ -1100,6 +1268,7 @@ function refreshPosReadout(){
   $('posLat').textContent=pos?pos.lat.toFixed(7):'—';
   $('posLon').textContent=pos?pos.lon.toFixed(7):'—';
   $('posAlt').textContent=pos?(pos.alt.toFixed(1)+' m'):'—';
+  $('posMsl').textContent=seaLevelPositionReady(pos)?(pos.mslAlt.toFixed(2)+' m'):'待获取 / 已过期';
   const att=liveAttitude(d);
   const yaw=att?.yaw??pos?.yaw;
   $('posYaw').textContent=Number.isFinite(yaw)?((yaw%360+360)%360).toFixed(0)+'°':'—';
@@ -1458,6 +1627,8 @@ function encName(s){return encodeURIComponent(s).replace(/[.!'()*]/g,ch=>'%'+ch.
 function decName(s){try{return decodeURIComponent(s);}catch(e){return s.replace(/%([0-9A-Fa-f]{2})/g,(m,h)=>String.fromCharCode(parseInt(h,16)));}}
 function onTrk(d,f){
   if(f.length<3)return;
+  readRouteRtkPolicy(d,f);
+  if(f[1]==='EVT'){onTrkEvt(d,['TRK','0','EVT',...f.slice(2)]);return;}
   const verb=f[2];
   if(verb==='EVT'){onTrkEvt(d,f);return;}
   if(f[1]==='FOLLOW_EVT'){onFollowEvt(d,f);return;}
@@ -1470,21 +1641,17 @@ function onTrk(d,f){
     if(verb.startsWith('ERROR:'))log('er','航迹错误：'+verb.slice(6),d);
     cb(f);return;
   }
-  if(verb.startsWith('ERROR:')){log('er','航迹错误：'+verb.slice(6),d);return;}
+  if(verb.startsWith('ERROR:')){
+    const ctx=d.trkPending[f[1]];delete d.trkPending[f[1]];
+    const reason=boxRouteErrText(verb);log('er','航迹错误：'+reason,d);
+    if(ctx==='EXEC'){const message=d.name+' 航迹执行被拒绝：'+reason;$('chProgText').textContent=message;window.alert(message);}
+    return;
+  }
   if(verb==='OK'&&d.trkPending[f[1]]==='STATQ'&&f.length>=7){
-    onTrkEvt(d,['TRK',f[1],'EVT',f[3],f[5],f[6],f[4]]);
-    // 合并版 STAT 扩展: f[7]=detail, f[13..16]=lat,lon,椭球高,yaw。
-    // 执行期 500ms STAT 轮询据此提频位置(相对高由 POS 基准换算), 防撞滞后 1s→0.5s。
-    if(f.length>=17&&isFinite(+f[13])&&isFinite(+f[14])&&Math.abs(+f[13])>1e-6){
-      const lat=+f[13],lon=+f[14];
-      d.ellAlt=+f[15]; // 最新椭球高缓存(onPos重建位置对象后仍可挂回)
-      if(d.altEll0===undefined&&d.pos)d.altEll0=+f[15]-d.pos.alt; // 首次标定椭球差(持久在机上, POS刷新不丢)
-      const alt=d.pos&&d.altEll0!==undefined?(+f[15]-d.altEll0):+f[15];
-      onPos(d,['POS',String(lat),String(lon),String(alt),f[16],String(d.rtk?d.rtk.sol:0)]);
-      if(d.pos){d.pos.ellAlt=+f[15];if(d.altEll0!==undefined)d.pos.altEll0=d.altEll0;}
-      if(f[7])d.trkDetail=f[7];
-    }
-    delete d.trkPending[f[1]];
+    onTrkEvt(d,['TRK',f[1],'EVT',f[3],f[5],f[6],f[4],f[8],f[26]]);
+    applyStatqNavigation(d,f);
+    delete d.trkPending[f[1]];d.statqAskAt=0;
+    refreshTrkRows();
     return;
   }
   if(verb==='OK'){
@@ -1556,14 +1723,50 @@ function trkReadOnly(d,verb,args,ms=4000){
     chPending[key]=f=>{if(!done){done=true;clearTimeout(to);res(f);}};
     let line='TRK,'+rid+','+verb;if(args)line+=','+args;
     const ws=d.ws;
-    if(d.mode==='ws'&&ws&&ws.readyState===1){ws.send(line+'\n');log('tx','→ '+line,d);}
-    else{clearTimeout(to);delete chPending[key];done=true;res(null);}
+    try{
+      if(d.mode==='ws'&&ws&&ws.readyState===1){ws.send(line+'\n');log('tx','→ '+line,d);}
+      else{clearTimeout(to);delete chPending[key];done=true;res(null);}
+    }catch(error){clearTimeout(to);delete chPending[key];done=true;d.navigationError='状态查询未发出：'+(error?.message||'连接已断开');res(null);}
   });
+}
+async function queryAircraftNavigation(d){
+  if(d.mode==='sim')return true;
+  if(d.mode!=='ws'||!d.ws||d.ws.readyState!==1||(d.viaRelay&&!d.devOnline)){
+    d.navigationError='遥控器 App 或网页连接未在线';return false;
+  }
+  d.navigationError='';d.statqAskAt=Date.now();
+  try{
+    const f=await trkReadOnly(d,'STAT','',5000);
+    if(!f){d.navigationError=d.navigationError||'状态查询超时，5 秒未收到载荷 STAT 回包';return false;}
+    if(f[2]!=='OK'){d.navigationError='载荷拒绝状态查询：'+boxRouteErrText(f.slice(2).join(','));return false;}
+    const ok=applyStatqNavigation(d,f);
+    if(ok)onTrkEvt(d,['TRK',f[1],'EVT',f[3],f[5],f[6],f[4],f[8],f[26]]);
+    return ok;
+  }catch(error){d.navigationError='状态查询异常：'+(error?.message||String(error));return false;}
+  finally{d.statqAskAt=0;refreshTrkRows();}
 }
 function onTrkEvt(d,f){
   const st=f[3],cur=+f[4]||0,total=+f[5]||0,name=f[6]?decName(f[6]):'';
-  d.trkEvt={st,cur,total,name};
+  const detail=f[7]||'',runId=f[8]||'';
+  d.trkEvt={st,cur,total,name,detail,runId};
+  if(st==='RUN')d.lastTrackFailureKey='';
   refreshTrkRows();
+  if(['ERR','RTKLOSS','ABORT'].includes(st)){
+    const key=[runId||name,st,detail].join(':');
+    if(d.lastTrackFailureKey!==key){
+      d.lastTrackFailureKey=key;
+      const message=d.name+' 航迹「'+name+'」'+(st==='ABORT'?'已中止':'执行失败')+'（第 '+cur+'/'+total+' 点）：'+trackFailureReason(detail);
+      $('chProgText').textContent=message;log('er',message,d);
+      const draft=pointRouteDrafts.get(d.i);
+      if(draft?.saved?.name===name){draft.status=message;draft.error=true;renderPointRoute();}
+      window.alert(message);
+    }
+  }
+}
+function trackFailureReason(detail){
+  const names={height_reference:'航迹记录的海拔高度基准与当前起飞基准不一致',msl_height_unavailable:'融合海拔缺失或数据已过期',height:'当前相对高度读取失败',telemetry:'定位、姿态或高度遥测无效/已过期',authority:'未取得飞行控制权或控制权丢失',mode:'飞行控制模式设置失败',formation_start_changed:'当前位置或高度偏离编队航迹起点',interrupted:'收到停止请求或控制链路中断',landed:'载荷报告已落地或起降状态发生变化',rtk_status_unavailable:'机载RTK状态数据未更新或已过期（不等同于RTK硬件未连接）',timeout:'航点未在限定时间内到达'};
+  if(!detail||detail==='-')return '载荷未附带具体原因，请查询执行状态';
+  return (names[detail]||boxRouteErrText(detail))+' ['+detail+']';
 }
 // 多机行状态: 每个目标机一行(会话点数 + 执行状态 + 进度)
 function refreshTrkRows(){
@@ -1575,13 +1778,15 @@ function refreshTrkRows(){
   for(const d of ts){
     const row=document.createElement('div');row.className='kv';
     const left=document.createElement('span');
-    left.textContent=d.name+' · 已录 '+d.trkSess+' 点';
+    left.textContent=d.name+' · '+(d.trkEvt?.total?'航迹 '+d.trkEvt.total+' 点':'录制会话 '+d.trkSess+' 点');
     left.style.color=d.color;
     const right=document.createElement('b');
     const e=d.trkEvt;
-    if(!e){right.textContent=d.mode==='off'?'离线':'空闲';}
+    if(!e){right.textContent=d.mode==='off'?'离线':(d.statqAskAt&&Date.now()-d.statqAskAt<5000?'状态查询中…':(seaLevelPositionReady(d.pos)?'空闲 · 融合海拔有效':'空闲 · 海拔待获取'));}
     else{
       right.textContent=(names[e.st]||e.st)+(e.st==='RUN'?(' '+e.cur+'/'+e.total):'')+(e.name?(' 「'+e.name+'」'):'');
+      if(['ERR','RTKLOSS','ABORT'].includes(e.st))right.textContent+=' · '+trackFailureReason(e.detail);
+      right.style.whiteSpace='normal';right.style.textAlign='right';right.style.maxWidth='70%';
       right.style.color=e.st==='RUN'?'#2fe7a9':(e.st==='ERR'||e.st==='RTKLOSS'?'#ff5d6c':'');
     }
     row.appendChild(left);row.appendChild(right);
@@ -1619,10 +1824,12 @@ function renderTrkLists(){
         const nm=document.createElement('span');nm.className='nm';nm.textContent=it.name;
         const ct=document.createElement('span');ct.className='ct';ct.textContent=it.pts+'点';
         const be=document.createElement('button');be.className='mini';be.textContent='执行';
-        be.onclick=()=>confirmAction('确认执行航迹 · '+d.name,'将按航迹「'+it.name+'」（'+it.pts+' 点）逐点飞行并转云台。飞行器会真实移动，请确认空域安全。',()=>{trkSend(d,'EXEC',encName(it.name),'EXEC');});
+        be.onclick=()=>confirmAction('从第1点执行航迹 · '+d.name,'将先飞回航迹「'+it.name+'」的第1点，再按记录顺序执行全部'+it.pts+'点并转云台。请核对当前位置至第1点的路径和空域。',()=>{void executeListedTrack(d,it.name);});
         const bd=document.createElement('button');bd.className='mini danger';bd.textContent='删除';
         bd.onclick=()=>confirmAction('确认删除航迹 · '+d.name,'将删除该机上的航迹「'+it.name+'」，删除后不可恢复。',()=>{trkSend(d,'DEL',encName(it.name),'DEL');});
-        row.appendChild(nm);row.appendChild(ct);row.appendChild(be);row.appendChild(bd);
+        const bs=document.createElement('button');bs.className='mini';bs.textContent='存到服务器';
+        bs.onclick=()=>{if(window.m3TrackLibrary)void window.m3TrackLibrary.saveFromAircraft(d,it.name,it.pts);else window.alert('航迹库正在加载，请稍后重试');};
+        row.appendChild(nm);row.appendChild(ct);row.appendChild(bs);row.appendChild(be);row.appendChild(bd);
         box.appendChild(row);
       }
     }
@@ -1654,6 +1861,7 @@ function trkAutoClean(d){
   const dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime()/1000;
   const keep=keptTracks(d);
   const stale=buf.items.filter(it=>{
+    if(d.importedTracks?.has(it.name))return false; // 本页刚收到保存回执的航迹不参与后台清理。
     if(it.name.indexOf('箱子')===0)return false;
     if(keep.includes(it.name))return false;
     return !(it.ts>=dayStart);   // ts为秒级创建时间; ts=0(损坏)按非当天处理
@@ -1668,8 +1876,21 @@ $('btnTrkBegin').onclick=()=>{
   if(!ts.length){log('er','未勾选目标机');return;}
   confirmAction('开始新航迹会话 → '+ts.map(d=>d.name).join('、'),'将清空各勾选机当前录制会话并开始新会话（已保存航迹不受影响）。',()=>{ts.forEach(d=>trkSend(d,'BEGIN','','BEGIN'));});
 };
-$('btnTrkCap').onclick=()=>{targetDrones().forEach(d=>trkSend(d,'CAPTURE','','CAPTURE'));};
-$('btnTrkStat').onclick=()=>{targetDrones().forEach(d=>{const rid=nextRid(d);d.trkPending[rid]='STATQ';send(d,'TRK,'+rid+',STAT');});};
+$('btnTrkCap').onclick=()=>{const targets=targetDrones();if(!targets.length){window.alert('未选择目标机，请在网页打点栏目选择采集机。');return;}targets.forEach(d=>trkSend(d,'CAPTURE','','CAPTURE'));};
+$('btnTrkStat').onclick=async()=>{
+  const ts=targetDrones();
+  if(!ts.length){window.alert('请先勾选需要查询状态的飞机');return;}
+  const button=$('btnTrkStat');button.disabled=true;
+  $('chProgText').textContent='正在获取 '+ts.map(d=>d.name).join('、')+' 的状态与统一高度…';
+  try{
+    const results=await Promise.all(ts.map(queryAircraftNavigation));
+    const failed=ts.filter((d,i)=>!results[i]);
+    const text=failed.length?'状态/高度获取失败：'+failed.map(d=>d.name+'：'+d.navigationError).join('；')
+      :'状态与高度获取完成：'+ts.map(d=>d.name).join('、')+'（只读查询）';
+    $('chProgText').textContent=text;log(failed.length?'er':'sy',text);
+    if(failed.length)window.alert(text);
+  }finally{button.disabled=false;}
+};
 $('btnTrkSave').onclick=()=>{
   const name=$('trkName').value.trim();
   if(!name){log('er','请先填写航迹名称');return;}
@@ -1682,15 +1903,34 @@ $('btnTrkAbort').onclick=()=>{targetDrones().forEach(d=>trkSend(d,'ABORT','','AB
 // chPending/chState 定义已提前到脚本状态区(见 SECTION: state)
 function chReq(d,verb,args){
   return new Promise(res=>{
+    d.lastChReqFailure='';
     const rid=nextRid(d);
     const key=d.i+':'+rid;
     let done=false;
-    const to=setTimeout(()=>{if(!done){done=true;delete chPending[key];res(null);}},4000);
-    chPending[key]=f=>{if(!done){done=true;clearTimeout(to);res(f);}};
-    if(!send(d,'TRK,'+rid+','+verb+(args?(','+args):''))){
-      clearTimeout(to);delete chPending[key];done=true;res(null);
-    }
+    const to=setTimeout(()=>{if(!done){done=true;delete chPending[key];d.lastChReqFailure='timeout';res(null);}},4000);
+    chPending[key]=f=>{if(!done){done=true;clearTimeout(to);d.lastChReqFailure='';res(f);}};
+    try{
+      if(!send(d,'TRK,'+rid+','+verb+(args?(','+args):''))){
+        clearTimeout(to);delete chPending[key];done=true;d.lastChReqFailure='not_connected';res(null);
+      }
+    }catch(error){clearTimeout(to);delete chPending[key];done=true;d.lastChReqFailure='send_error';d.lastChReqError=error?.message||String(error);res(null);}
   });
+}
+async function executeListedTrack(d,name){
+  if(d.listedExecPending){window.alert(d.name+' 的执行请求正在等待回执，请勿重复提交');return false;}
+  d.listedExecPending=true;
+  try{
+    if(!await queryAircraftNavigation(d))throw Error(d.navigationError||'未取得实时载荷状态');
+    if(d.flight!==2)throw Error('载荷未报告在空中，未发送执行请求');
+    if(d.trackRtkPolicy==='status'&&!trackRtkStatusReady(d))throw Error('RTK 状态未连接或已过期，未发送执行请求');
+    d.trkEvt=null;
+    const reply=await chReq(d,'EXEC',encName(name)+',1');
+    if(!reply)throw Error(d.lastChReqFailure==='timeout'?'执行回执超时，执行状态未确认；请先查询状态，不要重复提交':'执行请求未发出，请检查连接');
+    if(reply[2]!=='OK')throw Error(boxRouteErrText(reply.slice(2).join(',')));
+    const text=d.name+' 航迹「'+name+'」执行请求已被载荷受理：起点 #'+(reply[3]||'1')+'，共 '+(reply[4]||'—')+' 点（按记录顺序回放）';
+    $('chProgText').textContent=text;log('sy',text,d);return true;
+  }catch(error){const text=d.name+' 航迹「'+name+'」执行未确认：'+(error?.message||String(error));$('chProgText').textContent=text;log('er',text,d);window.alert(text);return false;}
+  finally{d.listedExecPending=false;}
 }
 // 每行: lat,lon,relH[,俯仰][,停留s][,朝向°|-][,拍照0/1]
 // 朝向列 '-' 或空 = 不转; 停留 0~600s; 拍照 1=到位单拍。旧 3/4 列格式完全兼容。
@@ -1848,21 +2088,56 @@ $('chPreview').onclick=()=>{
   log('sy','编排预览已叠加到地图（'+pv.length+' 条，按机位配色）');
 };
 async function chFeedOne(d,name,pts,requireSaveReceipt=false,validate=null){
+  d.lastChFeedFailure='';
+  function telemetryNote(){
+    const r=d.rtk, age=d.posTime?Date.now()-d.posTime:null;
+    return '网页遥测：RTK '+(r?(r.fix?'FIX':({5:'Float',34:'Float',50:'FIX'}[Number(r.sol)]||'非固定')):'无')+
+      '（解码值 '+(r?.sol??'—')+'），'+(r?.sat??'—')+' 星；统一海拔高度 '+(seaLevelPositionReady(d.pos)?'有效':'缺失/过期')+
+      (age===null?'':'；位置数据 '+age+' ms 前')+'。载荷以机载实时状态为准。';
+  }
+  function replyReason(r){
+    const raw=r?.slice(2).join(',')||'';
+    let reason=r?'载荷回错误：'+boxRouteErrText(raw):d.lastChReqFailure==='timeout'?'等待载荷回执超时':'设备未连接或指令未发出';
+    if(/^ERROR:rtk_not_fixed_or_height_unavailable(?:,|$)/.test(raw))reason+='；当前机载保存接口仍要求 Float/FIX，需要安装新版 PSDK 后才会采用“RTK 状态可读取即可保存”的策略';
+    if(/rtk_not_fixed_or_height_unavailable|rtk_not_float_or_fixed|rtk_height_unavailable/.test(raw))reason+='；'+telemetryNote();
+    return reason;
+  }
   function request(verb,args){validate?.();return chReq(d,verb,args);}
+  const progress=(done,label)=>{
+    const percent=pts.length?Math.round(done/pts.length*100):0;
+    $('chProg').style.width=percent+'%';
+    $('chProgText').textContent=d.name+'「'+name+'」：'+label+'（'+percent+'%）';
+  };
+  progress(0,'开始喂入');
   let r=await request('PUT',encName(name)+','+pts.length);
-  if(!r||r[2]!=='OK'){log('er','喂入 PUT 失败'+(r?('：'+r.slice(2).join(',')):'（超时/未连接）'),d);return false;}
+  if(!r||r[2]!=='OK'){
+    const why=replyReason(r);
+    d.lastChFeedFailure=why;
+    progress(0,'PUT失败');log('er','喂入 PUT 失败（'+why+'）',d);return false;
+  }
   for(let i=0;i<pts.length;i++){
     const p=pts[i];
     r=await request('PTP',encName(name)+','+(i+1)+','+p.lat.toFixed(7)+','+p.lon.toFixed(7)+','+p.h.toFixed(1)+','+p.gp.toFixed(1)+','+(p.dwell||0).toFixed(1)+','+(p.yaw===null||p.yaw===undefined?'-':p.yaw.toFixed(0))+','+(p.photo||0)+','+(p.speed||0).toFixed(1)+','+(p.gyaw===null||p.gyaw===undefined?'-':p.gyaw.toFixed(1))+','+(p.groll===null||p.groll===undefined?'-':p.groll.toFixed(1)));
-    if(!r||r[2]!=='OK'){log('er','喂入第 '+(i+1)+' 点失败'+(r?('：'+r.slice(2).join(',')):'（超时）'),d);return false;}
-    $('chProg').style.width=Math.round((i+1)/pts.length*100)+'%';
+    if(!r||r[2]!=='OK'){
+      const why=replyReason(r);
+      d.lastChFeedFailure=why;
+      progress(i,'第 '+(i+1)+' 点失败');log('er','喂入第 '+(i+1)+' 点失败（'+why+'）',d);return false;
+    }
+    progress(i+1,'第 '+(i+1)+'/'+pts.length+' 点已确认');
   }
   r=await request('PTE',encName(name)+',FORCE');
   if(!r||r[2]!=='OK'||(requireSaveReceipt&&r[3]!=='IMPORTED')){
-    log('er','喂入提交未获保存确认'+(r?('：'+r.slice(2).join(',')):'（超时）'),d);
+    const why=!r?(d.lastChReqFailure==='timeout'?'等待载荷回执超时':'设备未连接或指令未发出'):r[2]!=='OK'?replyReason(r):'载荷未返回 IMPORTED（'+r.slice(3).join(',')+'）';
+    d.lastChFeedFailure=why;
+    progress(pts.length,'提交失败');
+    log('er','喂入提交未获保存确认（'+why+'）',d);
     return false;
   }
+  d.lastChFeedFailure='';
   log('sy','航迹「'+name+'」已喂入（'+pts.length+' 点，导入标记）',d);
+  if(!d.importedTracks)d.importedTracks=new Set();
+  d.importedTracks.add(name);
+  progress(pts.length,'载荷已回 IMPORTED，已保存');
   if(d.mode==='ws')trkList(d);
   return true;
 }
@@ -1882,29 +2157,39 @@ function chCollect(){
   return out;
 }
 $('chFeed').onclick=async()=>{
-  if(chState.feeding)return;
+  if(chState.feeding||pointRouteBusy||formationPreparation){window.alert('已有航迹或状态查询正在处理，请等待当前结果');return;}
   const jobs=chCollect();
-  if(jobs===null)return;
-  if(!jobs.length){log('er','勾选的在线机都没有填航点');return;}
+  if(jobs===null){window.alert('航迹名称或航点格式无效，请查看日志中的具体机号和行号');return;}
+  if(!jobs.length){log('er','勾选的在线机都没有填航点');window.alert('勾选的在线机都没有填航点，未下发');return;}
   chState.feeding=true;$('chFeed').disabled=true;
-  let ok=0;
-  for(const j of jobs){
-    $('chProg').style.width='0%';
-    if(await chFeedOne(j.d,j.name,j.pts))ok++;
+  const failed=[];let ok=0;
+  try{
+    for(const j of jobs){
+      try{if(await chFeedOne(j.d,j.name,j.pts,true))ok++;else failed.push(j.d.name+'：'+(j.d.lastChFeedFailure||'未获保存确认'));}
+      catch(error){const reason=j.d.name+'：喂入异常 '+(error?.message||String(error));failed.push(reason);log('er',reason,j.d);}
+    }
+    const summary='喂入完成：'+ok+'/'+jobs.length+' 台收到 IMPORTED 保存回执'+(failed.length?'；'+failed.join('；'):'。已保存，可核对航迹后执行');
+    $('chProgText').textContent=summary;log(failed.length?'er':'sy',summary);
+    if(failed.length)window.alert('航迹未全部保存\n\n'+failed.join('\n'));
+  }finally{
+    chState.feeding=false;$('chFeed').disabled=false;
   }
-  chState.feeding=false;$('chFeed').disabled=false;
-  $('chProg').style.width=ok?'100%':'0%';
-  log(ok===jobs.length?'sy':'er','喂入完成：'+ok+'/'+jobs.length+' 台成功（各机航迹独立）');
 };
 $('chExec').onclick=()=>{
+  if(chState.feeding||pointRouteBusy||formationPreparation){window.alert('已有航迹喂入或状态查询正在处理，未发送执行指令');return;}
   const jobs=chCollect();
   if(jobs===null)return;
   if(!jobs.length){log('er','勾选的在线机都没有填航点');return;}
   const seq=$('chSeq').checked;
   const list=jobs.map(j=>j.d.name+'→「'+j.name+'」('+j.pts.length+'点)').join('；');
   confirmAction('▶ 执行编排（每机各自航迹）',
-    list+'。'+(seq?'顺序：前机完成再下一机。':'同时下发。')+'执行需各机在空中且 RTK 稳定固定解。飞行器会真实移动，请确认空域安全。',
-    ()=>{chRun(jobs,seq);});
+    list+'。'+(seq?'顺序：前机完成再下一机。':'同时下发。')+'执行需各机在空中，并通过机载 RTK、位置和高度检查。飞行器会真实移动，请确认空域安全。',
+    async()=>{
+      try{
+        const accepted=await chRun(jobs,seq);
+        if(!accepted){const reasons=jobs.map(j=>j.d.name+'：'+(j.d.lastChExecFailure||'执行未完成，请查看载荷状态')).join('\n');$('chProgText').textContent='编排未执行成功：'+reasons;window.alert('编排未执行成功\n\n'+reasons);}
+      }catch(error){chState.run=null;const message='编排执行异常：'+(error?.message||String(error));$('chProgText').textContent=message;log('er',message);window.alert(message);}
+    });
 };
 $('chAbort').onclick=()=>{
   const run=chState.run;
@@ -1922,10 +2207,20 @@ async function chRun(jobs,seq,validate=null){
   const run={jobs};
   chState.run=run;
   if(!seq){
-    const replies=await Promise.all(jobs.map(j=>chReq(j.d,'EXEC',encName(j.name))));
+    const replies=await Promise.all(jobs.map(j=>chReq(j.d,'EXEC',encName(j.name)+',1')));
     const accepted=replies.filter(r=>r?.[2]==='OK').length;
     const success=chState.run===run&&accepted===jobs.length;
-    log(success?'sy':'er','并行编排受理：'+accepted+'/'+jobs.length+' 台');
+    replies.forEach((r,i)=>{
+      if(r?.[2]==='OK'){jobs[i].d.lastChExecFailure='';log('sy','执行指令已受理：航迹「'+jobs[i].name+'」，起点 #'+(r[3]||'1')+' / '+(r[4]||'—')+' 点',jobs[i].d);}
+      else{
+        const reason=r?'载荷回错误：'+boxRouteErrText(r.slice(2).join(','))+(r.slice(2).join(',').match(/rtk_not_fixed_or_height_unavailable|rtk_not_float_or_fixed|rtk_height_unavailable/)?'；网页 RTK '+(jobs[i].d.rtk?.fix?'FIX':jobs[i].d.rtk?('解'+jobs[i].d.rtk.sol):'无')+'，'+(jobs[i].d.rtk?.sat??'—')+' 星，海拔高度 '+(seaLevelPositionReady(jobs[i].d.pos)?'有效':'缺失/过期'):''):jobs[i].d.lastChReqFailure==='timeout'?'等待载荷回执超时':'设备未连接或指令未发出';
+        jobs[i].d.lastChExecFailure=reason;log('er','执行指令失败：'+reason,jobs[i].d);
+      }
+    });
+    if(!success){
+      await Promise.all(jobs.map(j=>chReq(j.d,'ABORT','')));
+      log('er','执行未被全部参与机受理，已向全体参与机发送中止，避免只飞部分队形');
+    }else log('sy','并行编排受理：'+accepted+'/'+jobs.length+' 台');
     if(chState.run===run)chState.run=null;
     return success;
   }
@@ -1934,7 +2229,7 @@ async function chRun(jobs,seq,validate=null){
     log('sy','顺序编排：轮到本机执行「'+j.name+'」',j.d);
     try{validate?.();}catch(error){chState.run=null;throw error;}
     j.d.trkEvt=null;   // 清旧事件, 防上一条同名航迹的 DONE 被误判为本轮完成
-    const r=await chReq(j.d,'EXEC',encName(j.name));
+    const r=await chReq(j.d,'EXEC',encName(j.name)+',1');
     if(chState.run!==run)return false;
     if(!r||r[2]!=='OK'){log('er','执行受理失败，编排中止'+(r?('：'+r.slice(2).join(',')):''),j.d);chState.run=null;return false;}
     const fin=await new Promise(res=>{
@@ -1954,6 +2249,113 @@ async function chRun(jobs,seq,validate=null){
   log('sy','✅ 顺序编排全部完成');
   return true;
 }
+
+/* SECTION: 网页单机打点。记录只读，保存与执行使用现有 TRK 协议。 */
+const pointRouteDrafts=new Map();
+function pointDraft(i=Number($('pointAircraft').value)){
+  if(!pointRouteDrafts.has(i))pointRouteDrafts.set(i,{points:[],name:'web_'+Date.now().toString(36)+'_'+(i+1),saved:null,status:'读取飞机当前位置后记录航点。',error:false});
+  return pointRouteDrafts.get(i);
+}
+function pointFeedback(i,message,error=false){
+  const draft=pointDraft(i);draft.status=message;draft.error=error;
+  log(error?'er':'sy',message,drones[i]);renderPointRoute();
+}
+function renderPointRoute(){
+  const i=Number($('pointAircraft').value),draft=pointDraft(i),rows=$('pointRows');
+  rows.textContent='';
+  draft.points.forEach((p,k)=>{
+    const row=document.createElement('tr');
+    for(const value of [k+1,p.lat.toFixed(7),p.lon.toFixed(7),p.h.toFixed(2),p.yaw.toFixed(1),p.speed.toFixed(1),p.photo?'拍':'—']){
+      const cell=document.createElement('td');cell.textContent=String(value);cell.style.padding='5px';row.appendChild(cell);
+    }
+    rows.appendChild(row);
+  });
+  $('pointName').value=draft.name;$('pointCount').textContent=draft.points.length+' 个航点';
+  $('pointStatus').textContent=draft.status;$('pointStatus').style.color=draft.error?'#ff8a95':'';
+  $('pointAircraft').disabled=$('pointName').disabled=pointRouteBusy;
+  $('pointCapture').disabled=pointRouteBusy;
+  $('pointUndo').disabled=pointRouteBusy||!draft.points.length;
+  $('pointSave').disabled=pointRouteBusy||draft.points.length<2;
+  $('pointExec').disabled=pointRouteBusy||!draft.saved||draft.saved.name!==draft.name;
+}
+function pointRouteCheckIdle(){
+  if(pointRouteBusy||chState.feeding||chState.run||formationPreparation)throw Error('已有状态查询、航迹喂入或编排正在处理，请等待结果');
+}
+function pointRouteAircraft(i){
+  const d=drones[i];
+  if(!d||d.mode!=='ws'||!d.ws||d.ws.readyState!==1||(d.viaRelay&&!d.devOnline))throw Error('所选飞机的 App 未在线，请先连接真机');
+  return d;
+}
+async function verifySavedTrack(d,name,count){
+  const reply=await trkReadOnly(d,'GET',encName(name)+',0,1',5000);
+  if(!reply)throw Error('保存后读回校验超时，尚未确认文件可读取');
+  if(reply[2]!=='GETOK')throw Error('读回航迹失败：'+boxRouteErrText(reply.slice(2).join(',')));
+  if(decName(reply[3]||'')!==name||Number(reply[4])!==count)throw Error('读回的航迹名称或点数不一致');
+  if(!reply[7]?.trim())throw Error('读回航迹未提供文件校验标记');
+  return reply[7];
+}
+async function captureWebPoint(){
+  const i=Number($('pointAircraft').value);
+  let acquired=false;
+  try{
+    pointRouteCheckIdle();const d=pointRouteAircraft(i),speed=Number($('pointSpeed').value),gp=Number($('pointPitch').value);
+    if(!Number.isFinite(speed)||speed<0.5||speed>3)throw Error('航点速度需为 0.5～3 m/s');
+    if(!Number.isFinite(gp)||gp<-90||gp>30)throw Error('云台俯仰需为 -90～30°');
+    pointRouteBusy=true;acquired=true;pointFeedback(i,'正在读取 '+d.name+' 的当前位置与高度…');
+    const photo=$('pointPhoto').checked?1:0;
+    if(!await queryAircraftNavigation(d))throw Error(d.navigationError||'未获取到有效载荷状态');
+    if(!d.pos||!Number.isFinite(d.pos.alt)||d.pos.alt<1||d.pos.alt>500)throw Error('当前相对高度 '+(d.pos?.alt??'未知')+'m，不满足航迹 1～500m 范围；未记录');
+    const draft=pointDraft(i),p=d.pos;
+    draft.points.push({lat:p.lat,lon:p.lon,h:p.alt,gp,yaw:p.yaw,speed,photo,dwell:photo?1:0,gyaw:null,groll:null});
+    draft.saved=null;
+    pointFeedback(i,'已记录 '+d.name+' 第 '+draft.points.length+' 点：相对高 '+p.alt.toFixed(2)+'m（未发送飞行指令）');
+  }catch(error){pointFeedback(i,'记录失败：'+(error?.message||String(error)),true);window.alert(drones[i].name+'：'+(error?.message||String(error)));}
+  finally{if(acquired)pointRouteBusy=false;renderPointRoute();}
+}
+async function saveWebPoints(i){
+  let acquired=false;
+  try{
+    pointRouteCheckIdle();const d=pointRouteAircraft(i),draft=pointDraft(i),name=draft.name.trim();
+    if(draft.points.length<2)throw Error('请至少记录 2 个航点');
+    if(!name||/[\x00-\x20\x7f,|%/\\.]/.test(name)||new TextEncoder().encode(name).length>24)throw Error('航迹名称限 24 字节（最多 8 个汉字），不能含空格、点号、逗号或路径符号');
+    pointRouteBusy=true;chState.feeding=true;acquired=true;draft.saved=null;draft.name=name;pointFeedback(i,'正在向 '+d.name+' 保存「'+name+'」（'+draft.points.length+' 点）…');
+    if(!await chFeedOne(d,name,draft.points,true))throw Error(d.lastChFeedFailure||'未收到 IMPORTED，不能确认保存');
+    pointFeedback(i,'载荷已返回 IMPORTED，正在读回核对名称、点数和文件校验标记…');
+    const fingerprint=await verifySavedTrack(d,name,draft.points.length);
+    draft.saved={name,count:draft.points.length,fingerprint};
+    pointFeedback(i,'已保存并读回校验：'+d.name+'「'+name+'」，'+draft.points.length+' 点。可在本栏或航迹列表中选择执行。');
+  }catch(error){pointFeedback(i,'保存未确认：'+(error?.message||String(error)),true);window.alert(drones[i].name+' 航迹保存未确认\n\n'+(error?.message||String(error)));}
+  finally{if(acquired){pointRouteBusy=false;chState.feeding=false;}renderPointRoute();}
+}
+async function executeWebPoints(i){
+  let acquired=false;
+  try{
+    pointRouteCheckIdle();const d=pointRouteAircraft(i),draft=pointDraft(i),saved=draft.saved;
+    if(!saved||saved.name!==draft.name)throw Error('请先保存并完成读回校验');
+    pointRouteBusy=true;acquired=true;pointFeedback(i,'正在核对 '+d.name+' 的状态与已保存航迹…');
+    if(!await queryAircraftNavigation(d))throw Error(d.navigationError||'载荷状态无效');
+    if(d.flight!==2)throw Error('载荷当前未报告在空中（状态 '+d.flight+'），未发送执行指令');
+    const fingerprint=await verifySavedTrack(d,saved.name,saved.count);
+    if(fingerprint!==saved.fingerprint)throw Error('机载同名航迹已被修改，请重新保存核对');
+    d.trkEvt=null;const reply=await chReq(d,'EXEC',encName(saved.name)+',1');
+    if(!reply||reply[2]!=='OK')throw Error(reply?boxRouteErrText(reply.slice(2).join(',')):d.lastChReqFailure==='timeout'?'执行回执超时，执行状态未确认，请先查询状态，勿重复提交':'执行指令未发出，请检查连接');
+    pointFeedback(i,'载荷已受理 '+d.name+'「'+saved.name+'」执行请求；完成情况请查看下方航迹状态和日志。');
+  }catch(error){pointFeedback(i,'执行未确认：'+(error?.message||String(error)),true);window.alert(drones[i].name+' 航迹执行未确认\n\n'+(error?.message||String(error)));}
+  finally{if(acquired)pointRouteBusy=false;renderPointRoute();}
+}
+$('pointAircraft').onchange=renderPointRoute;
+$('pointName').oninput=()=>{const draft=pointDraft();draft.name=$('pointName').value;draft.saved=null;$('pointExec').disabled=true;};
+$('pointCapture').onclick=captureWebPoint;
+$('pointUndo').onclick=()=>{if(pointRouteBusy)return;const draft=pointDraft();draft.points.pop();draft.saved=null;pointFeedback(Number($('pointAircraft').value),'已撤回最后一点，请重新保存');};
+$('pointSave').onclick=()=>{
+  const i=Number($('pointAircraft').value),draft=pointDraft(i);
+  confirmAction('保存网页打点航迹 · '+drones[i].name,'保存「'+draft.name+'」（'+draft.points.length+' 点）到该机。同名航迹将被替换；保存不会启动飞行。',()=>{void saveWebPoints(i);});
+};
+$('pointExec').onclick=()=>{
+  const i=Number($('pointAircraft').value),draft=pointDraft(i);
+  confirmAction('执行网页打点航迹 · '+drones[i].name,'执行「'+draft.name+'」（'+draft.points.length+' 点）。飞机将先飞向第 1 点，再按记录顺序回放；请核对返向第 1 点的路径。',()=>{void executeWebPoints(i);});
+};
+renderPointRoute();
 
 /* SECTION: formation 编队排面(以两机为基准) */
 function fmFillSelects(){
@@ -2021,20 +2423,20 @@ $('fmRun').onclick=()=>{
   fmFillSelects();
   const jobs=fmGen(true);
   if(!jobs||!jobs.length){log('er','编队：无可执行航迹');return;}
-  // 硬检查: 所有参与机(含基准)在空中; RTK固定解(演示模式豁免)
+  // 硬检查: 所有参与机(含基准)在空中; RTK固定解或浮点解(演示模式豁免)
   const g=fmGeo();
   const all=[g.a,g.b,...jobs.map(j=>j.d)];
   for(const d of all){
     if(d.mode==='sim')continue;
     if(d.flight!==2){log('er','⛔ 编队拒绝: '+d.name+' 不在空中(先起飞)',d);return;}
-    if(!d.rtk||!d.rtk.fix){log('er','⛔ 编队拒绝: '+d.name+' RTK非固定解(真机必须固定解)',d);return;}
+    if(!d.rtk||!(d.rtk.fix||[5,34,50].includes(Number(d.rtk.sol)))){log('er','⛔ 编队拒绝: '+d.name+' RTK非固定/浮点解(真机需固定或浮点解)',d);return;}
   }
   const list=jobs.map(j=>j.d.name+'→'+j.name).join('；');
   confirmAction('🛫 执行编队排面',list+'。基准 '+g.a.name+'/'+g.b.name+' 原位悬停。间距'+g.sp.toFixed(1)+'m，同时下发。机间3m硬停由双层监视保障。确认空域安全？',async()=>{
     let ok=0;
     for(const j of jobs){if(await chFeedOne(j.d,j.name,j.pts))ok++;}
     if(ok!==jobs.length){log('er','编队喂入未全部成功('+ok+'/'+jobs.length+')，不执行');return;}
-    for(const j of jobs){j.d.trkEvt=null;trkSend(j.d,'EXEC',encName(j.name),'EXEC');}
+    for(const j of jobs){j.d.trkEvt=null;trkSend(j.d,'EXEC',encName(j.name)+',1','EXEC');}
     log('sy','🛫 编队已同时下发 '+jobs.length+' 台，安全监视双层运行中');
   });
 };
@@ -2122,74 +2524,121 @@ function formationWaypoints(origin,spacing,shape,wings,yaw,gap){
   });
 }
 /* 动态场地（仅AI/语音口令入口）: 以中心机实时位置+机头航向为基准算槽位, 中心机原位悬停不动。
-   前后: 1号=左5m、3号=右5m(机号即角色), 高度保持各机当前相对高, 途中按序错开2m防交叉;
-   上下: 槽位=中心机正上方, 垂直间距按统一椭球高基准(消除各机起飞点地面高差),
-         航迹先原地垂直调高、再水平平移(避免低空斜穿其他飞机); 目标高换算回各机自身相对高。
+   支持2～4架(含中心机), 翼机按机号升序编号k=0,1,2。
+   前后: 槽位k0=左1×间距、k1=右1×间距、k2=正后1×间距; 飞行剖面=先原地爬升到过渡高
+         (中心机海拔高度+3×(k+1), 最低3m安全净空等差分层占领领空)→水平飞到槽位
+         (垂直净空足够时允许从中心机上方通过)→原地降回中心机高度;
+   上下: 机号小于中心=下层、大于中心=上层, 层距=机号差×间距; 先预检下降余量(目标相对高<2m拒绝),
+         够了各机先原地调高/降到目标层、再水平平移(避免低空斜穿其他飞机)。
+   高度统一按海拔高度基准换算(消除各机起飞点地面高差), 目标高换算回各机自身相对高。
    面板预览/喂入等非AI入口仍走上方固定场地/演示分支, 逻辑不变。 */
-function formationWaypointsDynamic(origin,spacing,shape,wings,yaw,gap){
+function formationWaypointsDynamic(origin,spacing,shape,wings,yaw,gap,centerI){
   const ky=111320,kx=ky*Math.cos(origin.lat*Math.PI/180);
   if(kx<1000)throw Error('当前纬度超出编队投影范围');
   if(!Number.isFinite(yaw))throw Error('中心机缺少实时机头航向');
+  // 演示机无海拔标定: 退回相对高口径(同一模拟地面); 真机必须统一海拔高度基准
+  const sim=origin.simulated===true&&wings.length>0&&wings.every(w=>w.d.mode==='sim');
+  if(!sim&&!seaLevelPositionReady(origin))throw Error('中心机融合海拔缺失或已过期，请查询状态');
+  const ref=sim?origin.alt:origin.mslAlt;
+  if(!Number.isFinite(ref))throw Error('中心机缺少统一高程基准，请先查询状态标定');
+  if(!sim)for(const w of wings)
+    if(!seaLevelPositionReady(w.pos))
+      throw Error(w.d.name+'缺少统一高程基准，请先查询状态标定');
+  const msl0=w=>sim?0:w.pos.mslBase;
   const project=p=>({x:(p.lon-origin.lon)*kx,y:(p.lat-origin.lat)*ky});
   for(const wing of wings)wing.xy=project(wing.pos);
   const heading=yaw*Math.PI/180;
   const rx=Math.cos(heading),ry=-Math.sin(heading);
+  // 用户设定冗余: 垂直净空≥2.5m即放行(不随硬停阈值上调, 防RTK高度误差把安全动作误拦); 飞行中硬停监视仍按安全距离
+  const safeVert=2.5;
+  const mslOf=w=>sim?w.pos.alt:w.pos.mslAlt;
+  const span=(a,b)=>[Math.min(a,b),Math.max(a,b)];
+  const inSpan=(h,s)=>h>=s[0]&&h<=s[1];
   if(shape===VERTICAL){
-    const ref=origin.ellAlt;
-    if(!Number.isFinite(ref))throw Error('中心机缺少统一高程基准，请先查询状态标定');
-    for(const w of wings)
-      if(!Number.isFinite(w.pos.ellAlt)||!Number.isFinite(w.pos.altEll0))
-        throw Error(w.d.name+'缺少统一高程基准，请先查询状态标定');
-    // 槽位按机号分配: 机号小=上层、机号大=下层(与演示分支按高排序的口径对应); 中心机在中间层
-    const upI=Math.min(...wings.map(w=>w.d.i));
+    // 机号相对中心定层: 小=下层、大=上层, 层距=机号差×间距(默认5m); 中心机在中间层
     const layers=wings.map(w=>{
-      const hEll=ref+(w.d.i===upI?spacing:-spacing);
-      const h=hEll-w.pos.altEll0; // 目标椭球高 → 该机自身相对高
-      if(h<2)throw Error(w.d.name+'下层目标高度不足2m，请减小垂直间距或先抬升中心机');
-      if(h>500)throw Error(w.d.name+'上层目标高度超500m，请减小垂直间距');
-      return {w,hEll};
+      const hMsl=ref+(w.d.i-centerI)*spacing;
+      const h=hMsl-msl0(w); // 目标海拔高度 → 该机自身相对高
+      if(h<2)throw Error(w.d.name+'下降后剩余高度不足2m，拒绝执行：请减小垂直间距或先抬升中心机');
+      if(h>500)throw Error(w.d.name+'目标高度超500m，请减小垂直间距');
+      return {w,hMsl};
     });
-    // 安全按分层判定: 两翼一上一下垂直差2×间距须≥gap; 各机水平路径不穿其他层悬停机正上方;
-    // 原地升降段与邻机水平距离须≥gap(升降全程可能掠过邻机高度层)
+    // 三维分层判定: 层间净空≥safeVert时允许水平投影交叉(各在自己高度层);
+    // 升降段仅当真正穿过他机平移高度层时才要求水平拉开; 起始站位仍须水平拉开
     for(let i=0;i<layers.length;i++){
       for(let j=i+1;j<layers.length;j++){
-        if(Math.abs(layers[i].hEll-layers[j].hEll)<gap)
-          throw Error('上下分层垂直间距不足，请增大垂直间距');
+        if(Math.abs(layers[i].hMsl-layers[j].hMsl)<safeVert)
+          throw Error('上下分层垂直间距不足2.5m，请增大垂直间距');
       }
-      const a=layers[i].w;
-      for(const b of wings){
-        if(b===a)continue;
-        if(fbPointSegment(b.xy,a.xy,{x:0,y:0})<gap)
-          throw Error(a.d.name+'平移路径穿过其他飞机上方，请调整站位后再预览');
-        if(Math.hypot(a.xy.x-b.xy.x,a.xy.y-b.xy.y)<gap)
-          throw Error(a.d.name+'与其他飞机水平距离过近，请先拉开站位');
+      const a=layers[i];
+      for(const b of layers){
+        if(b.w===a.w)continue;
+        if(Math.abs(a.hMsl-b.hMsl)<safeVert&&fbPointSegment(b.w.xy,a.w.xy,{x:0,y:0})<gap)
+          throw Error(a.w.d.name+'平移路径穿过其他飞机上方，请调整站位后再预览');
+        if(inSpan(b.hMsl,span(mslOf(a.w),a.hMsl))&&fbPointSegment(a.w.xy,b.w.xy,{x:0,y:0})<gap)
+          throw Error(a.w.d.name+'升降点离其他飞机航迹太近，请调整站位后再预览');
+        // 起始站位: 水平过近时若当前高度差≥2.5m且升降不穿对方高度层则放行(有高度差本身安全)
+        if(Math.hypot(a.w.xy.x-b.w.xy.x,a.w.xy.y-b.w.xy.y)<gap&&
+           (Math.abs(mslOf(a.w)-mslOf(b.w))<safeVert||inSpan(mslOf(b.w),span(mslOf(a.w),a.hMsl))))
+          throw Error(a.w.d.name+'与其他飞机水平距离过近，请先拉开站位');
       }
     }
     // 第2点=原地垂直调高(先调高度), 第3点=目标高度水平平移, 第4点=到位
-    return layers.map(({w,hEll})=>{
-      const h=hEll-w.pos.altEll0;
+    return layers.map(({w,hMsl})=>{
+      const h=hMsl-msl0(w);
       return [[w.pos.lat,w.pos.lon,w.pos.alt],[w.pos.lat,w.pos.lon,h],[origin.lat,origin.lon,h],[origin.lat,origin.lon,h]];
     });
   }
-  // 槽位按机号分配: 两翼中机号小=左、机号大=右; 与安全检查顺序无关
-  const leftI=Math.min(...wings.map(w=>w.d.i));
-  const slotFor=w=>{const s=w.d.i===leftI?-spacing:spacing;return {x:rx*s,y:ry*s};};
-  const safe=order=>order.every(wing=>fbPointSegment({x:0,y:0},wing.xy,slotFor(wing))>=gap)&&
-    fbRoutesClear(order[0].xy,slotFor(order[0]),order[1].xy,slotFor(order[1]),gap);
-  if(!safe(wings)){
-    wings.reverse();
-    if(!safe(wings))throw Error('当前航迹交叉或离其他飞机太近，请调整站位后再预览');
+  // 前后队形: 翼机按机号升序 k=0,1,2 → 左1×间距/右1×间距/正后1×间距;
+  // 剖面=原地爬到过渡高(中心海拔高度+3×(k+1), 最低3m安全净空等差分层)→水平平移(可从中心机上方通过)→原地降回中心机高度
+  const sorted=[...wings].sort((a,b)=>a.d.i-b.d.i);
+  const fx=Math.sin(heading),fy=Math.cos(heading); // 机头前向(北东系)
+  const slotFor=k=>k===2?{x:-fx*spacing,y:-fy*spacing}
+    :{x:rx*(k===0?-spacing:spacing),y:ry*(k===0?-spacing:spacing)};
+  const slots=sorted.map((w,k)=>slotFor(k));
+  const verts=sorted.map((w,k)=>3*(k+1));         // 各翼机平移层高出中心机海拔高度 3/6/9m(≥2.5m放行冗余)
+  const transMsl=sorted.map((w,k)=>ref+verts[k]);
+  for(let i=0;i<sorted.length;i++){
+    // 起始站位: 水平过近时若当前高度差≥2.5m且升降不穿中心机高度层则放行(有高度差本身安全)
+    if(Math.hypot(sorted[i].xy.x,sorted[i].xy.y)<gap&&
+       (Math.abs(mslOf(sorted[i])-ref)<safeVert||inSpan(ref,span(mslOf(sorted[i]),transMsl[i]))))
+      throw Error(sorted[i].d.name+'起始站位离中心机水平不足'+gap+'m，请先拉开距离再预览');
+    // 平移段: 垂直净空≥safeVert时从中心机上方通过视为安全; 净空不足仍要求水平绕开
+    if(verts[i]<safeVert&&fbPointSegment({x:0,y:0},sorted[i].xy,slots[i])<gap)
+      throw Error(sorted[i].d.name+'航迹穿过中心机或离中心太近，请调整站位后再预览');
+    for(let j=i+1;j<sorted.length;j++){
+      // 分层净空足够时允许水平投影交叉(各在不同高度层); 不足时仍按同层避交叉
+      if(Math.abs(verts[i]-verts[j])<safeVert&&!fbRoutesClear(sorted[i].xy,slots[i],sorted[j].xy,slots[j],gap))
+        throw Error('当前航迹交叉或离其他飞机太近，请调整站位后再预览');
+      // 垂直升降段仅当真正穿过他机平移高度层时, 才要求升降点与他机平移路径水平拉开
+      const si0=span(mslOf(sorted[i]),transMsl[i]),si1=span(ref,transMsl[i]);
+      const sj0=span(mslOf(sorted[j]),transMsl[j]),sj1=span(ref,transMsl[j]);
+      if((inSpan(transMsl[j],si0)&&fbPointSegment(sorted[i].xy,sorted[j].xy,slots[j])<gap)||
+         (inSpan(transMsl[j],si1)&&fbPointSegment(slots[i],sorted[j].xy,slots[j])<gap)||
+         (inSpan(transMsl[i],sj0)&&fbPointSegment(sorted[j].xy,sorted[i].xy,slots[i])<gap)||
+         (inSpan(transMsl[i],sj1)&&fbPointSegment(slots[j],sorted[i].xy,slots[i])<gap))
+        throw Error('升降点离其他飞机航迹太近，请调整站位后再预览');
+      // 两翼机起始站位: 水平过近时若当前高度差≥2.5m且互不穿对方升降区间则放行
+      if(Math.hypot(sorted[i].xy.x-sorted[j].xy.x,sorted[i].xy.y-sorted[j].xy.y)<gap&&
+         (Math.abs(mslOf(sorted[i])-mslOf(sorted[j]))<safeVert||
+          inSpan(mslOf(sorted[j]),si0)||inSpan(mslOf(sorted[i]),sj0)))
+        throw Error('两机起始站位过近，请先拉开距离');
+    }
   }
-  return wings.map(({d,pos},i)=>{
-    const sl=slotFor({d});
+  return sorted.map((w,k)=>{
+    const hFinal=ref-msl0(w); // 末点统一=中心机海拔高度 → 该机自身相对高
+    const hTrans=hFinal+verts[k];   // 过渡层3/6/9m等差分层(最低3m安全上方净空)
+    if(hFinal<2)throw Error(w.d.name+'降回中心机高度后剩余不足2m，拒绝执行：请先抬升中心机');
+    if(hTrans>500)throw Error(w.d.name+'过渡高度超500m，请降低中心机高度');
+    const sl=slots[k];
     const p={lat:origin.lat+sl.y/ky,lon:origin.lon+sl.x/kx};
-    const h=Math.max(pos.alt+2,origin.alt+2)+i*2;
-    return [[pos.lat,pos.lon,pos.alt],[p.lat,p.lon,h],[p.lat,p.lon,pos.alt]];
+    return [[w.pos.lat,w.pos.lon,w.pos.alt],[w.pos.lat,w.pos.lon,hTrans],[p.lat,p.lon,hTrans],[p.lat,p.lon,hFinal]];
   });
 }
 function makeFormationPlan(center,spacing,speed,shape,dynamic=false){
   const fleet=targetDrones();
-  if(fleet.length!==3||!fleet.includes(center))throw Error('请在飞行控制区勾选三架飞机（含中心机）');
+  const fleetOk=dynamic?(fleet.length>=2&&fleet.length<=4):fleet.length===3;
+  if(!fleetOk||!fleet.includes(center))throw Error(dynamic?'请在飞行控制区勾选2～4架飞机（含中心机）':'请在飞行控制区勾选三架飞机（含中心机）');
   if(fleet.some(d=>(d.mode==='sim')!==(center.mode==='sim')))throw Error('请分别编排演示机和真机');
   if(shape===VERTICAL&&center.mode!=='sim'&&!dynamic)throw Error('真机上下队形请用AI/语音口令（动态场地）');
   const now=Date.now();
@@ -2215,7 +2664,7 @@ function makeFormationPlan(center,spacing,speed,shape,dynamic=false){
     if(!Number.isFinite(speed)||speed<0.5||speed>3)throw Error('请把编队速度设为 0.5～3 m/s');
   }
   const points=dynamic
-    ?formationWaypointsDynamic(origin,spacing,shape,wings,att?.yaw,gap)
+    ?formationWaypointsDynamic(origin,spacing,shape,wings,att?.yaw,gap,center.i)
     :formationWaypoints(origin,spacing,shape,wings,att?.yaw,gap);
   const stamp=now.toString(36),prefix=shape===VERTICAL?'ud':'fb';
   const jobs=wings.map(({d,pos},i)=>{
@@ -2260,18 +2709,20 @@ function previewFormation(centerIndex,shape,dynamic=false){
     chState.previews=plan.preview;
     mv.dirty=true;
     const [first,second]=plan.jobs;
-    const dynLeftI=dynamic?Math.min(...plan.jobs.map(j=>j.d.i)):0;
-    const roles=shape===VERTICAL?first.d.name+'在上、'+second.d.name+'在下'
-      :dynamic?plan.jobs.map(j=>j.d.name+'→'+(j.d.i===dynLeftI?'左':'右')+'侧位')
+    const roles=shape===VERTICAL
+      ?(dynamic?plan.jobs.map(j=>j.d.name+'→'+(j.d.i>center.i?'上':'下')+'层'+Math.abs(j.d.i-center.i)*plan.spacing+'m')
+          .concat(center.name+'→中间层原位悬停').join('、')
+        :first.d.name+'在上、'+second.d.name+'在下')
+      :dynamic?plan.jobs.map((j,k)=>j.d.name+'→'+['左侧位','右侧位','正后位'][k])
         .concat(center.name+'→原位悬停').join('、')
       :plan.jobs.slice(1).map(j=>j.d.name+'→'+(j.d.i===0?'左':'右')+'槽')
         .concat(center.name+'→中心槽').join('、');
     const reference=shape===VERTICAL
-      ?(dynamic?'（动态场地 以'+center.name+'实时位置为基准 先原地调高再平移 机头'+plan.yaw.toFixed(0)+'° 到位后机头对齐中心机）':'（演示）')
-      :dynamic?'（动态场地 以'+center.name+'实时位置为基准 机头'+plan.yaw.toFixed(0)+'° 到位后各机机头对齐中心机）'
+      ?(dynamic?'（动态场地 以'+center.name+'实时位置为基准 先预检下降余量 各机先原地调高再平移 机头'+plan.yaw.toFixed(0)+'° 到位后机头对齐中心机）':'（演示）')
+      :dynamic?'（动态场地 以'+center.name+'实时位置为基准 先按序分层爬升占领领空→平移到位→降回中心机高度 机头'+plan.yaw.toFixed(0)+'° 到位后机头对齐中心机）'
       :'（固定场地 航向'+FLEET_REF.heading+'° 高'+FLEET_REF.height+'m）';
     status.textContent=center.name+'为中心'+reference+'，'+roles+'，间距 '+
-      plan.spacing+' 米。已生成 '+plan.jobs.length+' 条航迹预览；喂入后在上方编排区点「执行」（同时执行）。';
+      plan.spacing+' 米。已生成 '+plan.jobs.length+' 条航迹；将等待 IMPORTED 后自动校验并执行。';
     $('fbFeed').disabled=false;
   }catch(error){status.textContent=error.message;}
   return status.textContent;
@@ -2285,70 +2736,146 @@ function fbValidateForFeed(plan){
   if(angle>5||dist3d(live.origin,plan.origin)>1||
      plan.jobs.some((job,i)=>job.d!==live.jobs[i].d||dist3d(job.pos,live.jobs[i].pos)>1))
     throw Error(plan.shape===FRONT_BACK?'中心机站位已变化，请重新预览':'机头朝向或站位已变化，请重新预览');
-  for(const d of [plan.center,...plan.jobs.map(j=>j.d)]){
+  // 这里只把航迹写入载荷，不发 EXEC；起飞状态和 RTK 门槛由执行环节/载荷执行闸检查。
+}
+function fbValidateForExecute(plan){
+  if(plan.jobs.some(job=>!plan.saved.has(job.name)))throw Error('有飞机未收到 IMPORTED 保存回执，整队不启动');
+  if(!$('safetyEn').checked)throw Error('自动安全监控未开启，整队不启动');
+  const participants=[...new Set([plan.center,...plan.jobs.map(job=>job.d)])];
+  const now=Date.now(),minGap=Math.max(3,safetyThreshold());
+  for(const d of participants){
     if(d.mode==='sim')continue;
-    if(d.flight!==2||!(d.rtk?.fix||d.pos.sol===50))
-      throw Error(d.name+'须在空中且 RTK 固定解');
+    if(d.mode!=='ws'||!d.devOnline)throw Error(d.name+' 的 App 未在线');
+    if(d.flight!==2)throw Error(d.name+' 不在空中，自动执行已拦截');
+    const floatOk=d.rtk&&[5,34,50].includes(Number(d.rtk.sol));
+    const satelliteFallback=d.rtk&&Number(d.rtk.sat)>=25;
+    if(d.trackRtkPolicy==='status'){
+      if(!trackRtkStatusReady(d,now))throw Error(d.name+' RTK 状态未连接或已过期，自动执行已拦截');
+    }else if(!d.rtk||!(d.rtk.fix||floatOk||satelliteFallback))throw Error(d.name+' 当前机载尚未启用 RTK 连接状态策略，原有 FIX/Float 条件未满足');
+    fbLivePosition(d,now);
+    if(!seaLevelPositionReady(d.pos))throw Error(d.name+' 融合海拔缺失或已过期，不能执行编队航迹');
+  }
+  for(let i=0;i<participants.length;i++)for(let j=i+1;j<participants.length;j++){
+    const a=participants[i],b=participants[j];
+    if(a.mode==='sim'&&b.mode==='sim')continue;
+    if(dist3d(a.pos,b.pos)<minGap&&vertGap(a.pos,b.pos)<2.5)
+      throw Error(a.name+' 与 '+b.name+' 当前间距小于 '+minGap+' 米，自动执行已拦截');
   }
 }
+async function executeSavedFormation(plan){
+  const status=$('fbStatus');
+  if(!plan||fbDraft!==plan)return false;
+  if(chState.feeding||chState.run)return false;
+  try{fbValidateForFeed(plan);fbValidateForExecute(plan);}
+  catch(error){
+    status.textContent='航迹已保存，但自动执行未启动：'+error.message+'。条件恢复后重试同一文字/语音口令。';
+    $('aiStatus').textContent=status.textContent;log('er','队形自动执行拦截：'+error.message,plan.center);window.alert('队形未执行\n\n'+error.message);return false;
+  }
+  const jobs=plan.jobs.map(({d,name,pts})=>({d,name,pts}));
+  chState.targets.clear();
+  for(const job of jobs){chState.plans[job.d.i]={name:job.name,text:plan.jobs.find(p=>p.d===job.d).text};chState.targets.add(job.d.i);}
+  buildChTargets();$('chPar').checked=true;
+  status.textContent='所有航迹已保存，安全检查通过，正在同时向 '+jobs.map(job=>job.d.name).join('、')+' 下发执行。';
+  $('aiStatus').textContent=status.textContent;
+  $('fbFeed').disabled=true;$('fbFeed').textContent='正在自动执行';
+  const accepted=await chRun(jobs,false);
+  if(accepted){
+    status.textContent='队形航迹已保存并已下发：'+jobs.map(job=>job.d.name+' '+job.name).join('、')+'。载荷已受理执行指令，网页安全监控继续运行。';
+    $('aiStatus').textContent=status.textContent;log('sy','队形全部航迹收到 IMPORTED，执行指令已被全部参与机受理');
+    fbDraft=null;$('fbFeed').disabled=true;$('fbFeed').textContent='航迹已保存并执行';
+    return true;
+  }
+  const failures=jobs.filter(job=>job.d.lastChExecFailure).map(job=>job.d.name+'：'+job.d.lastChExecFailure);
+  status.textContent='航迹已保存，但执行指令未被全部受理；已尝试中止全体参与机。'+(failures.length?failures.join('；')+'。':'检查指令日志/载荷状态后，')+'可重试同一口令。';
+  window.alert('队形未全部执行\n\n'+(failures.length?failures.join('\n'):'至少一台飞机没有返回执行受理回执')+'\n\n已尝试向参与机发送中止。');
+  $('aiStatus').textContent=status.textContent;$('fbFeed').disabled=false;$('fbFeed').textContent='重试自动执行';
+  return false;
+}
 $('fbPreview').onclick=()=>previewFormation(Number($('fbCenter').value),FRONT_BACK);
-function confirmFormationFeed(){
+async function confirmFormationFeed(){
   const status=$('fbStatus');
   const plan=fbDraft;
   if(!plan)return status.textContent;
   if(chState.feeding||chState.run)return '已有编排正在喂入或执行';
-  if($('cfm').classList.contains('show'))return '请先处理当前确认框';
   const pending=plan.jobs.filter(job=>!plan.saved.has(job.name));
-  try{fbValidateForFeed(plan);}catch(error){status.textContent=error.message;return error.message;}
-  const names=pending.map(({d,name,pts})=>d.name+' '+name+'（'+pts.length+' 点）').join('、');
-  confirmAction('确认喂入'+plan.shape+'航迹',status.textContent+' '+names+'。写入航迹库并填入编排区。',async()=>{
-    try{fbValidateForFeed(plan);}catch(error){status.textContent=error.message;return;}
-    if(chState.feeding||chState.run)return;
-    chState.feeding=$('fbFeed').disabled=$('chFeed').disabled=true;
-    const failed=[];
-    try{
-      for(const job of pending){
-        try{
-          if(await chFeedOne(job.d,job.name,job.pts,true))plan.saved.add(job.name);
-          else failed.push(job.d.name);
-        }catch(error){
-          failed.push(job.d.name);
-          log('er','写入航迹异常：'+error.message,job.d);
-        }
+  if(!pending.length)return executeSavedFormation(plan);
+  try{fbValidateForFeed(plan);}catch(error){status.textContent=error.message;window.alert('队形航迹未喂入\n\n'+error.message);return error.message;}
+  chState.feeding=true;$('fbFeed').disabled=$('chFeed').disabled=true;
+  $('chProg').style.width='0%';
+  $('chProgText').textContent='正在自动喂入'+plan.shape+'航迹…';
+  status.textContent='正在逐台写入航迹，等待每台载荷返回 IMPORTED 保存回执。';
+  const failed=[];
+  try{
+    for(const job of pending){
+      try{
+        if(await chFeedOne(job.d,job.name,job.pts,true))plan.saved.add(job.name);
+        else failed.push(job.d.name);
+      }catch(error){
+        failed.push(job.d.name);
+        log('er','写入航迹异常：'+error.message,job.d);
       }
-      const saved=plan.jobs.filter(job=>plan.saved.has(job.name)).map(({d,name})=>d.name+' '+name);
-      if(!failed.length){
-        for(const job of plan.jobs){
-          chState.plans[job.d.i]={name:job.name,text:job.text};
-          chState.targets.add(job.d.i);
-        }
-        buildChTargets();
-        $('chPar').checked=true;
-        fbDraft=null;
-      }
-      status.textContent=(saved.length?'航迹已保存：'+saved.join('、')+'。':'')+
-        (failed.length?'未收到保存确认：'+failed.join('、')+'。可重试未确认航迹。'
-          :'已填入编排区并勾选，点「执行」三机同时出发（需在空中+RTK固定解）。');
-    }finally{
-      chState.feeding=$('chFeed').disabled=false;
-      $('fbFeed').disabled=!fbDraft;
     }
-  },'确认喂入');
-  return status.textContent+' 请在弹窗确认喂入。';
+    const savedJobs=plan.jobs.filter(job=>plan.saved.has(job.name));
+    const saved=savedJobs.map(({d,name})=>d.name+' '+name);
+    // 只把有 IMPORTED 保存回执的航迹放进执行编排；未确认的飞机不勾选。
+    chState.targets.clear();
+    for(const job of savedJobs){
+      chState.plans[job.d.i]={name:job.name,text:job.text};
+      chState.targets.add(job.d.i);
+    }
+    if(savedJobs.length){buildChTargets();$('chPar').checked=true;}
+    status.textContent=(saved.length?'航迹已保存：'+saved.join('、')+'。':'')+
+      (failed.length?'未收到保存确认：'+failed.join('、')+'。可重试未确认航迹。'
+        :'已填入编排区并勾选，正在自动检查并执行。');
+    $('fbFeed').textContent=failed.length?'重试未确认航迹':'航迹已保存';
+    if(failed.length){
+      const reasons=pending.filter(job=>failed.includes(job.d.name)).map(job=>job.d.name+'：'+(job.d.lastChFeedFailure||'载荷未确认保存'));
+      window.alert('队形航迹未全部保存，未执行\n\n'+reasons.join('\n'));
+    }
+    if(!failed.length){
+      chState.feeding=false;
+      await executeSavedFormation(plan);
+    }
+  }finally{
+    chState.feeding=false;$('chFeed').disabled=false;
+    $('fbFeed').disabled=!fbDraft;
+    if(!failed.length)$('chProgText').textContent='队形航迹全部收到 IMPORTED 保存回执';
+  }
+  return status.textContent;
 }
 $('fbFeed').onclick=confirmFormationFeed;
-// 上下队形真机前置: 参与机缺椭球高基准时先补发STAT标定(与执行期500ms提频同范式), 请用户稍后重试口令
-function requestEllipsoidCalibration(centerIndex){
-  const ds=[drones[centerIndex],...drones.filter(d=>d.i!==centerIndex&&flightTargets.has(d.i)&&d.mode!=='off')];
-  let asked=0;
-  for(const d of ds){
-    if(d.mode==='sim'||d.mode==='off'||d.pos?.altEll0!==undefined)continue;
-    const rid=nextRid(d);d.trkPending[rid]='STATQ';send(d,'TRK,'+rid+',STAT');asked++;
-  }
-  return asked;
+// 每次队形请求先读取参与机同一帧内的高度配对，再进行预览；失败不自动重试飞行请求。
+let formationPreparation=null;
+function reportFormationFailure(message,d){
+  const text='队形未执行：'+message;
+  $('fbStatus').textContent=$('aiStatus').textContent=$('chProgText').textContent=text;
+  log('er',text,d);window.alert(text);return text;
+}
+async function prepareRelativeFormation(command,preparation){
+  try{
+    const fleet=targetDrones(),center=drones[command.center];
+    if(!center||fleet.length<2||fleet.length>4||!fleet.includes(center))throw Error('请勾选 2～4 架飞机，并包含中心机');
+    const signature=fleet.map(d=>d.i).join(',');
+    if(fleet.some(d=>(d.mode==='sim')!==(center.mode==='sim')))throw Error('请分别编排演示机和真机');
+    const connections=fleet.map(d=>d.ws);
+    const results=await Promise.all(fleet.map(queryAircraftNavigation));
+    if(preparation.cancelled)return;
+    if(signature!==targetDrones().map(d=>d.i).join(',')||fleet.some((d,i)=>d.ws!==connections[i]))throw Error('查询期间目标机或连接发生变化，请重新提交口令');
+    const failed=fleet.filter((d,i)=>!results[i]);
+    if(failed.length)throw Error('统一高度获取失败；'+failed.map(d=>d.name+'：'+(d.navigationError||'未收到有效高度')).join('；'));
+    log('sy','全部参与机状态与高度已获取['+M3_BUILD+']，开始队形预览',center);
+    if(!fbDraft||fbDraft.center.i!==command.center||fbDraft.shape!==command.shape||!fbDraft.dynamic){
+      const summary=previewFormation(command.center,command.shape,true);
+      if(!fbDraft)throw Error(summary);
+    }
+    if(chState.feeding||chState.run)throw Error('已有航迹正在喂入或执行，请等待当前结果');
+    $('fbStatus').textContent=$('aiStatus').textContent='高度获取完成，正在喂入航迹并等待载荷保存回执…';
+    await confirmFormationFeed();
+  }catch(error){reportFormationFailure(error?.message||String(error),drones[command.center]);}
+  finally{if(formationPreparation===preparation)formationPreparation=null;}
 }
 function relativeFormationCommand(phrase){
-  const match=phrase.match(/^(?:嗯|呃|啊|就是|那个)*(?:请|帮我)?(?:以|比)?([一二两三四1-4])号(?:无人机|机器|飞机|文集|机)?(?:为|作(?:为)?)(?:中心|基准|参考)(?:请)?(?:排成|排出|排列成|编成|组成|排)?(前后|上下|垂直)(?:队形|编队|阵型)[啊吧]?$/);
+  const match=phrase.match(/^(?:嗯|呃|啊|就是|那个)*(?:请|帮我|让|给我)*(?:以|比)?([一二两三四1-4])号(?:无人机|机器|飞机|文集|机)?(?:为|作(?:为)?)(?:中心|基准|参考)点?(?:请)?(?:排成|排出|排列成|编成|组成|排)?(?:个|一个)?(前后|上下|垂直)(?:队形|编队|阵型|队列|排列)?(?:这样|一下)?[啊吧呢哈]?$/);
   if(!match)return null;
   const [,number,shape]=match;
   const center=(ASR_AIRCRAFT_NUMBER[number]||Number(number))-1;
@@ -2358,18 +2885,50 @@ function relativeFormationSummary({center,shape}){
   return drones[center].name+'为中心 · '+shape;
 }
 function showRelativeFormation(command){
-  if($('cfm').classList.contains('show'))return '请先处理当前确认框';
-  // AI/语音口令命中: 前后/上下队形均走动态场地(中心机实时位置+航向); 上下真机需统一椭球高基准
-  const dynamic=true;
-  const summary=previewFormation(command.center,command.shape,dynamic);
-  if(command.shape===VERTICAL&&/统一高程基准/.test(summary)&&requestEllipsoidCalibration(command.center))
-    return summary+' 已发起高程标定，约2秒后请再说一次口令';
-  return fbDraft&&fbDraft.center.i===command.center&&fbDraft.shape===command.shape&&
-    !!fbDraft.dynamic===dynamic
-    ?confirmFormationFeed():relativeFormationSummary(command)+" · "+summary;
+  if(!Number.isInteger(command?.center)||!drones[command.center]||![FRONT_BACK,VERTICAL].includes(command.shape))return reportFormationFailure('中心机或队形解析结果无效');
+  if($('cfm').classList.contains('show'))return reportFormationFailure('请先处理当前确认框');
+  if(formationPreparation||chState.feeding||chState.run||pointRouteBusy)return reportFormationFailure('已有队形或打点任务正在处理，请等待当前结果');
+  const message=relativeFormationSummary(command)+'：正在获取各机实时状态与统一高度（最多约 5 秒）…';
+  $('fbStatus').textContent=$('aiStatus').textContent=message;log('sy',message);
+  const preparation={cancelled:false};formationPreparation=preparation;
+  void prepareRelativeFormation(command,preparation);
+  return message;
 }
+async function resolveFormationText(rawText,useModel){
+  const text=normalizeVoicePhrase(rawText||'');
+  if(!useModel)return relativeFormationCommand(text);
+  const headers={'Content-Type':'application/json'};
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),60000);
+  try{
+    const response=await fetch('/api/ai/plan',{method:'POST',headers,body:JSON.stringify({text,surface:'web',task:'formation_intent'}),signal:controller.signal});
+    let data={};try{data=await response.json()}catch{}
+    if(!response.ok)throw new Error(data.detail||`模型请求失败（HTTP ${response.status}）`);
+    if(!data||data.intent!=='formation'||![1,2,3,4].includes(data.center)||!['front_back','vertical'].includes(data.shape))return null;
+    return {center:data.center-1,shape:data.shape==='front_back'?FRONT_BACK:VERTICAL};
+  }finally{clearTimeout(timeout)}
+}
+async function dispatchFormationText(rawText=$('aiText').value||'',useModel=$('fbUseModel').checked){
+  const button=$('aiGenerate');
+  if(button.disabled)return;
+  button.disabled=true;
+  $('aiStatus').textContent=useModel?'正在让模型理解中心机和队形，随后按固定航迹算法规划…':'正在直接解析文字队形口令…';
+  let command;
+  try{command=await resolveFormationText(rawText,useModel)}
+  catch(error){
+    const message='队形口令解析失败：'+(error?.name==='AbortError'?'模型请求超时，请重试。':(error?.message||'网络错误'));
+    $('fbStatus').textContent=$('aiStatus').textContent=message;log('er',message);return;
+  }finally{button.disabled=false}
+  if(!command){
+    const message=useModel?'模型无法确定中心机或队形，请明确说出机号和前后/上下队形。':'口令未识别。示例：以2号机为中心，排成前后队形。';
+    $('fbStatus').textContent=$('aiStatus').textContent=message;log('er',message);return;
+  }
+  $('aiStatus').textContent=(useModel?'模型已提取':'文字口令已识别')+'：'+relativeFormationSummary(command)+'，开始规划与喂入。';
+  $('fbStatus').textContent=showRelativeFormation(command);
+}
+$('fbUseModel').addEventListener('change',()=>{$('aiGenerate').textContent=$('fbUseModel').checked?'生成计划':'直接解析队形'});
 function looksLikeRelativeFormation(phrase){
-  return /中心|基准|参考/.test(phrase)&&/前后|上下|垂直|队形|编队|阵型/.test(phrase);
+  return /中心|基准|参考/.test(phrase)&&/前后|上下|垂直|队形|编队|阵型|队列/.test(phrase);
 }
 const frontBackExample='请说「以二号机为中心，排成前后队形」。';
 $('aiGenerate').addEventListener('click',event=>{
@@ -2381,10 +2940,19 @@ $('aiGenerate').addEventListener('click',event=>{
     $('aiStatus').textContent='已解析目标搜索，请核对下方目标、方向与距离后点击执行当前搜索';return;
   }
   const formation=relativeFormationCommand(phrase);
-  if(!formation&&!looksLikeRelativeFormation(phrase))return;
+  const useModel=$('fbUseModel').checked;
+  const formationHint=/(队形|编队|阵型|队列|前后|上下|垂直)/.test(phrase);
+  if(!useModel){
+    event.stopImmediatePropagation();
+    $('aiText').dispatchEvent(new Event('input'));
+    if(formation){void dispatchFormationText($('aiText').value,false);return;}
+    $('aiStatus').textContent='免模型模式当前支持文字队形口令，例如「以2号机为中心，排成前后队形」。其他任务请勾选模型理解。';
+    $('fbStatus').textContent=$('aiStatus').textContent;return;
+  }
+  if(!formation&&!looksLikeRelativeFormation(phrase)&&!formationHint)return;
   event.stopImmediatePropagation();
   $('aiText').dispatchEvent(new Event('input'));
-  $('aiStatus').textContent=formation?showRelativeFormation(formation):frontBackExample;
+  void dispatchFormationText($('aiText').value,true);
 },true);
 
 
@@ -2715,8 +3283,12 @@ function chooseBoxRoute(items){
   if(fuzzy.length>1)return{error:'箱子航线不明确：'+fuzzy.join('、')+'，请换一个清楚的名称'};
   return{error:'没有已保存的箱子航线，请先在航线页采点并保存名为「箱子」的航迹'};
 }
-const BOX_ROUTE_ERR_TEXT={app_offline:'遥控器App未连接服务器',control_not_authenticated:'遥控器控制链路未通过认证',notinair:'飞机未起飞，请先起飞再执行航迹',busy:'已有任务在执行，请先停止当前航迹/跟踪',rtk_not_fixed_or_height_unavailable:'RTK需 Float/FIX 且高度有效',rtk_not_float_or_fixed:'RTK无有效 Float/FIX 解或数据已超时',toofar:'离航线起点太远，请先飞到航线附近',telemetry:'遥测数据无效',stop_pending:'上次停止尚未确认，请稍后再试',notfound:'航线不存在，请刷新航线列表',nostore:'机载航线存储不可用',corrupt:'航线数据损坏',pos:'定位无效',satellites:'卫星数不足',badsettings:'航线参数无效',badname:'航线名无效',badidx:'起点序号无效',badcmd:'指令格式无效',badspeed:'速度参数无效'};
+const BOX_ROUTE_ERR_TEXT={app_offline:'遥控器App未连接服务器',control_not_authenticated:'遥控器控制链路未通过认证',notinair:'飞机未起飞，请先起飞再执行航迹',busy:'已有任务在执行，请先停止当前航迹/跟踪',rtk_not_fixed_or_height_unavailable:'RTK需 Float/FIX 且高度有效',rtk_not_float_or_fixed:'RTK无有效 Float/FIX 解或数据已超时',rtk_not_float_fix_or_25sat:'RTK未达到Float/FIX，且卫星数少于25',fleet_rtk_fixed_height_required:'该类队形需要机载RTK FIX及统一高度有效',height_unavailable:'机载高度数据无效',toofar:'离航线起点太远，请先飞到航线附近',telemetry:'遥测数据无效',stop_pending:'上次停止尚未确认，请稍后再试',notfound:'航线不存在，请刷新航线列表',nostore:'机载航线存储不可用',corrupt:'航线数据损坏',pos:'定位无效',satellites:'卫星数不足',badsettings:'航线参数无效',badname:'航线名无效',badidx:'起点序号无效',badcmd:'指令格式无效',badspeed:'速度参数无效'};
 function boxRouteErrText(raw){const code=(raw||'').replace(/^ERROR:/,'');return BOX_ROUTE_ERR_TEXT[code]||code;}
+BOX_ROUTE_ERR_TEXT.rtk_absolute_unavailable='导航位置或高度无效/过期；真机使用RTK原始数据，仿真请确认已开启仿真导航';
+BOX_ROUTE_ERR_TEXT.navigation_source_mismatch='航迹高度基准与当前导航来源不一致，请分别使用RTK航迹或仿真航迹';
+BOX_ROUTE_ERR_TEXT.rtk_track_required='这条航迹不是RTK绝对高度格式，请先重新采集或导入RTK航点';
+BOX_ROUTE_ERR_TEXT.rtk_status_unavailable='机载RTK状态数据未更新、读取失败或已过期（不等同于RTK硬件未连接）';
 // 裸"跟踪人/跟随/侦察"(不带方向)→只开检测+引导点框, 与App matchPage"只开界面不下发"同策略
 const FOLLOW_PERSON_WORD=/(?:跟踪|追踪|跟随|侦察|侦查)/;
 const FOLLOW_DIRECTION_WORD=/[东西南北]|度|°|钟|罗盘|航向|\d/;
@@ -2964,6 +3536,7 @@ function asrDispatch(text){
   t=t.replace(/[树数书术述束竖恕署曙][队對][形型行]/g,'竖队形');
   if(asr.lastText===t&&Date.now()-asr.lastAt<4000){voiceLog('忽略','4秒内重复句：'+t,'#5b6a80');return;}
   const dry=$('voiceAsrDry').checked;
+  if(window.m3V5Voice?.onVoice(text,dry)){asr.lastText=t;asr.lastAt=Date.now();return;}
   const phrase=normalizeVoicePhrase(t);
   // 找箱任务控制口令最优先(确认框开着也放行): 暂停/恢复/停止任务。
   // 「停止」等裸词仍走下方既有 STOP 脚本流程, 不在此拦截。
@@ -3419,10 +3992,11 @@ function connectDrone(d,reconnect){
     log('er','HTTPS 页面禁止明文 ws://，请把地址改为 wss://（首次需在新标签页打开 https://主机:端口 信任证书）',d);
     return;
   }
-  // 访问令牌: 地址自带 ?token= 优先; 否则用全局令牌框(公网中转必填)
-  const gt=($('tokenInp')&&$('tokenInp').value.trim())||'';
-  if(gt&&!url.includes('token=')){
-    url+=(url.includes('?')?'&':'?')+'token='+encodeURIComponent(gt);
+  // Public web relay access is authorized by the HTTPS login session.
+  if(viaRelay){
+    const sessionEndpoint=new URL(url,location.href);
+    sessionEndpoint.searchParams.delete('token');
+    url=sessionEndpoint.toString();
   }
   d.wantConn=true;
   if(!reconnect&&d.retryTimer){clearTimeout(d.retryTimer);d.retryTimer=null;}
@@ -3780,8 +4354,8 @@ function refreshFleet(){
     d.ui.bc.textContent=d.mode==='off'?'连接':'断开';
     d.ui.fl.textContent='飞行:'+(d.flight>=0?(fltNames[d.flight]||d.flight):'—');
     d.ui.fl.style.color=d.flight===2?'#2fe7a9':(d.flight===1?'#ffb648':'');
-    const solShort={0:'无解',1:'单点',2:'差分',4:'固定',5:'浮点',16:'单点',34:'浮点',50:'固定'};
-    d.ui.sat.textContent='RTK:'+(d.rtk?(solShort[d.rtk.sol]||('解'+d.rtk.sol)):'—')+' '+(d.rtk?d.rtk.sat:'—')+'星';
+    const solShort={0:'无解',1:'单点',2:'差分',4:'状态码4',5:'浮点',16:'单点',34:'浮点',50:'固定'};
+    d.ui.sat.textContent='RTK:'+(d.rtk?(d.rtk.fix?'固定':(solShort[d.rtk.sol]||('解'+d.rtk.sol))):'—')+' '+(d.rtk?d.rtk.sat:'—')+'星';
     d.ui.sat.style.color=d.rtk&&d.rtk.fix?'#2fe7a9':'';
 
     const shownHeartbeat=d.mode==='sim'?d.lastHb:Math.max(appData?d.lastHb:0,independent?d.payloadPresenceAt:0);
@@ -3952,16 +4526,21 @@ $('btnAllLand').onclick=()=>{
 
 /* SECTION: safety */
 // 安全监控: 机间三维距离矩阵 + 任务中 RTK 监视 + 自动中止。
-// 触发: ①执行任务(RUN)中该机 RTK 非固定解; ②任意两在线机间距 < 阈值。
+// 触发: ①执行任务(RUN)中该机 RTK 掉出固定/浮点解; ②任意两在线机间距 < 阈值且垂直净空 < 2.5m(高度差≥2.5m豁免)。
 // 动作: 向涉事机发 TRK ABORT(载荷中止航迹并刹停), 停编排链, 红色告警。
 // 局限如实注明: 依赖网页在线; POS 1Hz 有滞后; 悬停由载荷 ABORT 语义保证。
 const safety={cooldown:{},lastAlert:''};
 function safetyThreshold(){return +$('safetyDist').value||2;}
+// 垂直净空使用新鲜融合海拔；真机缺失时只按水平距离保守判断。
+function vertGap(a,b){
+  if(seaLevelPositionReady(a)&&seaLevelPositionReady(b))return Math.abs(a.mslAlt-b.mslAlt);
+  if(a.simulated&&b.simulated)return Math.abs(a.alt-b.alt);
+  return 0; // Unknown common altitude must never grant a vertical-clearance exemption.
+}
 function dist3d(a,b){
   const dN=(a.lat-b.lat)*111320;
   const dE=(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180);
-  // 垂直分量: 双方都有椭球高时用统一基准(消除各机起飞点地面高差); 否则退回各自相对高(演示/未标定)
-  const dH=(Number.isFinite(a.ellAlt)&&Number.isFinite(b.ellAlt))?(a.ellAlt-b.ellAlt):(a.alt||0)-(b.alt||0);
+  const dH=vertGap(a,b);
   return Math.sqrt(dN*dN+dE*dE+dH*dH);
 }
 function taskRunning(d){
@@ -4005,7 +4584,8 @@ function safetyTick(){
       const a=live[i],b=live[j];
       const dd=dist3d(a.pos,b.pos);
       if(!minPair||dd<minPair.d)minPair={a,b,d:dd};
-      if(dd<th){
+      // 高度差≥2.5m豁免: 有垂直净空本身安全, 即使水平在阈值内也不中止(防RTK误差误停)
+      if(dd<th&&vertGap(a.pos,b.pos)<2.5){
         alerts.push(a.name+'↔'+b.name+' 间距 '+dd.toFixed(1)+'m < '+th+'m');
         if(en){
           if(taskRunning(a))safetyAbort(a,'近距'+dd.toFixed(1)+'m');
@@ -4014,15 +4594,19 @@ function safetyTick(){
           if(!taskRunning(a)&&a.flight===2)safetyAbort(a,'近距'+dd.toFixed(1)+'m');
           if(!taskRunning(b)&&b.flight===2)safetyAbort(b,'近距'+dd.toFixed(1)+'m');
         }
-      }else if(dd<Math.max(5,th*1.6)&&(taskRunning(a)||taskRunning(b))){
+      }else if(dd<Math.max(3,th*1.6)&&(taskRunning(a)||taskRunning(b))){
         alerts.push('⚠ '+a.name+'↔'+b.name+' 预警间距 '+dd.toFixed(1)+'m');
       }
     }
   }
   // 2) 任务中 RTK 监视
   for(const d of live){
-    if(taskRunning(d)&&(!d.rtk||!(d.rtk.fix||((d.trkEvt?.name||'')==='箱子'&&[5,34,50].includes(Number(d.rtk.sol)))))){
-      alerts.push(d.name+' 任务中 RTK 非固定解');
+    // 找箱与编队(ud_/fb_/fm_)航迹容忍浮点解; 其余任务仍需固定解
+    const tn=d.trkEvt?.name||'';
+    const floatOk=!!d.rtk&&(tn==='箱子'||/^(ud_|fb_|fm_)/.test(tn))&&[5,34,50].includes(Number(d.rtk.sol));
+    const rtkReady=d.trackRtkPolicy==='status'?trackRtkStatusReady(d):!!d.rtk&&(d.rtk.fix||floatOk||Number(d.rtk.sat)>=25);
+    if(taskRunning(d)&&!rtkReady){
+      alerts.push(d.name+(d.trackRtkPolicy==='status'?' 航迹中 RTK 状态未连接或已过期':' 任务中 RTK 解不可用(需固定或浮点)'));
       if(en)safetyAbort(d,'RTK异常');
     }
   }
@@ -4142,8 +4726,13 @@ function renderRtkWatch(){
     const run=taskRunning(d);
     const fixed=d.rtk&&d.rtk.fix;
     const floating=d.rtk&&[5,34].includes(Number(d.rtk.sol));
-    const fix=fixed||(floating&&d.trkEvt?.name==='箱子');
-    right.textContent=(run?'任务中':'待机')+' · '+(fixed?'固定解✓':(fix?'浮点解✓':'非固定解'))+(run&&!fix?' ⛔':'');
+    const tn=d.trkEvt?.name||'';
+    const satelliteFallback=Number(d.rtk?.sat)>=25;
+    const floatAllowed=floating&&(tn==='箱子'||/^(ud_|fb_|fm_)/.test(tn));
+    const connected=trackRtkStatusReady(d);
+    const fix=d.trackRtkPolicy==='status'?connected:(fixed||floatAllowed||satelliteFallback);
+    const label=d.trackRtkPolicy==='status'?(connected?'RTK 状态已连接✓':'RTK 状态未连接/过期'):(fixed?'固定解✓':(floatAllowed?'浮点解✓':(satelliteFallback?'卫星数备用条件✓':'非固定解')));
+    right.textContent=(run?'任务中':'待机')+' · '+label+(run&&!fix?' ⛔':'');
     right.style.color=run&&!fix?'#ff5d6c':(fix?'#2fe7a9':'#ffb648');
     row.appendChild(left);row.appendChild(right);
     el.appendChild(row);
@@ -4152,12 +4741,7 @@ function renderRtkWatch(){
 setInterval(safetyTick,500);  // 提频: 3m硬停滞后 1s→0.5s(2m/s下约1m位移)
 
 /* SECTION: init */
-try{
-  // 首次打开自动填内置中转令牌(与 App 桥接同一令牌); 用户改过则沿用用户值
-  const tk=localStorage.getItem('m3token')||'4a5ac7399a1b316586f4ac288101b20b';
-  $('tokenInp').value=tk;
-  $('tokenInp').addEventListener('change',()=>{try{localStorage.setItem('m3token',$('tokenInp').value.trim());}catch(e){}});
-}catch(e){}
+try{localStorage.removeItem('m3token');}catch(e){}
 buildFleet();
 buildTargets();
 buildChTargets();
@@ -4166,7 +4750,7 @@ selectDrone(0,false);
 if(location.protocol==='https:'){
   log('sy','HTTPS 页面：8770 中转与 18766~18769 直连会自动改走本页 443 的加密转发（wss://本页IP/ws?port=…），无需额外信任端口证书；只有 192.168.137.x:8766 这类局域网明文地址在 HTTPS 下不可用，需要的话用 http 打开本页或改用 frp 端口。');
 }
-log('sy','多机平台就绪。飞行卡片顶部勾选目标机（可多选/全选），飞行/云台/建图/检测/航迹/语音全部作用于勾选机；状态按机逐行显示。地图默认跟随全部并自动缩放。升级面板单独选机。');
+log('sy','多机平台就绪['+M3_BUILD+']。飞行卡片顶部勾选目标机（可多选/全选），飞行/云台/建图/检测/航迹/语音全部作用于勾选机；状态按机逐行显示。地图默认跟随全部并自动缩放。升级面板单独选机。');
 log('sy','打开页面自动接通中转链路并显示各机真实在线状态；控制目标默认不勾选，设备上线后自动选中（手动选过目标后不再自动跟随）。');
 window.addEventListener('resize',()=>{mv.dirty=true;});
 // 不再默认只连 1 号机: 凡地址指向中转(8770)的机位都接通链路, 在线状态按真实设备显示
@@ -4239,8 +4823,13 @@ setTimeout(()=>{drones.forEach(d=>{if(d.mode==='off'&&/:8770(\/|$|\?)/.test(d.ur
 <script src="/object-search-catalog.js"></script>
 <script src="/voice-object-search.js?v=20261217-v3"></script>
 <script src="/voice-person-search.js?v=20261217-v3"></script>
-<script src="/box-inspection.js"></script>
+<script src="/box-inspection.js?v=session-auth-1"></script>
 <script src="/voice-skill-chain.js?v=20261218-v1"></script>
-<script src="/ai-planner.js"></script>
+<script src="/ai-planner.js?v=session-auth-1"></script>
+<script src="/service-expiry.js?v=20261222-v1"></script>
+<script src="/track-library.js?v=20261228-progress1"></script>
+<script src="/formation-runtime.js?v=20261225-v5-guard"></script>
+<script src="/uav-v5-executor.js?v=20261228-progress1"></script>
+<script src="/uav-v5-ui.js?v=20261228-progress1"></script>
 </body>
 </html>

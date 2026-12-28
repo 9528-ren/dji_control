@@ -9,6 +9,9 @@
 配置：同目录 asr_config.json  {"appid":"...","secretid":"...","secretkey":"..."}
 """
 
+import m3_account as account
+from track_library import handle_get as tracks_get, handle_post as tracks_post
+from formation_archive import handle_get as formation_get, handle_post as formation_post, resume_pending
 import base64
 import hashlib
 import hmac
@@ -22,8 +25,12 @@ import threading
 import time
 import urllib.parse
 import uuid
+import urllib.request
+import urllib.error
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from m3_tls_server import ThreadedTLSServer
 from ai_planner import ROUTE as AI_PLAN_ROUTE, handle_plan
+from uav_v5_decision import handle_post as v5_post
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB_ROOT = r"C:\wwwroot\m3"
@@ -41,6 +48,7 @@ WS_PROXY_PORTS = frozenset([8770] + list(range(18766, 18770)))
 MAX_PER_IP = int(os.environ.get("M3_MAX_PER_IP", "12"))
 IDLE_TIMEOUT = int(os.environ.get("M3_IDLE_TIMEOUT", "20"))
 
+_login_failures = {}
 _active = {}
 _active_lock = threading.Lock()
 
@@ -118,6 +126,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_HEAD(self):
+        if not self._authenticated():return self._redirect("/login")
+        return super().do_HEAD()
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -125,17 +137,75 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
         self.end_headers()
 
+    def _redirect(self, target, cookie=None):
+        self.send_response(303)
+        self.send_header("Location", target)
+        self.send_header("Content-Length", "0")
+        if cookie:self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+
+    def _login_page(self, error="", status=200):
+        body=account.LOGIN.replace("ERROR_TEXT",error).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type","text/html; charset=utf-8")
+        self.send_header("Content-Length",str(len(body)))
+        self.end_headers();self.wfile.write(body)
+
+    def _authenticated(self):
+        return bool(account.expires(self.headers))
+
     def do_POST(self):
+        if not isinstance(self.connection, ssl.SSLSocket):
+            return self._redirect("https://122.51.8.93/login")
+        if urllib.parse.urlsplit(self.path).path == "/login":
+            now=time.monotonic(); ip=self.client_address[0]
+            with _active_lock:
+                failures=_login_failures.setdefault(ip,[])
+                failures[:]=[t for t in failures if now-t<60]
+                if len(failures)>=5:return self._login_page("尝试次数过多，请一分钟后重试",429)
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if not 0<length<=4096:return self._login_page("登录请求无效",400)
+                fields=urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8"))
+                valid=account.password_ok(fields.get("username",[""])[0],fields.get("password",[""])[0])
+            except (ValueError,UnicodeError):valid=False
+            if valid:
+                with _active_lock:_login_failures.pop(ip,None)
+                return self._redirect("/",account.cookie(account.issue()))
+            with _active_lock:_login_failures.setdefault(ip,[]).append(now)
+            return self._login_page("账号或密码错误",401)
+        if not self._authenticated():return self._send_json(401,{"detail":"请先登录"})
+        if v5_post(self, urllib.parse.urlsplit(self.path).path):return
+        if formation_post(self, urllib.parse.urlsplit(self.path).path):return
+        if tracks_post(self, urllib.parse.urlsplit(self.path).path):return
         if urllib.parse.urlsplit(self.path).path == AI_PLAN_ROUTE:
             if not isinstance(self.connection, ssl.SSLSocket):
                 return self._send_json(403, {"detail": "请通过 HTTPS 使用大模型规划。"})
-            return handle_plan(self, require_token=True)
+            return handle_plan(self, require_session=True)
         self.send_error(404)
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+        if not isinstance(self.connection, ssl.SSLSocket):
+            return self._redirect("https://122.51.8.93/login")
+        if parsed.path=="/login":return self._login_page()
+        if parsed.path=="/logout":return self._redirect("/login",account.cookie("",logout=True))
+        role=(urllib.parse.parse_qs(parsed.query).get("role") or [""])[0]
+        device_ws=parsed.path=="/ws" and role in ("app","payload")
+        if not device_ws and not self._authenticated():
+            if parsed.path=="/ws" or parsed.path.startswith("/api/"):return self._send_json(401,{"detail":"请先登录"})
+            return self._redirect("/login")
+        if formation_get(self, parsed):return
+        if tracks_get(self, parsed):return
         if parsed.path == "/ws":
             return self._proxy_ws(parsed)
+        if parsed.path == "/api/ai/v5/status":
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:18715/healthz", timeout=2) as response:
+                    state = json.loads(response.read(4096))
+                return self._send_json(200, {"ready": state.get("ready") is True, "provider": "desktop", "device": state.get("device"), "busy": state.get("busy") is True})
+            except (OSError, ValueError):
+                return self._send_json(200, {"ready": False, "provider": "desktop", "detail": "台式机推理服务离线"})
         if parsed.path == "/healthz":
             return self._send_json(200, {
                 "ok": True,
@@ -313,11 +383,11 @@ def serve_http():
 
 def main():
     threading.Thread(target=serve_http, daemon=True).start()
-    httpd = ThreadingHTTPServer(("0.0.0.0", 443), Handler)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(certfile=CERT_FILE, keyfile=KEY_FILE)
-    httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+    httpd = ThreadedTLSServer(("0.0.0.0", 443), Handler, ctx, IDLE_TIMEOUT)
     print("HTTPS 服务已启动: https://0.0.0.0:443  root=%s" % WEB_ROOT, flush=True)
+    resume_pending()
     httpd.serve_forever()
 
 

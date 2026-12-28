@@ -6,3 +6,15 @@ asr_config.json
 *.bak
 *.bak_*
 __pycache__/
+
+m3_account_secret.json
+relay_config.json
+service-expiry.json
+v5-events/
+v5-events*
+*.zip
+*.gguf
+*.onnx
+*.engine
+*.apk
+node_modules/

@@ -1,0 +1,387 @@
+{
+  "contract": "uav-decision-v5.1",
+  "skills": [
+    {
+      "skill": "云台回中",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "existing gimbal command + fresh stable GIMBAL1"
+    },
+    {
+      "skill": "云台上仰",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "existing gimbal command + fresh stable GIMBAL1"
+    },
+    {
+      "skill": "云台下俯",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "existing gimbal command + fresh stable GIMBAL1"
+    },
+    {
+      "skill": "起飞",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "VOICE_LATEST + matching request_id terminal state"
+    },
+    {
+      "skill": "准备",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "VOICE_LATEST + matching request_id terminal state"
+    },
+    {
+      "skill": "出列",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "VOICE_LATEST + matching request_id terminal state"
+    },
+    {
+      "skill": "出发",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "VOICE_LATEST + matching request_id terminal state"
+    },
+    {
+      "skill": "返航",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "GO_HOME + fresh landed status"
+    },
+    {
+      "skill": "前后编队",
+      "params": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "center_drone_id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              }
+            },
+            "required": [
+              "center_drone_id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "transport": "formation-runtime when center explicit; VOICE_LATEST preset otherwise"
+    },
+    {
+      "skill": "上下编队",
+      "params": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "center_drone_id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              }
+            },
+            "required": [
+              "center_drone_id"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "transport": "formation-runtime when center explicit; VOICE_LATEST preset otherwise"
+    },
+    {
+      "skill": "回原点",
+      "params": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "transport": "VOICE_LATEST + matching request_id terminal state"
+    },
+    {
+      "skill": "转到北方",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 0
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "转到南方",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 180
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "转到西方",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 270
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "转到东方",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 90
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "转到东北",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 45
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "转到东南",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 135
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "转到西北",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 315
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "转到西南",
+      "params": {
+        "type": "object",
+        "properties": {
+          "heading_deg": {
+            "const": 225
+          }
+        },
+        "required": [
+          "heading_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "向前飞",
+      "params": {
+        "type": "object",
+        "properties": {
+          "distance_m": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "distance_m"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "向后飞",
+      "params": {
+        "type": "object",
+        "properties": {
+          "distance_m": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "distance_m"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "向左飞",
+      "params": {
+        "type": "object",
+        "properties": {
+          "distance_m": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "distance_m"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "向右飞",
+      "params": {
+        "type": "object",
+        "properties": {
+          "distance_m": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "distance_m"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "机头左转",
+      "params": {
+        "type": "object",
+        "properties": {
+          "angle_deg": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 360
+          }
+        },
+        "required": [
+          "angle_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    },
+    {
+      "skill": "机头右转",
+      "params": {
+        "type": "object",
+        "properties": {
+          "angle_deg": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 360
+          }
+        },
+        "required": [
+          "angle_deg"
+        ],
+        "additionalProperties": false
+      },
+      "transport": "App absolute track + IMPORTED + GET + EXEC + matching STAT run_id"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 """Qwen task preview for the existing PSDK voice stages."""
-import hmac
 import json
 import os
 import re
 import threading
 from pathlib import Path
+from legacy_status_guard import readonly_status_query
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -95,6 +95,7 @@ def compact_prompt(is_web):
 
 
 BOX_INTENTS = ("search_box_photo", "unclear")
+FORMATION_INTENTS = ("formation", "unclear")
 BOX_PROMPT = """判断中文口令是否明确要求沿方向寻找箱子，并在找到以后拍照。
 只输出 {"intent":"search_box_photo"} 或 {"intent":"unclear"}。
 同义词、口语和分句顺序不同也可，方向和机号可省略，界面会核对。
@@ -104,6 +105,16 @@ BOX_PROMPT = """判断中文口令是否明确要求沿方向寻找箱子，并�
 例：先给箱子拍照，再往东找下一个箱子 → {"intent":"unclear"}
 例：东南方向找箱子，先别拍照 → {"intent":"unclear"}
 例：箱子找到了吗？ → {"intent":"unclear"}"""
+
+FORMATION_PROMPT = """理解中文队形口令，只提取中心机号和队形类型，不计算航迹、不发控制指令。
+只输出 JSON：明确时 {"intent":"formation","center":2,"shape":"front_back"}；不明确时 {"intent":"unclear","center":0,"shape":"unclear"}。
+center 必须是明确说出的 1、2、3、4 号机；shape 只能是 front_back（前后、前后队形）或 vertical（上下、垂直队形）。
+支持同义表达、语序变化、口语填充词；不能确定中心机或队形时返回 unclear。混合了其他飞行动作、多个互相冲突的中心机或否定/改正口令时返回 unclear。
+例：以二号机为中心，排成前后队形 → {"intent":"formation","center":2,"shape":"front_back"}
+例：让三号机居中，其他飞机在它前后排开 → {"intent":"formation","center":3,"shape":"front_back"}
+例：以1号机作参考排个上下队列 → {"intent":"formation","center":1,"shape":"vertical"}
+例：把飞机排成前后队形 → {"intent":"unclear","center":0,"shape":"unclear"}
+例：以2号机为中心前后队形，然后起飞 → {"intent":"unclear","center":0,"shape":"unclear"}"""
 
 
 def model_json(text, endpoint, model, key, prompt, schema, *, max_tokens, timeout):
@@ -156,6 +167,29 @@ def generate_box_intent(text, endpoint, model, key):
     return result
 
 
+def generate_formation_intent(text, endpoint, model, key):
+    schema = {
+        "type": "object",
+        "properties": {
+            "intent": {"enum": list(FORMATION_INTENTS)},
+            "center": {"type": "integer", "minimum": 0, "maximum": 4},
+            "shape": {"enum": ["front_back", "vertical", "unclear"]},
+        },
+        "required": ["intent", "center", "shape"],
+        "additionalProperties": False,
+    }
+    result = model_json(text, endpoint, model, key, FORMATION_PROMPT, schema,
+                        max_tokens=64, timeout=35)
+    if not isinstance(result, dict) or set(result) != {"intent", "center", "shape"}:
+        raise PlanError(502, "模型没有返回有效的队形口令解析，请重试。")
+    intent, center, shape = result["intent"], result["center"], result["shape"]
+    if intent == "unclear" and type(center) is int and center == 0 and shape == "unclear":
+        return result
+    if intent != "formation" or type(center) is not int or center not in (1, 2, 3, 4) or shape not in ("front_back", "vertical"):
+        raise PlanError(502, "模型返回的中心机号或队形类型无效，请重试。")
+    return result
+
+
 def generate_plan(text, endpoint, model, key, *, is_web=False, compact=False):
     actions = WEB_ACTIONS if is_web else ACTIONS
     prompt = compact_prompt(is_web) if compact else web_prompt() if is_web else PROMPT
@@ -190,17 +224,16 @@ def load_ai_settings():
     return {key: value for key, value in settings.items() if isinstance(value, str)}
 
 
-def handle_plan(handler, *, require_token):
+def handle_plan(handler, *, require_session):
     settings = load_ai_settings()
-    token = os.environ.get("M3_AI_TOKEN", settings.get("token", "")).strip()
     endpoint = os.environ.get("M3_AI_MODEL_URL", settings.get("model_url", "")).strip()
     model = os.environ.get("M3_AI_MODEL", settings.get("model", "qwen3-1.7b-v9")).strip()
     try:
-        if not endpoint or not model or (require_token and not token):
+        if not endpoint or not model:
             raise PlanError(503, "大模型服务尚未配置。")
-        supplied = handler.headers.get("Authorization", "")
-        if token and not hmac.compare_digest(supplied.encode(), ("Bearer " + token).encode()):
-            raise PlanError(401, "大模型访问令牌缺失或无效。")
+        import m3_account as account
+        if require_session and not account.expires(handler.headers):
+            raise PlanError(401, "请先登录网页账号。")
         if handler.headers.get_content_type() != "application/json":
             raise PlanError(415, "需要 JSON 请求。")
         try:
@@ -220,11 +253,15 @@ def handle_plan(handler, *, require_token):
             raise PlanError(400, f"请输入 1 到 {MAX_INPUT_CHARS} 字的口令。")
         is_web = data.get("surface") == "web"
         box_intent = is_web and data.get("task") == "box_inspection"
-        direct = [] if box_intent else explicit_steps(text, is_web)
+        formation_intent = is_web and data.get("task") == "formation_intent"
+        if is_web and not box_intent and not formation_intent and readonly_status_query(text):
+            send_json(handler, 200, {"steps": ["STATUS"], "note": "按只读状态查询解析，不生成飞行动作。"})
+            return
+        direct = [] if box_intent or formation_intent else explicit_steps(text, is_web)
         if direct:
             send_json(handler, 200, {"steps": direct, "note": ""})
             return
-        if not box_intent and UNSUPPORTED_PARAMETERS.search(text):
+        if not box_intent and not formation_intent and UNSUPPORTED_PARAMETERS.search(text):
             send_json(handler, 200, {
                 "steps": [],
                 "note": "当前阶段接口无法携带距离、高度、时长、条件或机号。请在界面选机，并使用已有的载荷预设。",
@@ -236,6 +273,8 @@ def handle_plan(handler, *, require_token):
             key = os.environ.get("M3_AI_MODEL_KEY", settings.get("model_key", ""))
             if box_intent:
                 plan = generate_box_intent(text.strip(), endpoint, model, key)
+            elif formation_intent:
+                plan = generate_formation_intent(text.strip(), endpoint, model, key)
             else:
                 plan = generate_plan(text.strip(), endpoint, model, key,
                                      is_web=is_web, compact=settings.get("compact_prompt") == "1")
@@ -261,7 +300,7 @@ class LocalPlannerHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path == ROUTE:
-            handle_plan(self, require_token=False)
+            handle_plan(self, require_session=False)
         else:
             self.send_error(404)
 

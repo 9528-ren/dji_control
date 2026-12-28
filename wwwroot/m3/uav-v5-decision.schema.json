@@ -1,0 +1,1519 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "uav-decision-v5.1"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "status": {
+      "const": "ready"
+    },
+    "created_at": {
+      "type": "integer"
+    },
+    "command": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "selected_drone_ids": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4
+      },
+      "maxItems": 4,
+      "uniqueItems": true
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "云台回中"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "云台上仰"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "云台下俯"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "起飞"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "准备"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "出列"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "出发"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "返航"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "前后编队"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "center_drone_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
+                      }
+                    },
+                    "required": [
+                      "center_drone_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "上下编队"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {},
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "center_drone_id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 4
+                      }
+                    },
+                    "required": [
+                      "center_drone_id"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "回原点"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到北方"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 0
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到南方"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 180
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到西方"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 270
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到东方"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 90
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到东北"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 45
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到东南"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 135
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到西北"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 315
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "转到西南"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "heading_deg": {
+                    "const": 225
+                  }
+                },
+                "required": [
+                  "heading_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "向前飞"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "distance_m": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "distance_m"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "向后飞"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "distance_m": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "distance_m"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "向左飞"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "distance_m": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "distance_m"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "向右飞"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "distance_m": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "distance_m"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "机头左转"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "angle_deg": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 360
+                  }
+                },
+                "required": [
+                  "angle_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              },
+              "skill": {
+                "const": "机头右转"
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "drone_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 4
+                    },
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "uniqueItems": true
+                  },
+                  "scope": {
+                    "enum": [
+                      "explicit",
+                      "selection"
+                    ]
+                  }
+                },
+                "required": [
+                  "drone_ids",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "angle_deg": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 360
+                  }
+                },
+                "required": [
+                  "angle_deg"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "skill",
+              "target",
+              "params"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "model_output": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "request_id",
+    "status",
+    "created_at",
+    "command",
+    "selected_drone_ids",
+    "steps",
+    "model_output",
+    "note"
+  ],
+  "additionalProperties": false,
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UAV v5 decision contract"
+}

@@ -96,10 +96,11 @@
     pending = null;
   }
 
-  async function interpret(text, token, request) {
+  async function interpret(text, request) {
     const response = await fetch('/api/ai/plan', {
       method:'POST',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer ' + token},
+      credentials:'same-origin',
+      headers:{'Content-Type':'application/json'},
       body:JSON.stringify({surface:'web', task:'box_inspection', text}),
       signal:request.signal,
     });
@@ -185,12 +186,10 @@
     const args = parameters(phrase);
     if (args.error) return args.error;
     if (directIntent(phrase)) return showDraft(args);
-    const token = $('aiToken').value.trim();
-    if (!token) return '这句需要语义解析，请填入大模型访问令牌。';
     const request = new AbortController();
     pending = request;
     const timeout = setTimeout(() => request.abort(), 62000);
-    interpret(text, token, request).then(found => {
+    interpret(text, request).then(found => {
       if (pending !== request) return;
       $('aiStatus').textContent = found ? showDraft(args) : '未确认是「找箱后拍照」任务。请明确要找箱，并说明找到后才拍照。';
     }).catch(error => {

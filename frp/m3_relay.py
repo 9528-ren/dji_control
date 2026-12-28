@@ -7,12 +7,12 @@
 
 安全监视(网页关闭仍然生效, 500ms 周期):
   1) 任意两机三维距离 < DIST_ABORT(3m) 且至少一机任务执行中 → 双机 TRK,ABORT
-     距离 < DIST_WARN(5m) → SYS,SAFE,WARN 广播
+     距离 < DIST_WARN(3m) → SYS,SAFE,WARN 广播
   2) 执行中 RTK 失去固定解持续 RTK_LOSS_S(2s) → 该机 ABORT
      (REQUIRE_RTK_FIXED=False 时关闭, 模拟器无固定解; 真机部署改 True)
   3) 执行中 POS 超时 POS_TIMEOUT_S(5s) 或 App 链断 → 该机 ABORT
   触发后广播 SYS,SAFE,ABORT,<drone>,<原因> 供网页显示。
-配置可用环境变量覆盖: M3_REQUIRE_RTK=1 / M3_DIST_ABORT=3 / M3_DIST_WARN=5
+配置可用环境变量覆盖: M3_REQUIRE_RTK=1 / M3_DIST_ABORT=3 / M3_DIST_WARN=3
 """
 import sys
 sys.path.insert(0,r'C:\asr')
@@ -26,12 +26,12 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 PORT = 8770
-TOKEN = "4a5ac7399a1b316586f4ac288101b20b"
+TOKEN = json.loads(Path(r"C:\asr\relay_config.json").read_text(encoding="utf-8"))["token"]
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 REQUIRE_RTK = os.environ.get("M3_REQUIRE_RTK", "0") == "1"
 DIST_ABORT = float(os.environ.get("M3_DIST_ABORT", "3"))
-DIST_WARN = float(os.environ.get("M3_DIST_WARN", "5"))
+DIST_WARN = float(os.environ.get("M3_DIST_WARN", "3"))
 RTK_LOSS_S = 2.0
 POS_TIMEOUT_S = 5.0
 ABORT_COOLDOWN_S = 10.0
@@ -52,7 +52,7 @@ AIRCRAFT1_FLIGHT_PACKET = re.compile(
 AIRCRAFT1_FLIGHT_TRACK = re.compile(
     r"TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BOX_GO|BEGIN|CLEAR|CAPTURE|"
     r"FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|"
-    r"(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|TASK_START|TASK_SPEED|ROI_SET|VOICE_LATEST|"
+    r"(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|PUT_RTK|PTP_RTK|PTE_RTK|EXEC|EXEC_RTK|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|TASK_START|TASK_SPEED|ROI_SET|VOICE_LATEST|"
     r"FOLLOW_RECON|FOLLOW_RECON_V2|FOLLOW_START),[ -~]+)"
 )
 AIRCRAFT1_FLIGHT_CONTROLS = frozenset((
@@ -105,7 +105,7 @@ def st(drone):
     return state.setdefault(drone, {
         "lat": None, "lon": None, "alt": None, "posAt": 0.0,
         "flt": None, "rtkFixed": None, "rtkLossSince": 0.0,
-        "running": False, "routeRunning": False, "searchRunning": False, "personRunning": False, "personRid": None, "searchRid": None, "searchStrictRtk": False, "personStrictRtk": False, "taskPending": {}, "lastAbort": 0.0, "warned": False,
+        "running": False, "routeRunning": False, "routePending": {}, "routeStatusOnly": False, "rtkStatusConnected": False, "rtkStatusAt": 0.0, "searchRunning": False, "personRunning": False, "personRid": None, "searchRid": None, "searchStrictRtk": False, "personStrictRtk": False, "taskPending": {}, "lastAbort": 0.0, "warned": False,
     })
 
 class Conn:
@@ -190,8 +190,11 @@ def handshake(sock):
         allowed = sock.getpeername()[0] == "127.0.0.1" and matching_payload_key(
             drone, headers.get("x-m3-payload-key", "")
         )
+    elif role == "web":
+        allowed = bool(account.expires(headers)) and drone.isdigit()
     else:
-        allowed = token == TOKEN and role in ("web", "app") and drone.isdigit() and (
+        # Device links keep their automatic credentials; web access uses login.
+        allowed = token == TOKEN and role == "app" and drone.isdigit() and (
             not protected_device or device_authenticated
         )
     expiry=account.expires(headers) if role=="web" else 0
@@ -278,11 +281,54 @@ def unregister(conn):
             ch["webs"].discard(conn)
         return False
 
+def observe_native_rtk(s, fields, now):
+    s["nativeRtkAt"]=0;s["nativeRtk"]=None
+    try:
+        valid,alt,age,lat,lon,solution,ready=fields[:7]
+        alt,age,lat,lon=map(float,(alt,age,lat,lon))
+        if valid!="1" or ready!="1":return
+        if not all(math.isfinite(v) for v in (alt,age,lat,lon)) or not 0<=age<=2500 or not -1000<=alt<=12000 or not -90<=lat<=90 or not -180<=lon<=180 or (abs(lat)<1e-6 and abs(lon)<1e-6):return
+        s["nativeRtkSource"]=fields[fields.index("NAVSRC1")+1] if "NAVSRC1" in fields else "rtk_native"
+        s["nativeRtk"]=(lat,lon,alt);s["nativeRtkAt"]=now-age/1000.0
+    except (ValueError,TypeError):pass
+
+def native_rtk_ready(s,now):
+    return s.get("nativeRtk") is not None and 0<=now-s.get("nativeRtkAt",0)<=2.5
+
 def observe_up(drone, line):
     """app->web 方向: 更新状态快照。"""
     f = line.split(",")
     s = st(drone)
     now = time.time()
+    if f[0]=="RTKABS":
+        observe_native_rtk(s,f[1:],now);return
+    if len(f)>=24 and f[0]=="TRK" and f[2]=="OK" and "RTKABS1" in f:
+        at=f.index("RTKABS1");observe_native_rtk(s,f[at+1:],now)
+    if f[0]=="ALTMSL":
+        observe_sea_level(s,f[1:],now);return
+    if len(f)>=24 and f[:1]==["TRK"] and f[2]=="OK":
+        height=sea_level_from_stat(f)
+        # A legacy payload does not provide MSL; never reinterpret its old slot.
+        observe_sea_level(s,height or [],now)
+    if f[0]=="TRKPOL" and len(f)==4 and f[1]=="status":
+        try:
+            age=float(f[3])
+            if not math.isfinite(age) or age<0:return
+            s["routeStatusOnly"]=True;s["rtkStatusConnected"]=f[2]=="1";s["rtkStatusAt"]=now-age/1000.0
+        except ValueError:
+            pass
+        return
+    policy=route_policy_from_stat(f)
+    if policy is not None:
+        s["routeStatusOnly"]=True;s["rtkStatusConnected"],age=policy;s["rtkStatusAt"]=now-age/1000.0
+    if len(f)>=3 and f[0]=="TRK" and (f[2]=="OK" or f[2].startswith("ERROR:")):
+        route=s.setdefault("routePending",{}).pop(f[1],None)
+        if route is not None:
+            log("ROUTE_ACK","drone="+drone,"rid="+f[1],f[2])
+            if f[2]=="OK":
+                s["routeNativeRtk"]=s.setdefault("routeNativePending",{}).pop(f[1],False)
+                s["routeRunning"]=True;s["running"]=True
+            else:s.setdefault("routeNativePending",{}).pop(f[1],None)
     pending=s.get("taskPending",{}).pop(f[1],None) if len(f)>=3 and f[0]=="TRK" and (f[2]=="OK" or f[2].startswith("ERROR:")) else None
     if pending:
         log("VISION_TASK_ACK", "drone="+drone, "rid="+f[1], "kind="+pending[0], ",".join(f[2:]))
@@ -330,14 +376,14 @@ def observe_up(drone, line):
         if f[0] == "POS" and len(f) >= 6:
             s["lat"] = float(f[1]); s["lon"] = float(f[2]); s["alt"] = float(f[3])
             s["posAt"] = now
-            # POS 由 fleet_telemetry 从 STAT 椭球高(fields[15])生成, 对全部机是统一高程基准
-            s["altEll"] = float(f[3])
+            # POS altitude is relative to this aircraft's takeoff point, never MSL.
         elif f[0] == "FLT" and len(f) >= 2:
             s["flt"] = int(f[1])
         elif f[0] == "RTK" and len(f) >= 3:
             fixed = f[2] == "1"
+            satellites = int(f[3]) if len(f) >= 4 and f[3].isdigit() else 0
             s["rtkFixed"] = fixed
-            s["rtkUsable"] = fixed or int(f[1]) in (5, 34, 50)
+            s["rtkUsable"] = fixed or int(f[1]) in (5, 34, 50) or satellites >= 25
             if s["rtkUsable"]:
                 s["rtkLossSince"] = 0.0
             elif s["rtkLossSince"] == 0.0:
@@ -347,6 +393,7 @@ def observe_up(drone, line):
             if ev == "RUN":
                 s["routeRunning"] = True;s["running"] = True
             elif ev in ("DONE", "ERR", "ABORT", "RTKLOSS"):
+                s.setdefault("routePending",{}).clear()
                 s["routeRunning"] = False;s["running"] = (s.get("searchRunning",False) or s.get("personRunning",False))
     except (ValueError, IndexError):
         pass
@@ -365,9 +412,14 @@ def observe_down(drone, line):
                 pending[f[1]]=("search" if f[3] in ("PHOTO","ROI_PHOTO") else "person",f[9]=="1")
         elif f[2]=="TASK_SPEED":
             log("VISION_SPEED_REQUEST", "drone="+drone, "rid="+f[1], ",".join(f[3:]))
-        elif f[2] in ("EXEC", "EXEC_V2"):
+        elif f[2] in ("EXEC", "EXEC_V2", "EXEC_RTK"):
             log("ROUTE_REQUEST", "drone="+drone, "rid="+f[1], f[2])
-            s["routeRunning"] = True;s["running"] = True
+            pending=s.setdefault("routePending",{})
+            if len(pending)>=32:pending.pop(next(iter(pending)))
+            pending[f[1]]=time.time()
+            native=s.setdefault("routeNativePending",{})
+            if len(native)>=32:native.pop(next(iter(native)))
+            native[f[1]]=f[2]=="EXEC_RTK"
         elif f[2] in ("BOX_START","BOX_START_V2","BOX_START_V3"):
             log("VISION_TASK_REQUEST", "drone="+drone, "rid="+f[1], ",".join(f[2:]))
             s["searchStrictRtk"]=False;s["searchRid"]=f[1];s["searchRunning"]=True;s["running"]=True
@@ -413,6 +465,33 @@ def aircraft1_flight_packet(channel, line):
     aircraft1_flight_nonces[nonce] = now + (AIRCRAFT1_FLIGHT_AGE_MS + AIRCRAFT1_FLIGHT_FUTURE_MS) / 1000
     return command, relay_flight_packet(timestamp, nonce, command)
 
+def sea_level_from_stat(fields):
+    if len(fields)<24 or fields[:1]!=["TRK"] or fields[2]!="OK":return None
+    try:
+        at=fields.index("ALTMSL1")
+        return fields[at+1:at+6] if len(fields)>at+5 else None
+    except ValueError:return None
+
+def observe_sea_level(s,fields,now):
+    s["mslAltitude"]=None;s["mslAt"]=0
+    try:
+        valid,value,age,relative,source=fields
+        if valid!="1" or source!="fused" or any(not str(x).strip() for x in (value,age,relative)):return
+        value,age,relative=map(float,(value,age,relative))
+        if not all(map(math.isfinite,(value,age,relative))) or not 0<=age<=2500:return
+        s["mslAltitude"]=value;s["mslBase"]=value-relative;s["mslAt"]=now-age/1000.0;s["heightSource"]=source
+    except (ValueError,TypeError):pass
+
+def route_policy_from_stat(fields):
+    if len(fields)<24 or fields[:1]!=["TRK"] or fields[2]!="OK":return None
+    try:
+        marker=fields.index("TRKPOL1")
+        if fields[marker+1]!="status" or fields[11] not in ("0","1"):return None
+        age=float(fields[21])
+        if not math.isfinite(age) or age<0:return None
+        return fields[11]=="1",age
+    except (ValueError,IndexError):return None
+
 def fleet_telemetry(line):
     fields = line.split(",")
     if len(fields) < 25 or fields[2] != "OK":
@@ -420,8 +499,19 @@ def fleet_telemetry(line):
     try:
         if fields[10] != "1":
             return []
+        if "RTKABS1" in fields:
+            at=fields.index("RTKABS1")
+            native=["RTKABS,"+",".join(fields[at+1:at+8])]
+        else:native=[]
         flight = int(fields[13])
-        out = [f"FLT,{flight}"] if flight in (0, 1, 2) else []
+        out = native + ([f"FLT,{flight}"] if flight in (0, 1, 2) else [])
+        height=sea_level_from_stat(fields)
+        if height is not None:out.append("ALTMSL,"+",".join(height))
+        else:out.append("ALTMSL,0,0,4294967295,0,fused")
+        policy=route_policy_from_stat(fields)
+        if policy is not None:
+            connected,rtk_age=policy
+            out.append("TRKPOL,status,%d,%.0f" % (int(connected),rtk_age))
         age = int(fields[22])
         lat, lon, height, yaw = map(float, (fields[16], fields[17], fields[15], fields[19]))
         if (
@@ -680,20 +770,37 @@ def send_abort(drone, reason):
     broadcast_all("SYS,SAFE,ABORT,%s,%s" % (drone, reason))
 
 def dist3(a, b):
+    now=time.time()
+    if native_rtk_ready(a,now) and native_rtk_ready(b,now) and a.get("nativeRtkSource")==b.get("nativeRtkSource"):
+        aa,bb=a["nativeRtk"],b["nativeRtk"]
+        north=(aa[0]-bb[0])*111320.0
+        east=(aa[1]-bb[1])*111320.0*math.cos(math.radians(aa[0]))
+        return math.sqrt(north*north+east*east+(aa[2]-bb[2])**2)
     dN = (a["lat"] - b["lat"]) * 111320.0
     dE = (a["lon"] - b["lon"]) * 111320.0 * math.cos(math.radians(a["lat"]))
-    # 垂直分量: 双方都有椭球高时用统一基准(消除各机起飞点地面高差), 否则退回各自相对高
-    ae, be = a.get("altEll"), b.get("altEll")
-    dU = (ae - be) if ae is not None and be is not None else (a["alt"] or 0) - (b["alt"] or 0)
+    # Missing shared altitude gives conservative horizontal separation; independent
+    # takeoff-relative heights must never create fictitious vertical clearance.
+    now=time.time()
+    valid=lambda s: s.get("heightSource")=="fused" and s.get("mslAltitude") is not None and 0<=now-s.get("mslAt",0)<=2.5
+    dU=(a["mslAltitude"]-b["mslAltitude"]) if not(a.get("routeNativeRtk") or b.get("routeNativeRtk")) and valid(a) and valid(b) else 0.0
     return math.sqrt(dN * dN + dE * dE + dU * dU)
 
 def needs_rtk(s):
-    # Saved routes keep their existing policy. Only visual tasks can use fused navigation.
+    # Saved routes use the policy advertised by that payload; visual policies are independent.
     return s.get("routeRunning",False) or (s.get("searchRunning",False) and s.get("searchStrictRtk",False)) or (s.get("personRunning",False) and s.get("personStrictRtk",False))
+
+def route_rtk_ready(s,now):
+    if s.get("routeRunning",False) and s.get("routeNativeRtk",False) and not native_rtk_ready(s,now):return False
+    strict_visual=(s.get("searchRunning",False) and s.get("searchStrictRtk",False)) or (s.get("personRunning",False) and s.get("personStrictRtk",False))
+    if strict_visual and not s.get("rtkUsable",False):return False
+    if s.get("routeRunning",False) and s.get("routeStatusOnly",False):
+        return s.get("rtkStatusConnected",False) and 0<=now-s.get("rtkStatusAt",0)<=2.5
+    return bool(s.get("rtkUsable",False))
 
 def safety_loop():
     log("SAFETY monitor started: dist_abort=%.1fm warn=%.1fm require_rtk=%s"
         % (DIST_ABORT, DIST_WARN, REQUIRE_RTK))
+    loss_since={}
     while True:
         time.sleep(0.5)
         now = time.time()
@@ -704,6 +811,7 @@ def safety_loop():
         # 单机检查: 执行中失联 / 掉固定解
         for d, s in snap.items():
             if not s["running"]:
+                loss_since.pop(d,None)
                 continue
             if not appAlive.get(d):
                 send_abort(d, "link_down")
@@ -711,9 +819,11 @@ def safety_loop():
             if s["posAt"] and now - s["posAt"] > POS_TIMEOUT_S:
                 send_abort(d, "pos_timeout")
                 continue
-            if REQUIRE_RTK and needs_rtk(s) and s["rtkLossSince"] and \
-                    now - s["rtkLossSince"] > RTK_LOSS_S:
-                send_abort(d, "rtk_loss")
+            if REQUIRE_RTK and needs_rtk(s):
+                if route_rtk_ready(s,now):loss_since.pop(d,None)
+                elif now-loss_since.setdefault(d,now)>RTK_LOSS_S:
+                    send_abort(d,"rtk_absolute_unavailable" if s.get("routeNativeRtk",False) else "rtk_status_unavailable" if s.get("routeStatusOnly",False) else "rtk_loss")
+            else:loss_since.pop(d,None)
         # 两机检查: 至少一机执行中才干预(地面停放不报)
         ds = [d for d, s in snap.items()
               if s["lat"] is not None and now - s["posAt"] < POS_TIMEOUT_S]

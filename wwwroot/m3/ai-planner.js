@@ -380,7 +380,7 @@
       return;
     }
     if (location.protocol === 'http:' && !['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
-      render('请通过 HTTPS 打开公网控制台，再输入大模型访问令牌。');
+      render('请通过 HTTPS 打开公网控制台，登录后使用模型规划。');
       return;
     }
     if (location.protocol === 'file:') {
@@ -395,11 +395,9 @@
     render('正在生成计划…');
     const timeout = setTimeout(() => active.abort(), 65000);
     try {
-      const token = $('aiToken').value.trim();
       const headers = { 'Content-Type': 'application/json' };
-      if (token) headers.Authorization = 'Bearer ' + token;
       const response = await fetch('/api/ai/plan', {
-        method: 'POST', headers, body: JSON.stringify({text, surface:'web'}), signal: active.signal,
+        method: 'POST', credentials:'same-origin', headers, body: JSON.stringify({text, surface:'web'}), signal: active.signal,
       });
       const data = await response.json().catch(() => null);
       if (request !== active) return;
