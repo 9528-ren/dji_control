@@ -95,6 +95,14 @@ int64_t PipelineM3Gimbal::Init(void) {
   if (vision_) recon_->SetVision(vision_.get());
   if (mopCmd_) mopCmd_->SetRecon(recon_.get());
 
+  // 数据录制: 车辆层格式化 CSV 行 -> 本服务落盘; 建图帧时标经 recon 转发。
+  // 纯 C++ 无 SDK/OpenCV 依赖, 交叉与原生编译均可用; REC 指令经 MOP 触发。
+  recorder_ = std::make_unique<RecorderService>();
+  recorder_->SetVehicle(vehicle_.get());
+  recorder_->SetRecon(recon_.get());
+  recon_->SetRecorder(recorder_.get());
+  if (mopCmd_) mopCmd_->SetRecorder(recorder_.get());
+
   // Optional diagnostic mode: start the stream at boot to verify the camera path
   // without requiring an external MOP client. It is disabled by default.
   if (vision_ && conf_->GetIntPara("Vision Info", "auto_start_stream", 0) != 0) {
@@ -297,6 +305,9 @@ void PipelineM3Gimbal::DeInit(void) {
   if (vision_) {
     vision_->Shutdown();
   }
+  // 录制先停: Stop 内部会把运行中的建图点云存进录制目录并停建图,
+  // 保证进程退出前数据落盘; 之后的 recon_->Stop() 幂等。
+  if (recorder_) recorder_->Stop();
   if (recon_) recon_->Stop();
   if (widget_) {
     // WidgetHandler 无独立线程, 其回调由 SDK 收发线程触发;
@@ -314,6 +325,7 @@ void PipelineM3Gimbal::DeInit(void) {
   }
   followBridge_.reset();
   mopCmd_.reset();
+  recorder_.reset();
   recon_.reset();
   vision_.reset();
   if (gimbal_) {

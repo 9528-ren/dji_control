@@ -19,7 +19,13 @@ struct VehicleTelemetry {
   E_MaicroFlightStatus status = MAICRO_FLIGHT_STATUS_STOPED;
   uint8_t displayMode = 0;
   S_MaicroPosition position{};
+  // DJI ALTITUDE_FUSED: navigation altitude above sea level, metres.
+  // POSITION_FUSED altitude retains its SDK ellipsoid semantics at API boundaries.
   float32_t altitude = 0.0f;
+  bool flightStatusFresh = false, displayModeFresh = false;
+  bool rtkSimulatorNavigation=false;
+  bool seaLevelAltitudeFresh = false;
+  uint32_t seaLevelAltitudeAgeMs = UINT32_MAX;
   float32_t yawDeg = 0.0f;
   uint32_t landingCount = 0;
   // Optional RTK quality in the SAME snapshot. Only formation requires it;
@@ -37,6 +43,9 @@ struct VehicleTelemetry {
   uint32_t rtkAgeMs = UINT32_MAX;
   bool velocityFresh = false;
   float groundSpeed = 0, verticalSpeed = 0;
+  bool gimbalValid=false;
+  float gimbalPitch=0,gimbalRoll=0,gimbalYaw=0;
+  uint32_t gimbalAgeMs=UINT32_MAX;
   bool attitudeValid = false;
   float32_t pitchDeg = 0.0f;
   float32_t rollDeg = 0.0f;

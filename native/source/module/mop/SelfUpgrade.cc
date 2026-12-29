@@ -17,7 +17,7 @@
 namespace maicro {
 namespace upgrade {
 
-const char *const kUpgradeDir = "/home/dji/.m3_upgrade";
+const char *const kUpgradeDir = []{const char*path=std::getenv("M3_UPGRADE_DIR");return path&&*path?path:"/home/dji/.m3_upgrade";}();
 
 namespace {
 

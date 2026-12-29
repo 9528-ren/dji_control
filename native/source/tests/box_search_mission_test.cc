@@ -374,8 +374,20 @@ int main() {
   }
   { // Reject no-solution before acquiring control; Float and FIX succeed above.
     FakeContext ctx;ctx.vehicle.rtk=0;VisualTrackStore store;BoxSearchMission mission;mission.Configure(&ctx,&store);
-    assert(std::string(mission.Reserve(BoxSearchSettings{},[]{},[]{return 1;}))=="navigation_invalid");
+    assert(!mission.Reserve(BoxSearchSettings{},[]{},[]{return 1;}));mission.Cancel();
+    BoxSearchSettings strict;strict.navigation=VisionNavigationPolicy::FloatOrFix;
+    assert(std::string(mission.Reserve(strict,[]{},[]{return 1;}))=="rtk_solution_unusable");
     assert(!ctx.vehicle.photoCalls);
+  }
+  { // Confirmed manual ROI bypasses compass turn/search, but keeps framing and one-shot photo guards.
+    FakeContext ctx;ctx.vehicle.rtk=0;ctx.vehicle.gimbalPitch=-89;VisualTrackStore store;store.Reset(777,-2);
+    const auto stamp=FollowNowMs();store.UpdateManual(777,99,stamp,1,640,480,.5f,.5f,.2f,.2f,.99f,true);
+    BoxSearchMission mission;EventLog events;mission.Configure(&ctx,&store);mission.SetEvent([&](const std::string&s){events.Push(s);});
+    BoxSearchSettings settings;settings.targetClass=-2;settings.manualEpoch=777;settings.manualId=99;
+    assert(!mission.Reserve(settings,[]{assert(false&&"manual ROI must not restart detection");},[]{return 1;}));
+    LeaseKeeper keeper(mission,events);std::atomic<bool>finished{false};
+    std::thread frames([&]{while(!finished){auto now=FollowNowMs();store.UpdateManual(777,99,now,2,640,480,.5f,.5f,.2f,.2f,.99f,true);std::this_thread::sleep_for(std::chrono::milliseconds(50));}});
+    assert(mission.Run());finished=true;frames.join();assert(ctx.vehicle.photoCalls==1);assert(!events.Has("TURN")&&!events.Has("AIM")&&!events.Has("SEARCH"));
   }
   // ---- 遥测不可用: Reserve 直接拒绝 ----
   {
@@ -385,6 +397,137 @@ int main() {
     BoxSearchMission mission;
     mission.Configure(&ctx, &store);
     assert(std::string(mission.Reserve(BoxSearchSettings{}, [] {}, [] { return 1; })) == "telemetry");
+  }
+  // ---- confirm gate: waitConfirm=1 hover at WAIT_CONFIRM, BOX_GO releases approach ----
+  {
+    FakeContext ctx;
+    VisualTrackStore store; store.Reset(700, kBoxClassId);
+    BoxSearchMission mission;
+    mission.Configure(&ctx, &store);
+    EventLog events;
+    mission.SetEvent([&](const std::string &s) { events.Push(s); });
+    BoxSearchSettings s; s.heading = 120.f; s.limitM = 100.f; s.speed = 1.f;
+    s.waitConfirm = true;
+    assert(mission.Reserve(s, [] {}, [] { return 1; }) == nullptr);
+    LeaseKeeper keeper(mission, events);
+    std::thread feeder([&] {
+      if (!events.Wait("DETECT_START")) return;
+      const auto t0 = FollowNowMs();
+      while (FollowNowMs() - t0 < 20000) {
+        const auto now = FollowNowMs();
+        const bool approached = events.Has("FOUND");
+        if (approached) ctx.vehicle.gimbalPitch = -89.f;
+        store.Update(BoxFrame(now, approached ? 0.5f : 0.2f), now);
+        if (events.Terminal()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+      }
+    });
+    std::thread operatorThread([&] {
+      if (!events.Wait("WAIT_CONFIRM", 15000)) return;
+      // Hold ~600ms: mission must stay hovering with zero velocity and no shutter.
+      std::this_thread::sleep_for(std::chrono::milliseconds(600));
+      assert(ctx.vehicle.photoCalls == 0);
+      assert(!events.Has("APPROACH"));
+      assert(ctx.vehicle.lastVelocity.x == 0.f && ctx.vehicle.lastVelocity.y == 0.f &&
+             ctx.vehicle.lastVelocity.z == 0.f);
+      assert(mission.Status().state == "WAIT_CONFIRM");
+      assert(mission.Status().detail == "await_operator");
+      mission.Confirm();  // web BOX_GO
+    });
+    const bool ok = mission.Run();
+    operatorThread.join();
+    feeder.join();
+    assert(ok);
+    assert(ctx.vehicle.photoCalls == 1);
+    assert(events.Has("WAIT_CONFIRM") && events.Has("APPROACH") && events.Has("SUCCESS"));
+    assert(events.IndexOf("WAIT_CONFIRM") < events.IndexOf("APPROACH"));
+    assert(mission.Status().state == "SUCCESS");
+    assert(ctx.vehicle.owner == FlightControlOwner::RC);
+  }
+  // ---- confirm gate: Cancel while waiting -> STOPPED, no shutter, control released ----
+  {
+    FakeContext ctx;
+    VisualTrackStore store; store.Reset(701, kBoxClassId);
+    std::atomic<bool> runOk{false};
+    BoxSearchMission mission;
+    mission.Configure(&ctx, &store);
+    EventLog events;
+    mission.SetEvent([&](const std::string &s) { events.Push(s); });
+    BoxSearchSettings s; s.heading = 120.f; s.limitM = 100.f; s.speed = 1.f;
+    s.waitConfirm = true;
+    assert(mission.Reserve(s, [] {}, [] { return 1; }) == nullptr);
+    LeaseKeeper keeper(mission, events);
+    std::thread feeder([&] {
+      if (!events.Wait("DETECT_START")) return;
+      const auto t0 = FollowNowMs();
+      while (FollowNowMs() - t0 < 15000) {
+        const auto now = FollowNowMs();
+        store.Update(BoxFrame(now), now);
+        if (events.Terminal()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+      }
+    });
+    std::thread runner([&] { runOk = mission.Run(); });
+    assert(events.Wait("WAIT_CONFIRM", 15000));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    assert(ctx.vehicle.photoCalls == 0);
+    mission.Cancel();
+    runner.join();
+    feeder.join();
+    const bool ok = runOk.load();
+    assert(!ok);
+    assert(events.Has("STOPPED"));
+    assert(!events.Has("APPROACH") && !events.Has("SHOOT") && !events.Has("SUCCESS"));
+    assert(ctx.vehicle.photoCalls == 0);
+    assert(mission.Status().state == "STOPPED");
+    assert(ctx.vehicle.owner == FlightControlOwner::RC);
+  }
+  // ---- confirm gate: lease expires while waiting (web polling stops) -> FAILED/link_lost ----
+  {
+    FakeContext ctx;
+    VisualTrackStore store; store.Reset(702, kBoxClassId);
+    std::atomic<bool> runOk{false};
+    BoxSearchMission mission;
+    mission.Configure(&ctx, &store);
+    EventLog events;
+    mission.SetEvent([&](const std::string &s) { events.Push(s); });
+    BoxSearchSettings s; s.heading = 120.f; s.limitM = 100.f; s.speed = 1.f;
+    s.waitConfirm = true;
+    assert(mission.Reserve(s, [] {}, [] { return 1; }) == nullptr);
+    // Manual lease keeper: renew until WAIT_CONFIRM appears, then stop (simulates lost link).
+    std::atomic<bool> renew{true};
+    std::thread keeperThread([&] {
+      while (renew.load()) {
+        mission.KeepAlive();
+        if (events.Has("WAIT_CONFIRM")) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      }
+    });
+    std::thread feeder([&] {
+      if (!events.Wait("DETECT_START")) return;
+      const auto t0 = FollowNowMs();
+      while (FollowNowMs() - t0 < 15000) {
+        const auto now = FollowNowMs();
+        store.Update(BoxFrame(now), now);
+        if (events.Terminal()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+      }
+    });
+    std::thread runner([&] { runOk = mission.Run(); });
+    assert(events.Wait("WAIT_CONFIRM", 15000));
+    renew = false;
+    keeperThread.join();
+    // No KeepAlive from here: 3.5s lease must expire inside the wait loop.
+    runner.join();
+    feeder.join();
+    const bool ok = runOk.load();
+    assert(!ok);
+    assert(events.Has("FAILED"));
+    assert(mission.Status().state == "FAILED");
+    assert(mission.Status().detail == "link_lost");
+    assert(!events.Has("APPROACH") && !events.Has("SHOOT"));
+    assert(ctx.vehicle.photoCalls == 0);
+    assert(ctx.vehicle.owner == FlightControlOwner::RC);
   }
   std::cout << "BOX_SEARCH_MISSION_TEST_OK\n";
   return 0;

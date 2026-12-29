@@ -64,6 +64,14 @@ class VisualTrackStore {
     std::lock_guard<std::mutex> l(m_);for(const auto&t:tracks_)if(t.id==id){out=t;return true;}return false;
   }
   VisualSnapshot Snapshot()const{std::lock_guard<std::mutex> l(m_);return latest_;}
+  // Trusted CPU ROI observations have a separate ingress; detector classes stay COCO-only.
+  void UpdateManual(uint64_t epoch,uint64_t token,uint64_t stamp,uint32_t frame,int width,int height,float x,float y,float w,float h,float confidence,bool valid){
+    std::lock_guard<std::mutex>l(m_);if(epoch!=epoch_||targetClass_!=-2)return;
+    latest_={};latest_.epoch=epoch;latest_.stamp=stamp;latest_.frame=frame;latest_.width=width;latest_.height=height;
+    if(!valid){tracks_.clear();return;}
+    VisualBox b;b.id=token;b.klass=-2;b.seen=stamp;b.x=x;b.y=y;b.w=w;b.h=h;b.confidence=confidence;
+    tracks_={b};latest_.boxes={b};
+  }
   static float Iou(const VisualBox&a,const VisualBox&b){
     const float w=std::max(0.f,std::min(a.x+a.w/2,b.x+b.w/2)-std::max(a.x-a.w/2,b.x-b.w/2));
     const float h=std::max(0.f,std::min(a.y+a.h/2,b.y+b.h/2)-std::max(a.y-a.h/2,b.y-b.h/2));

@@ -26,6 +26,8 @@ struct TrackMissionConfig {
 struct TrackMissionStatus {
   std::string state = "IDLE", detail = "-", name;
   int index = 0, total = 0;
+  bool motionSequence = false;
+  int motionCompleted = 0;
   bool returnReady = false;
   bool targetValid=false, controlReleased=true;
   double targetLat=0,targetLon=0,targetRelativeHeight=0,distance=0,heightError=0;
@@ -50,7 +52,7 @@ class TrackMission {
  private:
   const char *Sample(VehicleTelemetry &sample);
   const char *Move(const S_MaicroPosition &position, double altitude,
-                   float speed, bool photograph=false);
+                   float speed, bool photograph=false, bool holdHeading=false, float heading=0);
   const char *PlayGimbal(const S_TrackPoint &wp);
   const char *YawAbsolute(float targetYawDeg);
   const char *YawTo(const S_MaicroPosition &position);
@@ -72,6 +74,7 @@ class TrackMission {
   bool originValid_ = false;
   uint32_t loss_ = 0, externalLoss_ = 0, landings_ = 0;
   bool acquired_ = false, landing_ = false;
+  bool rtkNative_=false,rtkSimulator_=false,appReported_=false;
   bool requireTrackFix_ = false;
   bool requireFleetHeight_ = false;
   TrackTrace trace_;

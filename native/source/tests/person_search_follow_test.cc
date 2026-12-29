@@ -144,8 +144,9 @@ class FakeContext : public FlightContext {
 
 class PersonVehicle:public FakeVehicle{
  public:
-  bool locked=false;int before=0,after=0;VelocityVector firstMotion{};
+  float maxMotion=0;bool locked=false;int before=0,after=0;VelocityVector firstMotion{};
   int64_t FeedVelocity(const VelocityVector&v,const VelocityLimits&limits)override{
+    maxMotion=std::max(maxMotion,std::hypot(v.x,v.y));
     assert(std::abs(v.z)<1e-6);
     if(std::hypot(v.x,v.y)>.01){if(!before&&!after)firstMotion=v;if(locked)++after;else ++before;}
     return FakeVehicle::FeedVelocity(v,limits);
@@ -161,6 +162,12 @@ VisionFrameResult PersonFrame(uint64_t now,bool present=true,float height=.2f){a
 ReconRequest Request(){ReconRequest r;r.heading=120;r.translate=true;r.searchLimitM=20;r.searchSpeed=.3f;r.beginDetection=[]{};r.detectionState=[]{return 1;};return r;}
 }
 int main(){
+ {PersonContext ctx;VehicleTelemetry t{};assert(ctx.aircraft.ReadTelemetry(t));
+  for(int state:{0,16,34,50}){t.rtkSolution=state;t.rtkSolutionFresh=false;assert(!VisionNavigationError(&ctx,t,VisionNavigationPolicy::FusedPosition));assert(std::string(VisionNavigationError(&ctx,t,VisionNavigationPolicy::FloatOrFix))=="rtk_stale");}
+  t.velocityFresh=false;assert(std::string(VisionNavigationError(&ctx,t,VisionNavigationPolicy::FusedPosition))=="velocity_stale");
+  LiveVisionSpeed speed;assert(VisionSpeed(&speed,.3f)==1);assert(speed.Set(.8f)&&VisionSpeed(&speed,.3f)==.8f);assert(!speed.Set(0)&&!speed.Set(NAN)&&!speed.Set(3));
+ }
+
  { // Confirmation requires real detections in distinct frames, not tracker predictions.
   VisualTrackStore store;store.Reset(10,0);ReconTargetSelector select(.3f);
   for(uint64_t t=1000;t<=1800;t+=200)assert(!select.Update(store.Update(PersonFrame(t,t==1000),t),t));
@@ -202,7 +209,16 @@ int main(){
   std::thread frames([&]{if(!events.Wait("RECON_VIDEO_WAIT"))return;while(!finished){auto now=FollowNowMs();store.Update(PersonFrame(now,!events.Has("RECON_LOCKED")),now);std::this_thread::sleep_for(std::chrono::milliseconds(60));}});
   assert(!mission.Run());finished=true;frames.join();assert(events.Has("RECON_LOCKED"));assert(events.Has("target_lost"));assert(!events.Has("COAST"));
  }
+ { // The same running worker consumes speed updates without a new mission or authority cycle.
+  PersonContext ctx;VisualTrackStore store;store.Reset(33,0);VisualFollowMission mission;EventLog events;
+  mission.Configure(&ctx,&store);mission.SetEvent([&](const std::string&s){events.Push(s);});auto r=Request();r.searchLimitM=5;
+  LiveVisionSpeed live;live.Set(.2f);r.liveSpeed=&live;FollowSettings settings;settings.liveSpeed=&live;
+  assert(!mission.ReserveRecon(r,settings));PersonKeeper keeper(mission);std::atomic<bool>finished{false};
+  std::thread frames([&]{uint64_t advance=0;while(!finished){auto now=FollowNowMs();if(events.Has("RECON_ADVANCE")){if(!advance)advance=now;if(now-advance>500)live.Set(1.f);}store.Update(PersonFrame(now,false),now);std::this_thread::sleep_for(std::chrono::milliseconds(50));}});
+  assert(!mission.Run());finished=true;frames.join();assert(ctx.aircraft.maxMotion>.8f&&ctx.aircraft.maxMotion<=1.001f);assert(events.Has("recon_search_limit"));
+ }
  for(int rtk:{0,34,50}){PersonContext ctx;ctx.aircraft.rtk=rtk;VisualTrackStore store;VisualFollowMission mission;mission.Configure(&ctx,&store);auto r=Request();
-  auto error=mission.ReserveRecon(r,FollowSettings{});assert(rtk==0?error&&std::string(error)=="navigation_invalid":!error);mission.Cancel();}
+  auto error=mission.ReserveRecon(r,FollowSettings{});assert(!error);mission.Cancel();
+  r.navigation=VisionNavigationPolicy::FloatOrFix;error=mission.ReserveRecon(r,FollowSettings{});assert(rtk==0?error&&std::string(error)=="rtk_solution_unusable":!error);mission.Cancel();}
  std::cout<<"PERSON_SEARCH_FOLLOW_TEST_OK\n";
 }

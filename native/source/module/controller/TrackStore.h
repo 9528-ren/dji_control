@@ -6,21 +6,21 @@
 #include <vector>
 
 namespace maicro {
+enum class TrackHeightReference : uint8_t { LegacyEllipsoid=0, SeaLevel=1, RelativeOnly=2, RtkNative=3, Simulator=4, AppReported=5 };
 
 /**
  * 单个航点: 采集时刻的无人机位姿 + 云台姿态 + 定位质量。
  *
- * 高度存两份且都必须保存, 回放时二者互相校验:
- *   altEll —— 椭球高(m), 来自 POSITION_FUSED, 是 FlyToPosition 接口要求的量纲;
- *   relH   —— 相对起飞点高(m), 来自 QueryDroneRelativeHeight, 语义直观、便于配置限幅。
- * 回放时用 "当前椭球高 + (目标relH - 当前relH)" 换算目标椭球高(与 DoFlyToTarget 一致),
- * 再与 altEll 交叉比对; 偏差超限说明换了起飞点或 RTK 基准漂移, 必须拒飞而不是将错就错。
+ * 新采集航点保存融合海拔与相对起飞点高度，回放使用海拔交叉校验。
+ * 旧文件的绝对高度保留原始含义，按相对高度回放，不冒充海拔。
+ * 网页导入航点只提供相对高度，以独立标记保存。
  */
 struct S_TrackPoint {
   uint16_t idx;       // 1-based 航点序号
   double lat;         // 纬度, 度
   double lon;         // 经度, 度
-  double altEll;      // 椭球高, m
+  double absoluteHeight;      // 绝对高度；基准由 heightReference 明确指定, m
+  TrackHeightReference heightReference = TrackHeightReference::LegacyEllipsoid;
   float relH;         // 相对起飞点高, m
   float gPitch;       // 云台俯仰, 度
   float gRoll;        // 云台横滚, 度
@@ -47,7 +47,7 @@ struct S_Track {
   std::string name;
   int64_t createdAt = 0;  // epoch 秒
   std::vector<S_TrackPoint> pts;
-  bool imported = false;  // 网页/CLI 导入航迹(豁免采集椭球高交叉校验)
+  bool imported = false;  // 网页/CLI 导入航迹(航点只含相对高度)
 };
 
 /** 航迹列表条目(供 LIST 分页回传, 不加载航点以免读大文件) */
@@ -158,6 +158,7 @@ class TrackStore {
   int DeleteTrack(const std::string &name);
 
   int WriteTrackLocked(const S_Track &t, bool force);
+  int ImportRtkTrack(const std::string &name, const std::vector<S_TrackPoint> &pts,bool force,bool simulator=false,bool appReported=false);
   int ImportTrack(const std::string &name, const std::vector<S_TrackPoint> &pts,
                   bool force);
 

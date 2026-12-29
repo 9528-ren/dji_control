@@ -1,4 +1,6 @@
 #pragma once
+#include <cmath>
+#include <cstdint>
 #include <string>
 
 #include "MaicroTypedef.h"
@@ -143,6 +145,24 @@ public:
     return false;
   }
 
+  // A separate snapshot policy: RTK-native routes never depend on fused altitude.
+  // Same fused navigation frame relayed by the App as POSITION + ALTMSL.
+  virtual bool ReadAppTelemetry(VehicleTelemetry &out) {
+    const bool fresh=ReadTelemetry(out);
+    if(!fresh || !out.seaLevelAltitudeFresh || !std::isfinite(out.position.latitude) ||
+       !std::isfinite(out.position.longitude) || std::abs(out.position.latitude)>90 ||
+       std::abs(out.position.longitude)>180 ||
+       (std::abs(out.position.latitude)<1e-6 && std::abs(out.position.longitude)<1e-6) ||
+       !std::isfinite(out.altitude) || out.altitude < -1000 || out.altitude>12000) return false;
+    out.rtkPosition=out.position;out.rtkPosition.altitude=out.altitude;
+    return true;
+  }
+  virtual bool ReadRtkTelemetry(VehicleTelemetry &out) {
+    ReadTelemetry(out);
+    return out.flightStatusFresh && out.displayModeFresh && out.attitudeValid &&
+      out.rtkPositionFresh && out.rtkSolutionFresh;
+  }
+
   /**
    * 控制权丢失累计次数: 每当摇杆控制权从本载荷(PSDK)转走时递增。
    * 业务层在闭环开始前记下该值, 每轮循环比对, 一旦变化立即中止并刹停 ——
@@ -157,6 +177,39 @@ public:
   // 查询 RTK 定位解状态(50=窄区固定解), 见
   // E_DjiFcSubscriptionPositionSolutionProperty
   virtual int64_t QueryRtkSolution(uint8_t &solution) = 0;
+
+  /*******************************************************
+   * 数据录制钩子(供 RecorderService 使用)
+   *******************************************************/
+  /**
+   * 录制行输出回调: channel 见 record/RecorderService.h 的 RecChannel,
+   * line 为已格式化好的一行 CSV(含换行)。由硬件层遥测回调线程调用。
+   */
+  using RecordLineFn = void (*)(void *ctx, int channel, const char *line);
+  /**
+   * 挂接录制输出并开始高频硬同步(IMU)订阅。sink 为 nullptr 表示只订阅
+   * 不落盘。返回 0 成功; 非 0 表示硬同步话题不可用(其余通道仍随既有订阅
+   * 录制)。重复调用幂等。默认实现: 不支持录制的适配层返回 -1。
+   */
+  virtual int64_t StartRecordTap(RecordLineFn sink = nullptr, void *ctx = nullptr) {
+    (void)sink; (void)ctx;
+    return -1;
+  }
+  /// 停止硬同步订阅并摘除录制输出。默认空实现。
+  virtual void StopRecordTap() {}
+  /**
+   * 原始激光雷达点云回调: buf 为 PSDK 解码后的 T_DjiLidarFrame 二进制,
+   * wallUs 为收到时刻 CLOCK_MONOTONIC 微秒。由感知模块回调线程调用。
+   */
+  using RecordLidarFn = void (*)(void *ctx, const uint8_t *buf, uint32_t len,
+                                 int64_t wallUs);
+  /// 订阅机身原始雷达点云(录制期临时订阅)。返回 0 成功; 非 0 机型不支持。
+  virtual int64_t StartLidarTap(RecordLidarFn sink, void *ctx) {
+    (void)sink; (void)ctx;
+    return -1;
+  }
+  /// 退订原始雷达点云。默认空实现。
+  virtual void StopLidarTap() {}
   // 查询负载网络 RTK 机载服务状态(见 E_DjiNetworkRtkOnboardState:
   // 2=DJI_TRANSFER 传输中)。 默认实现返回 -1 表示"该机型/该 RTK
   // 源不提供此状态", 子类可重写。 注意: 若 RTK 源是遥控器或 D-RTK2

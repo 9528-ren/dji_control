@@ -40,7 +40,7 @@ int VisionService::Start(E_DjiLiveViewCameraPosition pos,E_DjiLiveViewCameraSour
    inference_=detector_->HasInference()&&detector_->Ready();
    if(!inference_){Error("inference_unavailable");return -1;}
  }
- detector_->ResetDecoder();instance_=this;run_=true;h264_=false;
+ detector_->ResetDecoder();region_.Reset();instance_=this;run_=true;h264_=false;
  worker_=std::thread(&VisionService::WorkerLoop,this);
  auto rc=DjiLiveview_StartImageStream(pos_,source_,PIXFMT_RGB_PACKED,&VisionService::OnImageFrame);
  if(rc!=DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS){
@@ -104,7 +104,7 @@ void VisionService::WorkerLoop(){
     raw.swap(packets_);queued_=0;reset=resetDecoder_;resetDecoder_=false;
     if(fresh_&&(lastRgb==0||stamp_>=lastRgb+40)){local.swap(latest_);w=width_;h=height_;id=frame_;stamp=stamp_;fresh_=false;}}
    try{
-    if(reset)detector_->ResetDecoder();
+    if(reset){detector_->ResetDecoder();region_.Reset();}
     auto emit=[&](VisionFrameResult&r,uint64_t fallback){
       if(r.imageWidth<=0||r.imageHeight<=0)return;
       if(!r.captureMs)r.captureMs=fallback;
@@ -121,10 +121,14 @@ void VisionService::WorkerLoop(){
     };
     for(auto&packet:raw){
       if(!run_)break;
+      region_.H264(packet.data.data(),packet.data.size(),packet.stamp);
+      {auto s=region_.Snapshot();std::lock_guard<std::mutex>l(callbackMutex_);if(s.frame&&regionCallback_)regionCallback_(s);}
       const auto begin=Now();auto r=detector_->DetectH264(packet.data.data(),packet.data.size(),++rawId,packet.stamp);r.costMs=Now()-begin;emit(r,packet.stamp);
     }
     if(w>0){
       for(size_t i=0;i<local.size();i+=3)std::swap(local[i],local[i+2]);
+      region_.Bgr(local.data(),w,h,stamp);
+      {auto s=region_.Snapshot();std::lock_guard<std::mutex>l(callbackMutex_);if(s.frame&&regionCallback_)regionCallback_(s);}
       lastRgb=stamp;const auto begin=Now();auto r=detector_->Detect(local.data(),w,h,id);r.captureMs=stamp;r.costMs=Now()-begin;
       {std::lock_guard<std::mutex>l(callbackMutex_);if(frameCallback_)frameCallback_(local.data(),w,h,id);}
       emit(r,stamp);

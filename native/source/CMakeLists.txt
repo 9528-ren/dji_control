@@ -29,6 +29,8 @@ file(GLOB_RECURSE MODULES_WIDGET_SRC module/widget/*.c*)
 file(GLOB_RECURSE MODULES_PIPELINE_SRC module/pipeline/*.c*)
 file(GLOB_RECURSE MODULES_MOP_SRC module/mop/*.c*)
 file(GLOB_RECURSE MODULES_VISION_SRC module/vision/*.c*)
+# 数据录制(IMU/RTK/姿态/点云时标落盘): 纯 C++, 无 SDK/OpenCV 依赖, 恒编译。
+file(GLOB_RECURSE MODULES_RECORD_SRC module/record/*.c*)
 file(GLOB PSDK_OSAL_SRC ${PSDK_PLATFORM}/common/osal/*.c)
 file(GLOB PSDK_HAL_SRC ${PSDK_PLATFORM}/manifold3/hal/*.c)
 
@@ -96,6 +98,7 @@ add_executable(${APP_NAME} app/m3_widget_gimbal.cc
     ${COM_SRC} ${MODULES_CONF_SRC} ${MODULES_VEHICLE_SRC}
     ${MODULES_CONTROLLER_SRC} ${MODULES_WIDGET_SRC} ${MODULES_PIPELINE_SRC}
     ${MODULES_MOP_SRC} ${MODULES_VISION_SRC} ${MODULES_RECON_SRC} ${PM3D_SRC}
+    ${MODULES_RECORD_SRC}
     ${PSDK_OSAL_SRC} ${PSDK_HAL_SRC})
 
 target_link_libraries(${APP_NAME} ${DJI_PSDK_LIBS} ${COM_LIBS} ${MAICRO_VISION_LIBS} ${MAICRO_RECON_LIBS})

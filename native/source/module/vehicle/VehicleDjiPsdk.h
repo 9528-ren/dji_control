@@ -72,6 +72,16 @@ public:
   uint32_t ExternalControlLossCount() const override;
   int64_t QueryRtkSolution(uint8_t &solution);
 
+  /// 数据录制钩子: 挂接 CSV 行输出并订阅 HARD_SYNC(IMU+400Hz同步时标)。
+  /// 既有遥测订阅不动, 录制只是在同一回调里多写一行文件。
+  int64_t StartRecordTap(RecordLineFn sink = nullptr, void *ctx = nullptr) override;
+  void StopRecordTap() override;
+
+  /// 原始雷达点云录制钩子: 录制期临时订阅 Perception 雷达数据(M400 机身
+  /// 激光雷达原始点), 停止时退订。机型/固件不支持时返回非 0 并降级。
+  int64_t StartLidarTap(RecordLidarFn sink, void *ctx) override;
+  void StopLidarTap() override;
+
   /**
    * 负载网络 RTK 机载服务状态(见 E_DjiNetworkRtkOnboardState, 2=DJI_TRANSFER
    * 传输中)。 返回 -1 表示"从未收到回调上报", 即该机型不带负载网络RTK 或 RTK
@@ -142,6 +152,14 @@ private:
  private:
   bool fcSubscriptionReady_ = false;
   bool flightCtrlReady_ = false;
+  /** 录制期临时订阅的 HARD_SYNC(400Hz) 是否由本实例持有, Stop 时退订 */
+  bool hardSyncSubscribed_ = false;
+  /** M400 等不支持 HARD_SYNC 的机型: 录制期临时订阅的原始加速度/角速度
+   * (各50Hz, FRD 机体系) 是否由本实例持有, Stop 时退订 */
+  bool imuRawAccelSubscribed_ = false;
+  bool imuRawGyroSubscribed_ = false;
+  /** 录制期临时订阅的 Perception 原始雷达是否由本实例持有, Stop 时退订 */
+  bool lidarSubscribed_ = false;
   /** 无相机云台时的提示已发过, 后续同类失败降级为 DEBUG 不刷错误日志 */
   bool gimbalNoCameraWarned_ = false;
   /** 上次探测本身失败(如相机管理模块初始化失败), 结果不可信, 不能当成"无相机" */

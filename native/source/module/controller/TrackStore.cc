@@ -28,9 +28,9 @@ const uint8_t TrackStore::kRtkFixed;
 namespace {
 
 const char *kFileExt = ".trk";
-const int kHeaderVersion = 2;
+const int kHeaderVersion = 5;
 
-/** 每个 WP 行的字段数: WP + idx + lat + lon + altEll + relH + gPitch + gRoll + gYaw + dYaw + sat + rtkSol + tsMs */
+/** 每个 WP 行的字段数: WP + idx + lat + lon + absoluteHeight + relH + gPitch + gRoll + gYaw + dYaw + sat + rtkSol + tsMs */
 const size_t kWpFieldCount = 13;
 
 /** 相对高度合理区间(m)。低于 1m 会贴地撞障碍, 高于 500m 远超本机型作业范围 */
@@ -204,9 +204,9 @@ int TrackStore::AddPoint(const S_TrackPoint &pt) {
   p.idx = (uint16_t)(session_.size() + 1);
   session_.push_back(p);
   sessionDirty_=true;
-  MAICRO_INFO("track point #%u recorded: lat %.7f lon %.7f altEll %.3f "
+  MAICRO_INFO("track point #%u recorded: lat %.7f lon %.7f absoluteHeight %.3f "
               "relH %.2f gPitch %.2f sat %u rtk %u",
-              p.idx, p.lat, p.lon, p.altEll, p.relH, p.gPitch, p.satNum,
+              p.idx, p.lat, p.lon, p.absoluteHeight, p.relH, p.gPitch, p.satNum,
               p.rtkSol);
   return (int)p.idx;
 }
@@ -249,7 +249,7 @@ std::string TrackStore::SessionFingerprint() {
 std::string TrackStore::Fingerprint(const S_Track &value) {
   const auto content=Serialize(value);
   const auto newline=content.find('\n');
-  char result[16];snprintf(result,sizeof(result),"%08x",Fnv1a(content.substr(newline+1)));
+  char result[16];snprintf(result,sizeof(result),"%08x",Fnv1a((value.pts.empty()?std::string("empty"):std::to_string(static_cast<unsigned>(value.pts.front().heightReference)))+"\n"+content.substr(newline+1)));
   return result;
 }
 
@@ -342,9 +342,16 @@ std::string TrackStore::DecodeName(const std::string &enc) {
  * 云台俯仰需在 [-180,180] 内。任一不过则整个文件判为损坏。
  */
 bool TrackStore::IsPointSane(const S_TrackPoint &p) {
+  if(!std::isfinite(p.dwellS)||p.dwellS<0||p.dwellS>600||!std::isfinite(p.speed)||p.speed<0||p.speed>15||p.yawAct>1||p.gYawAct>1||p.gRollAct>1||
+     (p.yawAct&&(!std::isfinite(p.dYaw)||p.dYaw < -360||p.dYaw>720))||
+     (p.gYawAct&&(!std::isfinite(p.gYaw)||std::abs(p.gYaw)>180))||
+     (p.gRollAct&&(!std::isfinite(p.gRoll)||std::abs(p.gRoll)>45)))return false;
+
   if (!(fabs(p.lat) <= 90.0 && fabs(p.lon) <= 180.0)) return false;
   if (fabs(p.lat) < 1e-6 && fabs(p.lon) < 1e-6) return false;  // 未定位
-  if (!(p.relH >= kRelHMin && p.relH <= kRelHMax)) return false;
+  if((p.heightReference==TrackHeightReference::RtkNative || p.heightReference==TrackHeightReference::Simulator || p.heightReference==TrackHeightReference::AppReported)) {
+    if(!std::isfinite(p.absoluteHeight) || p.absoluteHeight < -1000 || p.absoluteHeight > 12000 || p.relH!=0) return false;
+  } else if (!(p.relH >= kRelHMin && p.relH <= kRelHMax)) return false;
   if (p.gPitch < -180.0f || p.gPitch > 180.0f) return false;
   return true;
 }
@@ -365,6 +372,11 @@ uint32_t TrackStore::Fnv1a(const std::string &s) {
  * 重算点数据校验和。航迹名以 EncodeName 转义后写入头部。
  */
 std::string TrackStore::Serialize(const S_Track &t) {
+  const auto ref=t.pts.empty() ? TrackHeightReference::RelativeOnly:t.pts.front().heightReference;
+  for(const auto &point:t.pts)if(point.heightReference!=ref)return {};
+  const char *datum=ref==TrackHeightReference::SeaLevel ? "msl":
+      ref==TrackHeightReference::RelativeOnly ? "relative":
+      ref==TrackHeightReference::RtkNative ? "rtk_native":ref==TrackHeightReference::Simulator ? "simulator":ref==TrackHeightReference::AppReported ? "app_fused":"legacy";
   // 先拼 WP 块, 校验和只覆盖它 —— 重命名航迹不需要改点数据校验和
   std::string wpBlock;
   char line[512];
@@ -372,11 +384,11 @@ std::string TrackStore::Serialize(const S_Track &t) {
     const S_TrackPoint &p = t.pts[i];
     int n = snprintf(line, sizeof(line),
                      "WP %u %.7f %.7f %.3f %.3f %.2f %.2f %.2f %.2f %u %u "
-                     "%lld %u\n",
-                     (unsigned)p.idx, p.lat, p.lon, p.altEll, (double)p.relH,
+                     "%lld %u %.3f %u %.3f %u %u\n",
+                     (unsigned)p.idx, p.lat, p.lon, p.absoluteHeight, (double)p.relH,
                      (double)p.gPitch, (double)p.gRoll, (double)p.gYaw,
                      (double)p.dYaw, (unsigned)p.satNum, (unsigned)p.rtkSol,
-                     (long long)p.tsMs, p.takePhoto ? 1u : 0u);
+                     (long long)p.tsMs, p.takePhoto ? 1u : 0u,(double)p.dwellS,(unsigned)p.yawAct,(double)p.speed,(unsigned)p.gYawAct,(unsigned)p.gRollAct);
     if (n <= 0 || (size_t)n >= sizeof(line)) {
       MAICRO_ERROR("serialize WP line overflow at idx %u", (unsigned)p.idx);
       return std::string();
@@ -386,9 +398,9 @@ std::string TrackStore::Serialize(const S_Track &t) {
 
   char header[512];
   int hn = snprintf(header, sizeof(header),
-                    "M3TRACK v=%d n=%zu ts=%lld sum=%08x name=%s\n",
+                    "M3TRACK v=%d n=%zu ts=%lld sum=%08x imported=%u altref=%s name=%s\n",
                     kHeaderVersion, t.pts.size(), (long long)t.createdAt,
-                    Fnv1a(wpBlock), EncodeName(t.name).c_str());
+                    Fnv1a(std::string(datum)+"\n"+wpBlock), t.imported ? 1u : 0u, datum, EncodeName(t.name).c_str());
   if (hn <= 0 || (size_t)hn >= sizeof(header)) {
     MAICRO_ERROR("serialize header overflow, name='%s'", t.name.c_str());
     return std::string();
@@ -438,7 +450,7 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     return -3;
   }
   long long ver = 0, nPts = 0, ts = 0;
-  if (!ParseInt64(sv, ver) || (ver != 1 && ver != kHeaderVersion)) {
+  if (!ParseInt64(sv, ver) || (ver < 1 || ver > kHeaderVersion)) {
     reason = "unsupported version";
     return -3;
   }
@@ -483,17 +495,17 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     wpBlock += "\n";
 
     std::vector<std::string> f = SplitSpace(lines[i]);
-    if (f.size() != kWpFieldCount + (ver == 2 ? 1 : 0) || f[0] != "WP") {
+    if (f.size() != kWpFieldCount + (ver >= 2 ? 1 : 0) + (ver >= 5 ? 5 : 0) || f[0] != "WP") {
       reason = "wp field count";
       return -3;
     }
     S_TrackPoint p{};
     unsigned long idx = 0, sat = 0, sol = 0;
     long long tsms = 0;
-    double lat = 0, lon = 0, altEll = 0, relH = 0, gp = 0, gr = 0, gy = 0,
+    double lat = 0, lon = 0, absoluteHeight = 0, relH = 0, gp = 0, gr = 0, gy = 0,
            dy = 0;
     if (!ParseUint(f[1], idx) || !ParseDouble(f[2], lat) ||
-        !ParseDouble(f[3], lon) || !ParseDouble(f[4], altEll) ||
+        !ParseDouble(f[3], lon) || !ParseDouble(f[4], absoluteHeight) ||
         !ParseDouble(f[5], relH) || !ParseDouble(f[6], gp) ||
         !ParseDouble(f[7], gr) || !ParseDouble(f[8], gy) ||
         !ParseDouble(f[9], dy) || !ParseUint(f[10], sat) ||
@@ -504,7 +516,7 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.idx = (uint16_t)idx;
     p.lat = lat;
     p.lon = lon;
-    p.altEll = altEll;
+    p.absoluteHeight = absoluteHeight;
     p.relH = (float)relH;
     p.gPitch = (float)gp;
     p.gRoll = (float)gr;
@@ -513,14 +525,29 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     p.satNum = (uint16_t)sat;
     p.rtkSol = (uint8_t)sol;
     p.tsMs = (int64_t)tsms;
-    if (ver == 2) {
+    if (ver >= 2) {
       if (f[13] != "0" && f[13] != "1") { reason = "bad photo flag"; return -3; }
       p.takePhoto = f[13] == "1";
+    }
+    if(ver>=5) {
+      double dwell=0,speed=0;unsigned long yawAct=0,gYawAct=0,gRollAct=0;
+      if(!ParseDouble(f[14],dwell)||!ParseUint(f[15],yawAct)||!ParseDouble(f[16],speed)||
+         !ParseUint(f[17],gYawAct)||!ParseUint(f[18],gRollAct)||dwell<0||dwell>600||
+         speed<0||speed>15||yawAct>1||gYawAct>1||gRollAct>1 ||
+         (yawAct&&(dy < -360 || dy>720)) || (gYawAct&&std::abs(gy)>180) || (gRollAct&&std::abs(gr)>45)) {
+        reason="invalid waypoint actions";return -3;
+      }
+      p.dwellS=dwell;p.yawAct=yawAct;p.speed=speed;p.gYawAct=gYawAct;p.gRollAct=gRollAct;
     }
     pts.push_back(p);
   }
 
-  if (Fnv1a(wpBlock) != (uint32_t)sumFile) {
+  std::string datum;
+  if(ver>=3 && (!HeaderField(h,"altref",datum) ||
+      (datum!="msl" && datum!="relative" && datum!="legacy" && !(ver>=4 && (datum=="rtk_native" || datum=="simulator" || datum=="app_fused"))))) {
+    reason="invalid height reference";return -3;
+  }
+  if (Fnv1a(ver>=3 ? datum+"\n"+wpBlock:wpBlock) != (uint32_t)sumFile) {
     reason = "checksum mismatch";
     return -3;
   }
@@ -528,6 +555,7 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     reason = "point count mismatch";
     return -3;
   }
+  if(datum=="rtk_native" || datum=="simulator" || datum=="app_fused")for(auto &point:pts)point.heightReference=datum=="app_fused"?TrackHeightReference::AppReported:datum=="simulator"?TrackHeightReference::Simulator:TrackHeightReference::RtkNative;
   for (size_t i = 0; i < pts.size(); ++i) {
     // idx 必须从 1 连续递增, 乱序会导致回放顺序错误
     if (pts[i].idx != (uint16_t)(i + 1)) {
@@ -540,6 +568,29 @@ int TrackStore::Parse(const std::string &content, S_Track &out,
     }
   }
 
+  // Legacy imports used a deliberately exact sentinel tuple in every point.
+  // Restore that type only after all point/count/checksum validation succeeds.
+  const bool importSentinel = ts > 0 && ts <= INT64_MAX/1000 && !pts.empty() &&
+      std::all_of(pts.begin(),pts.end(),[&](const S_TrackPoint &point) {
+        return point.absoluteHeight==0.0 && point.satNum==0 && point.rtkSol==kRtkFixed &&
+               point.tsMs==ts*1000;
+      });
+  std::string importedFlag;
+  const bool hasImportedFlag=HeaderField(h,"imported",importedFlag);
+  if(hasImportedFlag && importedFlag!="0" && importedFlag!="1") {
+    reason="bad import flag";return -3;
+  }
+  if(hasImportedFlag && importedFlag=="1" && !importSentinel) {
+    reason="import metadata mismatch";return -3;
+  }
+  out.imported=hasImportedFlag ? importedFlag=="1" : importSentinel;
+  if(ver>=3 && (out.imported!=(datum=="relative"))) {
+    reason="height reference/import mismatch";return -3;
+  }
+  const auto heightRef=datum=="app_fused" ? TrackHeightReference::AppReported:datum=="simulator" ? TrackHeightReference::Simulator:datum=="rtk_native" ? TrackHeightReference::RtkNative:
+      out.imported ? TrackHeightReference::RelativeOnly:
+      datum=="msl" ? TrackHeightReference::SeaLevel:TrackHeightReference::LegacyEllipsoid;
+  for(auto &point:pts)point.heightReference=heightRef;
   out.name = DecodeName(sname);
   out.createdAt = (int64_t)ts;
   out.pts.swap(pts);
@@ -626,6 +677,18 @@ int TrackStore::WriteTrackLocked(const S_Track &t, bool force) {
   }
   return 0;
 }
+int TrackStore::ImportRtkTrack(const std::string &name,const std::vector<S_TrackPoint> &pts,bool force,bool simulator,bool appReported) {
+  if(!IsValidName(name))return -1;
+  if(pts.empty() || pts.size()>kMaxPoints)return -2;
+  S_Track track;track.name=name;track.createdAt=time(nullptr);track.pts=pts;
+  for(size_t i=0;i<track.pts.size();++i) {
+    auto &point=track.pts[i];point.idx=i+1;point.heightReference=appReported?TrackHeightReference::AppReported:simulator?TrackHeightReference::Simulator:TrackHeightReference::RtkNative;
+    point.relH=0;point.tsMs=track.createdAt*1000;
+    if(!IsPointSane(point))return -6;
+  }
+  std::lock_guard<std::mutex> lock(fileMutex_);
+  return WriteTrackLocked(track,force);
+}
 int TrackStore::ImportTrack(const std::string &name,
                             const std::vector<S_TrackPoint> &pts, bool force) {
   if (!IsValidName(name)) {
@@ -644,7 +707,8 @@ int TrackStore::ImportTrack(const std::string &name,
   for (size_t i = 0; i < t.pts.size(); ++i) {
     S_TrackPoint &p = t.pts[i];
     p.idx = (uint16_t)(i + 1);
-    p.altEll = 0.0;             // 哨兵: 导入点无采集椭球高基准
+    p.absoluteHeight = 0.0;             // 导入点只用相对高度
+    p.heightReference = TrackHeightReference::RelativeOnly;
     p.rtkSol = kRtkFixed;       // 哨兵: 执行侧按 imported 豁免历史点检查
     p.satNum = 0;
     p.tsMs = (int64_t)t.createdAt * 1000;
@@ -675,6 +739,8 @@ int TrackStore::SaveTrack(const std::string &name, bool force) {
     t.pts = session_;
   }
   t.createdAt = (int64_t)time(nullptr);
+  t.imported=!t.pts.empty() && t.pts.front().heightReference==TrackHeightReference::RelativeOnly;
+  if(t.imported)t.createdAt=t.pts.front().tsMs/1000;
 
   std::lock_guard<std::mutex> lk(fileMutex_);
   if (!dirReady_) {
@@ -782,8 +848,8 @@ int TrackStore::LoadTrack(const std::string &name, S_Track &out) {
     return -3;
   }
   out = parsed;
-  MAICRO_INFO("track loaded: '%s' points=%zu createdAt=%lld", name.c_str(),
-              out.pts.size(), (long long)out.createdAt);
+  MAICRO_INFO("track loaded: '%s' points=%zu createdAt=%lld imported=%d", name.c_str(),
+              out.pts.size(), (long long)out.createdAt, out.imported ? 1 : 0);
   return 0;
 }
 
