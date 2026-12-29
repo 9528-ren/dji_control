@@ -174,8 +174,7 @@ object M3WidgetController {
      * 改为字节级累积后, 解码只发生在"完整一行"上, 跨包汉字会在整行凑齐后才解码, 不会损坏。
      * 仅 read 线程访问, 无需加锁。
      */
-    private var rxBytes = ByteArray(8192)
-    private var rxLen = 0
+    private val readLifecycle = MopReadLifecycle()
 
     /** 单行字节上限: 防御异常数据流(长时间无 '\n')导致缓冲无限增长而 OOM */
     private val maxRxLineBytes = 65536
@@ -560,26 +559,35 @@ object M3WidgetController {
         reading = true
         // 重置字节缓冲: 重连会重新进入本方法。若不清空, 上一条连接遗留的半行
         // (无 '\n' 结尾)会与新连接的首包拼接, 导致首行错乱。
-        rxLen = 0
+        val readSession = readLifecycle.begin()
         // 清空航迹队列里的陈旧行: 上一条连接遗留的 TRK 响应/事件若不清, 会与新连接混淆
         trackQueue.clear()
         // 分发循环随读循环一起启动(而非仅发请求时才启动): 执行航迹期间服务端会主动推
         // EVT 事件, 即使 App 没发起请求也必须有人消费 trackQueue, 否则队列堆积。
         startDispatchLoop()
         readThread = Thread {
+            // Session-local buffers prevent a late SDK read from corrupting a new connection.
+            var rxBytes = ByteArray(8192)
+            var rxLen = 0
+            fun growRxBuffer(needed: Int) {
+                var size = rxBytes.size
+                while (size < needed) size *= 2
+                rxBytes = rxBytes.copyOf(size)
+            }
             val buf = ByteArray(4096)
             var drainCount = 0L
-            while (reading && !shouldDisconnect.get()) {
+            while (reading && !shouldDisconnect.get() && readLifecycle.current(readSession)) {
                 val pipeline = try {
                     PipelineManager.getInstance().pipelines[CHANNEL_ID]
                 } catch (e: Throwable) { null }
                 if (pipeline == null) {
-                    Thread.sleep(50)
+                    if (!readLifecycle.pause(50)) break
                     continue
                 }
                 val res = try {
                     pipeline.readData(buf)
                 } catch (t: Throwable) { null }
+                if (!readLifecycle.current(readSession) || Thread.currentThread().isInterrupted) break
                 val len = res?.length ?: -1
                 if (len > 0) {
                     drainCount++
@@ -593,7 +601,7 @@ object M3WidgetController {
                     // 逐字节找 '\n'(0x0A), 每凑齐一行才对这一行的字节做 UTF-8 解码
                     var search = 0
                     var lineStart = 0
-                    while (search < rxLen) {
+                    while (search < rxLen && readLifecycle.current(readSession)) {
                         if (rxBytes[search] == 0x0A.toByte()) {
                             val line = String(rxBytes, lineStart, search - lineStart,
                                 Charsets.UTF_8).trim()
@@ -603,7 +611,13 @@ object M3WidgetController {
                                 // 其余行照旧进 rxQueue 供飞行指令 ACK 使用。
                                 // 二者若共用一个队列, writeCmdWithAck 发送前的 clear() 会吞掉
                                 // 在途的航迹数据, 且航迹多行响应会干扰 OK/ERROR: 前缀判定。
-                                if(line.startsWith("RFRAME,")){
+                                if (line.startsWith("NET,")) {
+                                    networkListeners.forEach { listener ->
+                                        try { listener(line) } catch (error: Exception) {
+                                            Log.w(TAG, "Network response listener failed", error)
+                                        }
+                                    }
+                                } else if(line.startsWith("RFRAME,")){
                                     mainHandler.post{visualListeners.forEach{try{it(line)}catch(_:Throwable){}}}
                                 } else if(line.startsWith("VDET,")){
                                     visualFrame(line)
@@ -634,6 +648,9 @@ object M3WidgetController {
                                 } else if (line.startsWith("MAP,")) {
                                     // 建图响应: 独立分流, 不干扰飞行 ACK 判定。
                                     mapListener?.let { l -> l.onMapResponse(line) }
+                                } else if (line.startsWith("REC,")) {
+                                    // 录制响应: 独立分流, 不干扰飞行 ACK 判定。
+                                    recListener?.let { l -> l.onRecResponse(line) }
                                 } else {
                                     rxQueue.offer(line)
                                 }
@@ -667,15 +684,16 @@ object M3WidgetController {
                         if (!shouldDisconnect.get()) connect()
                         break
                     }
-                    Thread.sleep(20)
+                    if (!readLifecycle.pause(20)) break
                 }
             }
-            reading = false
+            if (readLifecycle.current(readSession)) reading = false
             Log.i(TAG, "read loop exit, drained=$drainCount")
         }.apply { isDaemon = true; name = "m3-mop-read"; start() }
     }
 
     private fun stopReadLoop() {
+        readLifecycle.invalidate()
         motionLinkEpoch.incrementAndGet()
         fastMotionSender.cancelAll()
         reading = false
@@ -683,17 +701,6 @@ object M3WidgetController {
         readThread = null
         // 分发循环与读循环同生命周期: 读循环停则分发循环也停
         stopDispatchLoop()
-    }
-
-    /**
-     * 扩容接收字节缓冲至能容纳 [needed] 字节(按 2 倍增长, 至少 8KB)。
-     * 仅在 read 线程调用, 无需加锁。扩容保留已累积内容, 不会丢半行。
-     */
-    private fun growRxBuffer(needed: Int) {
-        var size = rxBytes.size
-        while (size < needed) size *= 2
-        rxBytes = rxBytes.copyOf(size)
-        Log.i(TAG, "rx buffer grown to $size bytes")
     }
 
     // ==================== 航迹命令通道 ====================
@@ -1206,6 +1213,12 @@ object M3WidgetController {
      * rawLineListener 上行回网页, 故这里不做应用层 ACK 等待(避免与本地指令抢 rxQueue)。
      * 仅在链路已连接时发送。
      */
+    private val networkListeners = CopyOnWriteArrayList<(String) -> Unit>()
+
+    fun registerNetworkListener(listener: (String) -> Unit, register: Boolean) {
+        if (register) networkListeners.addIfAbsent(listener) else networkListeners.remove(listener)
+    }
+
     fun bridgeSendLine(line: String): Boolean {
         if (!connected.get()) return false
         val text = if (line.endsWith("\n")) line else line + "\n"
@@ -1531,4 +1544,28 @@ object M3WidgetController {
 
     fun sendMapSave(path: String = ""): Boolean =
         sendUpgradeLine(if (path.isEmpty()) "MAP,SAVE" else "MAP,SAVE,$path")
+
+    // ==================== 数据录制(IMU/RTK/姿态/点云时标) ====================
+
+    /** 录制响应监听。回调在 MOP 收包线程, 实现方需切主线程更新 UI。
+     *  行格式: REC,OK,START,<dir> / REC,OK,STOP,<rows>,<points> /
+     *          REC,OK,STAT,<0/1>,<rows>,<elapsed_s>,<dir> / REC,ERR,<reason> */
+    interface RecListener {
+        fun onRecResponse(line: String)
+    }
+
+    @Volatile private var recListener: RecListener? = null
+
+    fun setRecListener(l: RecListener?) {
+        recListener = l
+    }
+
+    /** 开始录制。baseDir 留空用载荷默认 track/recordings; 建图未开时载荷自动联动。 */
+    fun sendRecStart(baseDir: String = ""): Boolean =
+        sendUpgradeLine(if (baseDir.isEmpty()) "REC,START" else "REC,START,$baseDir")
+
+    /** 停止录制; 建图在运行则载荷自动导出点云到录制目录。 */
+    fun sendRecStop(): Boolean = sendUpgradeLine("REC,STOP")
+
+    fun sendRecStat(): Boolean = sendUpgradeLine("REC,STAT")
 }

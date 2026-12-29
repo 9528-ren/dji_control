@@ -265,7 +265,7 @@ internal class M3CloudStatusRelay private constructor(
             }
             line.startsWith(current.prefix) -> "TRK," + line.removePrefix(current.prefix)
             line == "HB" || line.startsWith("RTK,") || line.startsWith("FLT,") ||
-                line.startsWith("POS,") || line.startsWith("VIS,OK,STAT,") ||
+                line.startsWith("POS,") || line.startsWith("RTKABS,") || line.startsWith("ALTMSL,") || line.startsWith("VIS,OK,STAT,") ||
                 line.startsWith("MAP,OK,STAT,") || line.startsWith("TRK,VOICE_EVT,") || line.startsWith("TRK,BOX_EVT,") ||
                 line.startsWith("TRK,TASK_EVT,") || line.startsWith("TRK,EVT,") || line.startsWith("TRK,FOLLOW_EVT,") || line.startsWith("VDET,") || line.startsWith("RFRAME,") -> line
             else -> return
@@ -305,7 +305,7 @@ internal class M3CloudStatusRelay private constructor(
         private val authorizedTrack = Regex(
             "TRK,[0-9]{1,9},(?:STAT|ABORT|TRACK_STOP|TRACK_RETURN|BOX_STOP|BOX_GO|BEGIN|CLEAR|CAPTURE|" +
                 "FOLLOW_DETECT|FOLLOW_DETECT_STOP|FOLLOW_STOP|" +
-                "(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|EXEC|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|TASK_START|TASK_SPEED|ROI_SET|VOICE_LATEST|" +
+                "(?:LOAD_SESSION|SAVE|DEL|GET|PUT|PTP|PTE|PUT_RTK|PTP_RTK|PTE_RTK|EXEC|EXEC_RTK|EXEC_V2|PHOTO_FLAG|BOX_START|BOX_START_V2|BOX_START_V3|TASK_START|TASK_SPEED|ROI_SET|VOICE_LATEST|" +
                 "FOLLOW_RECON|FOLLOW_RECON_V2|FOLLOW_START),[ -~]+)"
         )
         private const val GIMBAL_MAX_AGE_MS = 12_000L
@@ -341,7 +341,7 @@ internal class M3CloudStatusRelay private constructor(
                 require(drone in 1..99 && token.matches(Regex("[0-9a-fA-F]{32}")))
                 val deviceKey = config.getString("deviceKey")
                 require(deviceKey.matches(gimbalKeyFormat))
-                val url = HttpUrl.Builder().scheme("https").host("115.159.157.186")
+                val url = HttpUrl.Builder().scheme("https").host(config.optString("host", "115.159.157.186"))
                     .addPathSegment("ws")
                     .addQueryParameter("port", "8770")
                     .addQueryParameter("role", "app")

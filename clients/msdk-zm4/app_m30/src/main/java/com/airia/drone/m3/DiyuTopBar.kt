@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.Gravity
@@ -44,6 +45,10 @@ internal class DiyuTopBar(private val context: Context, private val root: View) 
     private var refreshPending = false
     private var rtkState: RTKSystemState? = null
     private var positioning: RTKPositioningSolution? = null
+    private var pendingPositioning: RTKPositioningSolution? = null
+    private var pendingPositioningSinceMs = 0L
+    private var pendingPositioningCount = 0
+    private var lastValidPositioningAtMs = 0L
     private var networkStatus: DiyuNetworkRtkAutoStart.Status? = null
     private var controllerPercent: Int? = null
     private var controllerVoltage: Int? = null
@@ -53,7 +58,10 @@ internal class DiyuTopBar(private val context: Context, private val root: View) 
         if (active) { rtkState = state; requestRefresh() }
     } }
     private val locationListener = RTKLocationInfoListener { info -> handler.post {
-        if (active) { positioning = info.rtkLocation?.positioningSolution; requestRefresh() }
+        if (active) {
+            observePositioning(info.rtkLocation?.positioningSolution)
+            requestRefresh()
+        }
     } }
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -155,7 +163,14 @@ internal class DiyuTopBar(private val context: Context, private val root: View) 
         val connected = value(FlightControllerKey.KeyConnection) == true
         connection.text = if (connected) "飞行器已连接" else "飞行器未连接"
         connection.setTextColor(if (connected) GREEN else WHITE)
-        if (!connected) { rtkState = null; positioning = null }
+        if (!connected) {
+            rtkState = null
+            positioning = null
+            pendingPositioning = null
+            pendingPositioningCount = 0
+            pendingPositioningSinceMs = 0L
+            lastValidPositioningAtMs = 0L
+        }
         renderSatellite(connected)
         val signal = if (connected) value(AirLinkKey.KeyUpLinkQualityRaw)?.takeIf { it in 0..100 } else null
         rcValue.text = DiyuStatusText.rc(connected, signal)
@@ -166,8 +181,41 @@ internal class DiyuTopBar(private val context: Context, private val root: View) 
         renderBattery(connected)
     }
 
+    /** Ignore one or two transient SDK solution values; accept a change after
+     * three consecutive callbacks spanning at least 1.5 seconds. This only
+     * stabilizes the indicator; flight/task gates continue using live data.
+     */
+    private fun observePositioning(next: RTKPositioningSolution?) {
+        if (next == null || next == RTKPositioningSolution.UNKNOWN) return
+        val now = SystemClock.elapsedRealtime()
+        lastValidPositioningAtMs = now
+        if (next == positioning) {
+            pendingPositioning = null
+            pendingPositioningCount = 0
+            pendingPositioningSinceMs = 0L
+            return
+        }
+        if (next != pendingPositioning) {
+            pendingPositioning = next
+            pendingPositioningCount = 1
+            pendingPositioningSinceMs = now
+            return
+        }
+        pendingPositioningCount++
+        if (pendingPositioningCount >= 3 && now - pendingPositioningSinceMs >= RTK_SOLUTION_STABLE_MS) {
+            positioning = next
+            pendingPositioning = null
+            pendingPositioningCount = 0
+            pendingPositioningSinceMs = 0L
+        }
+    }
+
     private fun renderSatellite(connected: Boolean) {
         val state = rtkState
+        val currentPositioning = positioning.takeIf {
+            lastValidPositioningAtMs > 0L &&
+                SystemClock.elapsedRealtime() - lastValidPositioningAtMs <= RTK_POSITION_MAX_AGE_MS
+        }
         val receiverCounts = if (connected && state?.isRTKEnabled == true)
             state.satelliteInfo?.mobileStationReceiver1Info?.mapNotNull { receiver -> receiver.count?.takeIf { it >= 0 } }
         else null
@@ -175,14 +223,14 @@ internal class DiyuTopBar(private val context: Context, private val root: View) 
             else if (connected) value(FlightControllerKey.KeyGPSSatelliteCount) else null
         satelliteValue.text = DiyuStatusText.satellites(connected, count)
         val fixed = connected && state?.isRTKEnabled == true && state.rtkHealthy &&
-            positioning == RTKPositioningSolution.FIXED_POINT
+            currentPositioning == RTKPositioningSolution.FIXED_POINT
         val color = when { !connected -> RED; fixed -> GREEN; else -> AMBER }
         satelliteValue.setTextColor(color); satelliteIcon.statusColor = color
         satelliteState.text = when {
             !connected -> "RTK --"
             state?.isRTKEnabled == false -> "RTK 关闭"
             fixed -> "RTK FIX"
-            positioning == RTKPositioningSolution.FLOAT -> "RTK FLOAT"
+            currentPositioning == RTKPositioningSolution.FLOAT -> "RTK FLOAT"
             else -> networkStatus?.text ?: "RTK --"
         }
         satelliteState.setTextColor(color)
@@ -253,5 +301,7 @@ internal class DiyuTopBar(private val context: Context, private val root: View) 
         private const val RED = 0xFFFF525E.toInt()
         private const val GREEN = 0xFF65DFB2.toInt()
         private const val AMBER = 0xFFF3CD75.toInt()
+        private const val RTK_SOLUTION_STABLE_MS = 1500L
+        private const val RTK_POSITION_MAX_AGE_MS = 3000L
     }
 }

@@ -108,6 +108,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
     private lateinit var btnConnect: Button
     private lateinit var fpvWidget: FPVWidget
     private lateinit var pilotUi: DiyuPilotUi
+    private var networkInfoDialog: AlertDialog? = null
 
     // ---- 检测框叠加(自旧版移植) ----
     private lateinit var detOverlay: DetectionOverlay
@@ -133,6 +134,21 @@ class M3WidgetControlActivity : AppCompatActivity() {
         }
     }
 
+    // ---- 数据录制(IMU/RTK/姿态/点云时标, 供雷达重建) ----
+    private lateinit var btnRec: Button
+    @Volatile private var recEnabled = false
+    /** 最近一次 REC,STAT 上报的已录秒数, 显示在按钮上。 */
+    @Volatile private var recElapsedSec = 0
+    private val recStatHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val recStatTick = object : Runnable {
+        override fun run() {
+            if (recEnabled) {
+                M3WidgetController.sendRecStat()
+                recStatHandler.postDelayed(this, 2000L)
+            }
+        }
+    }
+
     // ---- Pilot 同款相机控件: 变焦条 + 圆形快门(自带快门声) ----
     // 镜头不手动切: 倍率 1.0=广角流, >1.0 自动切变焦流(监听倍率键驱动)。
     private lateinit var focalZoomWidget: FocalZoomWidget
@@ -142,6 +158,8 @@ class M3WidgetControlActivity : AppCompatActivity() {
     private val lensHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingLens: dji.sdk.keyvalue.value.camera.CameraVideoStreamSourceType? = null
     private var lensListenerOwner: Any? = null
+    /** 倍率监听当前绑在哪个相机索引; 相机源变化后要换绑, 否则变焦条驱动不了新相机 */
+    @Volatile private var lensBoundCamera: ComponentIndexType? = null
     private val lensSwitchRunnable = Runnable {
         val target = pendingLens ?: return@Runnable
         pendingLens = null
@@ -302,6 +320,9 @@ class M3WidgetControlActivity : AppCompatActivity() {
         scrollLog = findViewById(R.id.scroll_m3_log)
         btnHeartbeat = findViewById(R.id.btn_m3_heartbeat)
         btnConnect = findViewById(R.id.btn_m3_connect)
+        findViewById<Button>(R.id.btn_m3_network).setOnClickListener {
+            if (networkInfoDialog?.isShowing != true) networkInfoDialog = M3NetworkInfoDialog.show(this)
+        }
         fpvWidget = findViewById(R.id.widget_m3_fpv)
 
         // ---- 检测开关与叠加层(自旧版移植) ----
@@ -344,37 +365,8 @@ class M3WidgetControlActivity : AppCompatActivity() {
             }
         }
 
-        // 载荷 1Hz 上报的 RTK 星数与解状态(自旧树移植): 写入顶部状态栏的星数/RTK文本。
-        // 语音树的 diyu_rtk_signal 是容器, 文本在子控件 diyu_satellite_count/diyu_rtk_state;
-        // DiyuTopBar 也在写这两个控件(MSDK 数据源), 这里只在**拿到载荷上报**时覆盖,
-        // 载荷订阅的 POSITION_FUSED 与 Pilot 看到的是同一份飞机数据。
-        M3WidgetController.setRtkListener(object : M3WidgetController.RtkListener {
-            override fun onRtkStatus(st: M3WidgetController.RtkStatus) {
-                runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    val quality = when {
-                        st.fixed -> "FIX"
-                        st.solution > 0 -> "S${st.solution}"
-                        else -> "无解"
-                    }
-                    val color = when {
-                        st.fixed -> Color.parseColor("#4CAF50")
-                        st.satellites > 0 -> Color.parseColor("#FFB300")
-                        else -> Color.parseColor("#B8C3CF")
-                    }
-                    findViewById<TextView>(R.id.diyu_satellite_count)?.let {
-                        it.text = "星${st.satellites}"
-                        it.setTextColor(color)
-                    }
-                    findViewById<TextView>(R.id.diyu_rtk_state)?.let {
-                        it.text = "RTK $quality"
-                        it.setTextColor(color)
-                    }
-                    findViewById<View>(R.id.diyu_rtk_signal)?.contentDescription =
-                        "可见卫星 ${st.satellites} 颗，解状态 $quality，网络状态 ${st.netState}"
-                }
-            }
-        })
+        // RTK 顶栏只由 DiyuTopBar 的 DJI MSDK 状态源更新。
+        // 不在这里用 MOP/PSDK 1Hz 状态覆盖，避免两路异步状态争写造成闪跳。
 
         // 建图开关: 开=MAP,START(初始化新地图); 关=MAP,STOP(载荷自动保存PCD再终止)。
         btnMap = findViewById(R.id.btn_m3_map)
@@ -435,6 +427,75 @@ class M3WidgetControlActivity : AppCompatActivity() {
         })
         refreshMapButton()
 
+        // 录制开关: 开=REC,START(载荷自动联动建图); 关=REC,STOP(自动导出点云)。
+        btnRec = findViewById(R.id.btn_m3_rec)
+        btnRec.setOnClickListener {
+            recEnabled = !recEnabled
+            if (recEnabled) {
+                val ok = M3WidgetController.sendRecStart()
+                appendLog(if (ok) "已请求开始录制" else "开始录制失败(链路未就绪)")
+                if (!ok) recEnabled = false
+                recStatHandler.removeCallbacks(recStatTick)
+                recStatHandler.postDelayed(recStatTick, 1000L)
+            } else {
+                recStatHandler.removeCallbacks(recStatTick)
+                M3WidgetController.sendRecStop()
+                appendLog("已请求停止录制(自动保存点云)")
+            }
+            refreshRecButton()
+        }
+        M3WidgetController.setRecListener(object : M3WidgetController.RecListener {
+            override fun onRecResponse(line: String) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    appendLog("录制: $line")
+                    when {
+                        line.startsWith("REC,OK,START") -> {
+                            recEnabled = true
+                            // 载荷联动开启了建图, 同步建图按钮状态与轮询
+                            if (!mapEnabled) {
+                                mapEnabled = true
+                                mapStatHandler.removeCallbacks(mapStatTick)
+                                mapStatHandler.postDelayed(mapStatTick, 1000L)
+                                refreshMapButton()
+                            }
+                            refreshRecButton()
+                        }
+                        line.startsWith("REC,OK,STOP") -> {
+                            recEnabled = false
+                            recStatHandler.removeCallbacks(recStatTick)
+                            // REC,OK,STOP,<rows>,<points>
+                            val parts = line.trim().split(",")
+                            val rows = parts.getOrNull(3)?.toIntOrNull() ?: 0
+                            val pts = parts.getOrNull(4)?.toIntOrNull() ?: 0
+                            mapEnabled = false
+                            mapStatHandler.removeCallbacks(mapStatTick)
+                            refreshMapButton()
+                            Toast.makeText(this@M3WidgetControlActivity,
+                                "录制已停止: $rows 行数据, $pts 个地图点", Toast.LENGTH_LONG).show()
+                            refreshRecButton()
+                        }
+                        line.startsWith("REC,OK,STAT,") -> {
+                            // REC,OK,STAT,<running>,<rows>,<elapsed_s>,<dir>
+                            val parts = line.trim().split(",")
+                            if (parts.size >= 6) {
+                                recEnabled = parts[3] == "1"
+                                recElapsedSec = parts[5].toIntOrNull() ?: 0
+                                if (!recEnabled) recStatHandler.removeCallbacks(recStatTick)
+                                refreshRecButton()
+                            }
+                        }
+                        line.startsWith("REC,ERR") -> {
+                            recEnabled = false
+                            recStatHandler.removeCallbacks(recStatTick)
+                            refreshRecButton()
+                        }
+                    }
+                }
+            }
+        })
+        refreshRecButton()
+
         // ---- Pilot 同款相机控件: 变焦条 + 圆形快门 ----
         // 圆形快门 ShootPhotoWidget 自带快门声(CameraActionSound)与拍照状态动画,
         // 与 Pilot 完全一致。镜头由倍率自动驱动(1.0广角 / >1.0变焦)。
@@ -481,7 +542,6 @@ class M3WidgetControlActivity : AppCompatActivity() {
     }
 
     /** 注册相机源监听并做一次即时设置, 避免图传停留在 NOT_SUPPORTED */
-    /** M400 机身没有云台相机, 只能看 FPV; M4E 仍使用主相机 */
     private fun isMatrice400(): Boolean =
         AiriaDroneController.getProductType() == ProductType.DJI_MATRICE_400
 
@@ -493,10 +553,10 @@ class M3WidgetControlActivity : AppCompatActivity() {
         } catch (e: Throwable) {
             appendLog("图传: 注册相机源监听失败 ${e.message}")
         }
-        // 立即尝试: M400 无相机只能取 FPV; M4E/其它仍按主相机 LEFT_OR_MAIN, 监听回调后按真实列表再校正
-        val initial = if (isMatrice400()) ComponentIndexType.FPV else ComponentIndexType.LEFT_OR_MAIN
-        fpvWidget.updateVideoSource(initial)
-        appendLog("图传: 初始相机源 $initial (机型=${AiriaDroneController.getProductType()})")
+        // 立即先挂主云台流: M400 已挂 H30T 云台, 与 M4E 一样取主相机即云台画面。
+        // 有没有云台以监听回调的可用列表为准: 无云台时 applyFpvSource 会回退机身 FPV。
+        fpvWidget.updateVideoSource(ComponentIndexType.LEFT_OR_MAIN)
+        appendLog("图传: 初始相机源 LEFT_OR_MAIN (机型=${AiriaDroneController.getProductType()})")
     }
 
     /**
@@ -507,6 +567,7 @@ class M3WidgetControlActivity : AppCompatActivity() {
     private fun setupAutoLens() {
         val owner = Any()
         lensListenerOwner = owner
+        lensBoundCamera = fpvSource
         val key = dji.sdk.keyvalue.key.CameraKey.KeyCameraHybridZoomFocalLength
             .createCamera(fpvSource, CameraLensType.CAMERA_LENS_ZOOM)
         // 与 AiriaCamera 同款 SDK 扩展监听(dji.v5.et.*)
@@ -525,31 +586,49 @@ class M3WidgetControlActivity : AppCompatActivity() {
         })
     }
 
+    /** 相机源变化后把倍率监听换绑到新相机(先取消旧绑定), 保持变焦条可用 */
+    private fun rebindAutoLens() {
+        val bound = lensBoundCamera ?: return
+        if (bound == fpvSource) return
+        val owner = lensListenerOwner
+        if (owner != null) {
+            runCatching {
+                dji.sdk.keyvalue.key.CameraKey.KeyCameraHybridZoomFocalLength
+                    .createCamera(bound, CameraLensType.CAMERA_LENS_ZOOM)
+                    .cancelListen(owner)
+            }
+        }
+        setupAutoLens()
+    }
+
     private fun applyFpvSource(list: List<ComponentIndexType>?) {
-        if (isMatrice400()) {
-            // M400 只有 FPV, 不走相机源选择逻辑
-            fpvWidget.updateVideoSource(ComponentIndexType.FPV)
-            appendLog("图传: M400 仅 FPV, 相机源设为 FPV (可用${list?.size ?: 0}路)")
-            return
-        }
-        if (list.isNullOrEmpty()) {
-            appendLog("图传: 暂无可用相机源")
-            return
-        }
-        val src = if (list.contains(ComponentIndexType.LEFT_OR_MAIN)) {
-            ComponentIndexType.LEFT_OR_MAIN
-        } else {
-            list[0]
+        // 云台相机(含 M400 的 H30T)与机身 FPV 的区分: 除 FPV/VISION_ASSIST/
+        // AGGREGATION/UNKNOWN 之外都是云台相机。接了云台就优先拉云台流,
+        // 一路云台都没有才回退机身 FPV。
+        val gimbals = list?.filter {
+            it !in listOf(
+                ComponentIndexType.FPV,
+                ComponentIndexType.VISION_ASSIST,
+                ComponentIndexType.AGGREGATION,
+                ComponentIndexType.UNKNOWN
+            )
+        } ?: emptyList()
+        val src = when {
+            gimbals.contains(ComponentIndexType.LEFT_OR_MAIN) -> ComponentIndexType.LEFT_OR_MAIN
+            gimbals.isNotEmpty() -> gimbals.first()
+            else -> ComponentIndexType.FPV
         }
         fpvWidget.updateVideoSource(src)
         fpvSource = src
-        // 三个相机控件跟随真实相机源; 镜头切换后 LensControlWidget 会改
+        // 变焦条与快门跟随真实相机源; 镜头切换后 LensControlWidget 会改
         // KeyCameraVideoStreamSource, FPVWidgetModel 监听该键自动切换图传画面。
-        if (::focalZoomWidget.isInitialized) {
+        if (::focalZoomWidget.isInitialized && src != ComponentIndexType.FPV) {
             focalZoomWidget.updateCameraSource(src, CameraLensType.CAMERA_LENS_ZOOM)
             shootPhotoWidget.updateCameraSource(src, CameraLensType.CAMERA_LENS_ZOOM)
         }
-        appendLog("图传: 相机源已设置 $src (共${list.size}路)")
+        rebindAutoLens()
+        val names = list?.joinToString(",") { it.name } ?: "无"
+        appendLog("图传: 相机源 $src · 可用[$names] · 云台${gimbals.size}路")
     }
 
     /** 12 个控件按钮按功能分组着色 */
@@ -992,6 +1071,13 @@ class M3WidgetControlActivity : AppCompatActivity() {
         btnMap.text = if (mapEnabled) "建图:开 ${mapPointCount}点" else "建图:关"
         btnMap.backgroundTintList =
             tint(if (mapEnabled) Color.parseColor("#1A73E8") else Color.parseColor("#5F6368"))
+    }
+
+    private fun refreshRecButton() {
+        btnRec.text = if (recEnabled) "录制:开 ${recElapsedSec}s" else "录制:关"
+        // 录制中用红色醒目提示(与高危按钮同色系, 表示正在写数据)
+        btnRec.backgroundTintList =
+            tint(if (recEnabled) Color.parseColor("#C5221F") else Color.parseColor("#5F6368"))
     }
 
     private fun refreshHighRiskButton() {
@@ -1735,6 +1821,8 @@ class M3WidgetControlActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        networkInfoDialog?.dismiss()
+        networkInfoDialog = null
         if (::pilotUi.isInitialized) pilotUi.onDestroy()
         voiceRoute.cancel()
         voiceFlight.dispose()
@@ -1748,9 +1836,12 @@ class M3WidgetControlActivity : AppCompatActivity() {
         // RTK/建图监听同理: 回调里 findViewById 持有本 Activity, 必须注销。
         M3WidgetController.setRtkListener(null)
         M3WidgetController.setMapListener(null)
+        M3WidgetController.setRecListener(null)
         // 停止找箱轮询；不主动 BOX_STOP，页面销毁后由载荷租约超时刹停。
         stopBoxPolling()
         mapStatHandler.removeCallbacks(mapStatTick)
+        // 只停 UI 轮询, 不发 REC,STOP: 录制由载荷独立落盘, 退出页面不中断采集。
+        recStatHandler.removeCallbacks(recStatTick)
         // 倍率自动切镜头: 取消防抖与键监听
         lensHandler.removeCallbacks(lensSwitchRunnable)
         lensListenerOwner?.let {
