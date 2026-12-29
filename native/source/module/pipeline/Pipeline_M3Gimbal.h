@@ -81,6 +81,9 @@ class PipelineM3Gimbal {
   /// 建图服务。声明在 vision_ 之后 => 析构先于 vision_, 保证取帧回调
   /// 不会指向已销毁对象。
   std::unique_ptr<ReconService> recon_;
+  /// 数据录制服务。声明在 recon_/vehicle_ 之后 => 析构先于两者,
+  /// 停止录制时 SaveMap/StopRecordTap 仍能安全访问它们。
+  std::unique_ptr<RecorderService> recorder_;
   RosFlightBridge *rosBridge_ = nullptr;
 };
 }  // namespace maicro

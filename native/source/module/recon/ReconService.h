@@ -14,6 +14,7 @@
 namespace maicro {
 
 class VisionService;
+class RecorderService;
 
 /// 三维建图(视觉重建)服务, 整合自 PointMeasure3D。
 /// 模块化边界: 帧源=VisionService 帧/结果回调; 位姿=VehicleBase 查询;
@@ -27,6 +28,8 @@ class ReconService {
 
   void SetVehicle(VehicleBase* v) { vehicle_ = v; }
   void SetVision(VisionService* v);
+  /// 录制期把每处理帧的时间戳/点数写入 frames.csv(可选, 空则不录)。
+  void SetRecorder(RecorderService* r) { recorder_ = r; }
   /// 由 Pipeline 的检测结果回调转发(保持 VisionService 单回调)。
   void FeedDetections(const std::vector<struct VisionDetection>& dets);
 
@@ -44,6 +47,7 @@ class ReconService {
 
   VehicleBase* vehicle_ = nullptr;
   VisionService* vision_ = nullptr;
+  RecorderService* recorder_ = nullptr;
   std::atomic<bool> running_{false};
   std::thread worker_;
   std::mutex mtx_;

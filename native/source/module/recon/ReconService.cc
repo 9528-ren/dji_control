@@ -1,6 +1,7 @@
 #include "recon/ReconService.h"
 
 #include "MaicroLogger.inl"
+#include "record/RecorderService.h"
 #include "vision/VisionService.h"
 #include "vision/VisionTypes.h"
 
@@ -42,6 +43,11 @@ struct ReconService::Impl {
   double lastBaseline = 0;    // 与上一建图帧的位移(米), 判断基线是否够
   bool hasLastPos = false;
   double lastX = 0, lastY = 0, lastZ = 0;
+  // ---- 时间对齐(录制/雷达重建用) ----
+  // frameWallUs: 图传帧到达时刻(单调钟微秒), OnFrame 锁内采样;
+  // t0WallUs:    本轮首个建图帧的位姿采样时刻, t=相对首帧秒(替代 fid/30 假时标)。
+  int64_t frameWallUs = 0;
+  int64_t t0WallUs = 0;
 };
 #else
 struct ReconService::Impl {};
@@ -102,6 +108,9 @@ void ReconService::OnFrame(const uint8_t* bgr, int w, int h, uint32_t fid) {
   // 收包线程: 只拷贝入槽, 立即返回
   impl_->frame = cv::Mat(h, w, CV_8UC3, const_cast<uint8_t*>(bgr)).clone();
   impl_->frameId = fid;
+  impl_->frameWallUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count();
   impl_->frameFresh = true;
   impl_->cbFrames++;
   if (impl_->cbFrames <= 3 || impl_->cbFrames % 150 == 0) {
@@ -154,6 +163,8 @@ int ReconService::Start(const std::string& configPath) {
     impl_->lastBaseline = 0;
     impl_->hasLastPos = false;
     impl_->lastX = impl_->lastY = impl_->lastZ = 0;
+    impl_->frameWallUs = 0;
+    impl_->t0WallUs = 0;
   }
   processed_.store(0);
   points_.store(0);
@@ -200,6 +211,8 @@ void ReconService::Loop() {
   while (running_.load()) {
     cv::Mat img;
     std::vector<cv::Point2f> pts;
+    int64_t frameWallUs = 0;
+    uint32_t frameId = 0;
     {
       std::unique_lock<std::mutex> lk(mtx_);
       cv_.wait_for(lk, std::chrono::milliseconds(200),
@@ -207,6 +220,8 @@ void ReconService::Loop() {
       if (!running_.load()) break;
       if (!impl_->frameFresh) continue;
       img = impl_->frame;
+      frameWallUs = impl_->frameWallUs;
+      frameId = impl_->frameId;
       impl_->frameFresh = false;
       // 抽帧: 相邻帧基线过小反而三角化失败, 且角点匹配开销大。
       const bool use = (impl_->frameTick++ % (uint64_t)impl_->frameStride) == 0;
@@ -265,13 +280,23 @@ void ReconService::Loop() {
 
     pm3d::GPSData gps{pos.longitude, pos.latitude, pos.altitude};
     pm3d::GimbalData gim{(double)ang.yaw, (double)ang.roll, (double)ang.pitch};
-    const double t = (double)impl_->frameId / 30.0;
+    // 时标 = 相对本轮首帧的真实秒数(单调钟)。旧版 fid/30 假设恒定 30fps,
+    // 图传丢帧/抽帧后与真实时间脱节, 雷达/IMU 对齐会漂移, 故弃用。
+    const int64_t poseWallUs =
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    if (impl_->t0WallUs == 0) impl_->t0WallUs = poseWallUs;
+    const double t = (double)(poseWallUs - impl_->t0WallUs) / 1e6;
     const auto t0 = std::chrono::steady_clock::now();
     impl_->tracking->AddNewFrame(img, pts, gps, gim, t);
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - t0).count();
     const uint64_t n = processed_.fetch_add(1) + 1;
     const uint64_t ptsNow = impl_->tracking->GetNumMapPoints();
+    // 录制期: frames.csv 记录帧到达/位姿采样两个时标与相对秒, 供外接雷达对齐。
+    if (recorder_ && recorder_->IsRunning())
+      recorder_->OnMapFrame(frameId, frameWallUs, poseWallUs, t, ptsNow);
     const int64_t gained = (int64_t)ptsNow - (int64_t)impl_->lastPtsBefore;
     impl_->lastPtsBefore = ptsNow;
     points_.store(ptsNow);

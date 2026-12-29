@@ -3,7 +3,10 @@
 #include "MopCommandServer.h"
 #include "MaicroLogger.inl"
 #include "controller/CommandTable.h"
+#include "controller/TrackFlightSettings.h"
+#include "controller/MotionSequence.h"
 #include "mop/Md5.h"
+#include "mop/NetworkInfo.h"
 #include "mop/SelfUpgrade.h"
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -31,6 +34,26 @@ std::string AttitudeFields(const VehicleTelemetry &frame) {
   return out;
 }
 
+// Versioned extension: preserve legacy STAT field offsets and never relabel f[18].
+std::string SeaLevelFields(const VehicleTelemetry &frame, bool relativeValid, float relativeHeight) {
+  char out[128];
+  const bool valid=frame.seaLevelAltitudeFresh && relativeValid && std::isfinite(relativeHeight);
+  snprintf(out,sizeof(out),",ALTMSL1,%u,%.3f,%u,%.3f,fused",valid?1u:0u,
+      valid ? (double)frame.altitude:0.0,frame.seaLevelAltitudeAgeMs,
+      valid ? (double)relativeHeight:0.0);
+  return out;
+}
+
+std::string RtkAbsoluteFields(const VehicleTelemetry &frame) {
+  char out[192];
+  const bool valid=frame.rtkPositionFresh && frame.rtkSolutionFresh;
+  const unsigned age=std::max(frame.rtkPositionAgeMs,frame.rtkAgeMs);
+  const bool ready=valid && frame.flightStatusFresh && frame.displayModeFresh && frame.attitudeValid;
+  snprintf(out,sizeof(out),",RTKABS1,%u,%.3f,%u,%.9f,%.9f,%u,%u",valid?1u:0u,
+    valid?(double)frame.rtkPosition.altitude:0.0,age,valid?frame.rtkPosition.latitude:0.0,
+    valid?frame.rtkPosition.longitude:0.0,(unsigned)frame.rtkSolution,ready?1u:0u);
+  return std::string(out)+",NAVSRC1,"+(frame.rtkSimulatorNavigation?"simulator":"rtk_native");
+}
 std::string FleetNavigation(const VehicleTelemetry &frame, bool relativeValid, float relativeHeight) {
   const unsigned solution = frame.rtkSolutionFresh ? frame.rtkSolution : 0;
   char out[160];
@@ -671,6 +694,12 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
     MAICRO_INFO("mop cmd: %s", cmd.c_str());
   }
 
+  // Read-only NIC query, independent from flight authority and navigation gates.
+  if (cmd.compare(0, 4, "NET,") == 0) {
+    for (const auto &line : network_info::Handle(cmd)) QueueResponse(line);
+    return;
+  }
+
   // 航迹命令走独立协议(TRK,<rid>,<VERB>...), 与 12 条飞行指令完全隔离:
   // 飞行指令的 ACK 语义(只认 OK/ERROR: 前缀、发送前清队列、不重发)一字不动。
   if (cmd.compare(0, 4, "TRK,") == 0) {
@@ -693,6 +722,12 @@ void MopCommandServer::DispatchCommand(const std::string &cmd) {
   // 建图控制走独立前缀
   if (cmd.compare(0, 4, "MAP,") == 0) {
     HandleMapCommand(cmd);
+    return;
+  }
+
+  // 数据录制走独立前缀(IMU/RTK/姿态/点云时间戳落盘)
+  if (cmd.compare(0, 4, "REC,") == 0) {
+    HandleRecordCommand(cmd);
     return;
   }
 
@@ -1117,12 +1152,21 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
   auto emitPoints=[&](const std::string &name,const std::vector<S_TrackPoint> &points,int offset,int count,const std::string &fingerprint,bool dirty=false) {
     std::string reply;
     auto line=[&](const std::string &value) {reply+="TRK,"+rid+","+value+"\n";};
-    snprintf(buf,sizeof(buf),"GETOK,%s,%u,%d,%d,%s,%d",TrackStore::EncodeName(name).c_str(),(unsigned)points.size(),offset,count,fingerprint.c_str(),dirty?1:0);line(buf);
+    snprintf(buf,sizeof(buf),"GETOK,%s,%u,%d,%d,%s,%d",TrackStore::EncodeName(name).c_str(),(unsigned)points.size(),offset,count,fingerprint.c_str(),dirty?1:0);
+    const char *heightRef=points.empty()?"unknown":
+      points.front().heightReference==TrackHeightReference::AppReported?"app_fused":
+      points.front().heightReference==TrackHeightReference::Simulator?"simulator":
+      points.front().heightReference==TrackHeightReference::RtkNative?"rtk_native":
+      points.front().heightReference==TrackHeightReference::SeaLevel?"msl":
+      points.front().heightReference==TrackHeightReference::RelativeOnly?"relative":"legacy";
+    line(std::string(buf)+",ALTREF1,"+heightRef);
     for(int i=offset;i<offset+count;++i) {
       const auto &v=points[i];
       snprintf(buf,sizeof(buf),"PT,%u,%.9f,%.9f,%.3f,%.3f,%.2f,%.2f,%.2f,%u,%u,%lld",
-        v.idx,v.lat,v.lon,(double)v.relH,v.altEll,(double)v.gPitch,(double)v.gYaw,
-        (double)v.dYaw,v.rtkSol,v.takePhoto?1u:0u,(long long)v.tsMs);line(buf);
+        v.idx,v.lat,v.lon,(double)v.relH,v.absoluteHeight,(double)v.gPitch,(double)v.gYaw,
+        (double)v.dYaw,v.rtkSol,v.takePhoto?1u:0u,(long long)v.tsMs);
+      char action[192];snprintf(action,sizeof(action),",ACT1,%.3f,%u,%.3f,%u,%u,%.2f,%.2f,%.2f",(double)v.dwellS,(unsigned)v.yawAct,(double)v.speed,(unsigned)v.gYawAct,(unsigned)v.gRollAct,(double)v.dYaw,(double)v.gYaw,(double)v.gRoll);
+      line(std::string(buf)+action);
     }
     line("GETEND");QueueResponse(reply);
   };
@@ -1137,7 +1181,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
-  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1,observation_framing_v1,box_search_photo_v1,target_search_photo_v2,person_search_follow_v2,vision_task_settings_v3,box_confirm_v1,box_pause_v1"+std::string(followBridge_.load()&&followBridge_.load()->ManualAvailable()?",manual_region_v1":"")); return; }
+  if (verb == "TRACK_CAPS") { emit("OK,5,photo_flags,ground_home_roles,ground_home_absolute_v1,live_trace,rtk_snapshot,load_session,gps_policy_prepare,route_settings_v2,photo_run_id,track_stop,heading_forward,photo_gimbal_v3,photo_resume_v1,visual_follow_v1,person_follow_v1,voice_recon_v1,voice_recon_sweep_v2,voice_recon_bearing_v3,fleet_fixed_reference_v1,target_observation_coco80_v1,camera_target_range_read_v1,observation_framing_v1,box_search_photo_v1,target_search_photo_v2,person_search_follow_v2,vision_task_settings_v3,box_confirm_v1,box_pause_v1,rtk_float_v1,sol_sanitize_v1,stat_ellipsoid_v1,ud_fleet_admit_v1,track_rtk_status_v1,sea_level_height_v1,rtk_absolute_track_v1,rtk_simulator_track_v1,app_position_track_v1,track_actions_v5,formation_gimbal_snapshot_v1,motion_sequence_v1"+std::string(followBridge_.load()&&followBridge_.load()->ManualAvailable()?",manual_region_v1":"")); return; }
   if (verb == "LOAD_SESSION") {
     if(f.size()!=4){emitErr("badcmd");return;}
     if(flight_->IsTrackRunning()){emitErr("busy");return;}
@@ -1227,22 +1271,28 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
   // PTE,<name>[,FORCE]       校验完整性并落盘为导入航迹
   // 与机上采集会话完全独立, 不影响 BEGIN/CAPTURE/SAVE。
   // 状态只在命令处理线程读写; MOP 与网络两路并发时由静态互斥保护。
-  if (verb == "PUT" || verb == "PTP" || verb == "PTE") {
-    const auto nav = flight_->ReadTrackNavigation();
-    const auto uploadName = f.size() >= 4 ? TrackStore::DecodeName(f[3]) : std::string{};
-    if (!nav.fixed || (uploadName.compare(0, 3, "ud_") == 0 && !nav.frame.rtkPositionFresh)) {
-      MAICRO_WARN("TRACK_UPLOAD_BLOCKED verb=%s rtk=%u fresh=%d fleet_height=%d",
-                  verb.c_str(), nav.frame.rtkSolution,
-                  nav.frame.rtkSolutionFresh, nav.frame.rtkPositionFresh);
-      emitErr("rtk_not_fixed_or_height_unavailable");
+  if (verb == "PUT" || verb == "PTP" || verb == "PTE" || verb=="PUT_RTK" || verb=="PTP_RTK" || verb=="PTE_RTK") {
+    const bool absolute=verb=="PUT_RTK" || verb=="PTP_RTK" || verb=="PTE_RTK";
+    // 导入只写航迹文件: 能读取 RTK 状态就允许保存，解 0/GPS/Float/FIX 均可。
+    // 不使用负载网络 RTK 回调作为连接判据: 遥控器/D-RTK 源可能没有该回调。
+    // 执行由 PreCheckTrackRun/TrackMission 检查连接状态、位置与海拔/相对高度。
+    uint8_t uploadRtkSolution = 0;
+    if (!absolute && (!vehicle_ || vehicle_->QueryRtkSolution(uploadRtkSolution) != 0)) {
+      MAICRO_WARN("TRACK_UPLOAD_BLOCKED verb=%s reason=rtk_status_unavailable",
+                  verb.c_str());
+      emitErr("rtk_status_unavailable");
       return;
     }
+    if (verb == "PUT")
+      MAICRO_INFO("TRACK_UPLOAD_RTK_STATUS_V1 solution=%u storage_only=1",
+                  uploadRtkSolution);
     static std::mutex s_putMutex;
     static std::string s_putName;
     static int s_putTotal = 0;
+    static bool s_putRtk=false,s_putSimulator=false,s_putApp=false;
     static std::vector<S_TrackPoint> s_putPts;
     std::lock_guard<std::mutex> plk(s_putMutex);
-    if (verb == "PUT") {
+    if (verb == "PUT" || verb=="PUT_RTK") {
       if (f.size() < 5) { emitErr("badcmd"); return; }
       std::string name = TrackStore::DecodeName(f[3]);
       int total = atoi(f[4].c_str());
@@ -1250,7 +1300,8 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       if (total < 1 || (size_t)total > TrackStore::kMaxPoints) {
         emitErr("range"); return;
       }
-      s_putName = name;
+      if(absolute && (f.size()>6 || (f.size()==6 && f[5]!="SIM" && f[5]!="APP"))){emitErr("badcmd");return;}
+      s_putName = name;s_putRtk=absolute;s_putSimulator=absolute && f.size()>5 && f[5]=="SIM";s_putApp=absolute && f.size()>5 && f[5]=="APP";
       s_putTotal = total;
       s_putPts.clear();
       s_putPts.reserve((size_t)total);
@@ -1258,7 +1309,8 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       emit(buf);
       return;
     }
-    if (verb == "PTP") {
+    if(!s_putName.empty() && s_putRtk!=absolute){emitErr("height_reference");return;}
+    if (verb == "PTP" || verb=="PTP_RTK") {
       if (f.size() < 9) { emitErr("badcmd"); return; }
       std::string name = TrackStore::DecodeName(f[3]);
       if (s_putName.empty() || name != s_putName) { emitErr("noput"); return; }
@@ -1266,10 +1318,26 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       if (seq != (int)s_putPts.size() + 1 || seq > s_putTotal) {
         emitErr("seq"); return;
       }
+      if(absolute) {
+        for(size_t k=4;k<=8;++k) {
+          char *end=nullptr;const auto value=strtod(f[k].c_str(),&end);
+          if(f[k].empty() || end==f[k].c_str() || *end || !std::isfinite(value)){emitErr("point");return;}
+        }
+      }
+      if(absolute) {
+        if(f.size()>15){emitErr("badcmd");return;}
+        for(size_t k=9;k<f.size();++k){
+          if(f[k].empty() || ((k==10||k==13||k==14)&&f[k]=="-"))continue;
+          char *end=nullptr;const double value=strtod(f[k].c_str(),&end);
+          if(end==f[k].c_str()||*end||!std::isfinite(value)){emitErr("point");return;}
+        }
+      }
       S_TrackPoint p{};
       p.lat = atof(f[5].c_str());
       p.lon = atof(f[6].c_str());
-      p.relH = (float)atof(f[7].c_str());
+      if(absolute) {
+        p.absoluteHeight=atof(f[7].c_str());p.relH=0;p.heightReference=TrackHeightReference::RtkNative;
+      } else p.relH = (float)atof(f[7].c_str());
       p.gPitch = (float)atof(f[8].c_str());
       // 可选到位动作(v14): f[9]=停留秒, f[10]=机头朝向(空/-=不转), f[11]=拍照0/1
       if (f.size() > 9 && !f[9].empty()) {
@@ -1281,7 +1349,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
         if (!(p.dYaw >= -360.0f && p.dYaw <= 720.0f)) { emitErr("point"); return; }
         p.yawAct = 1;
       }
-      if (f.size() > 11 && f[11] == "1") p.photo = 1;
+      if (f.size() > 11 && f[11] == "1") {p.photo = 1;p.takePhoto = true;}
       // 可选飞行规格(v16): f[12]=飞往该点速度 m/s (空/0=用全局配置, 限 1~15)
       if (f.size() > 12 && !f[12].empty()) {
         p.speed = (float)atof(f[12].c_str());
@@ -1301,7 +1369,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       // 合理性预检(与存储导入同一套闸), 坏点当场拒绝而不是攒到最后
       if (!(fabs(p.lat) <= 90.0 && fabs(p.lon) <= 180.0) ||
           (fabs(p.lat) < 1e-6 && fabs(p.lon) < 1e-6) ||
-          !(p.relH >= 1.0f && p.relH <= 500.0f) ||
+          (absolute ? (!std::isfinite(p.absoluteHeight) || p.absoluteHeight < -1000 || p.absoluteHeight > 12000) : !(p.relH >= 1.0f && p.relH <= 500.0f)) ||
           p.gPitch < -180.0f || p.gPitch > 180.0f) {
         emitErr("point"); return;
       }
@@ -1316,7 +1384,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     if (s_putName.empty() || name != s_putName) { emitErr("noput"); return; }
     if ((int)s_putPts.size() != s_putTotal) { emitErr("incomplete"); return; }
     bool force = (f.size() >= 5 && f[4] == "FORCE");
-    int r = track_->ImportTrack(name, s_putPts, force);
+    int r = absolute ? track_->ImportRtkTrack(name,s_putPts,force,s_putSimulator,s_putApp):track_->ImportTrack(name, s_putPts, force);
     s_putName.clear();
     s_putTotal = 0;
     s_putPts.clear();
@@ -1342,7 +1410,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       return;
     }
     snprintf(buf,sizeof(buf),"OK,%u,%.9f,%.9f,%.3f,%.2f,%u,%.3f,%.2f,%.2f,%lld,%u,%s",
-      pt.idx,pt.lat,pt.lon,(double)pt.relH,(double)pt.gPitch,pt.rtkSol,pt.altEll,
+      pt.idx,pt.lat,pt.lon,(double)pt.relH,(double)pt.gPitch,pt.rtkSol,pt.absoluteHeight,
       (double)pt.gYaw,(double)pt.dYaw,(long long)pt.tsMs,pt.satNum,track_->SessionFingerprint().c_str());
     emit(buf);
     return;
@@ -1452,7 +1520,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
     return;
   }
 
-  if (verb == "EXEC" || verb=="EXEC_V2") {
+  if (verb == "EXEC" || verb=="EXEC_V2" || verb=="EXEC_RTK") {
     if (f.size() < 4) {
       emitErr("badname");
       return;
@@ -1463,12 +1531,25 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       if(!parseSettings(5,settings)){emitErr("badsettings");return;}
       speed=settings.horizontal;
     }
-    if(verb=="EXEC" && f.size()>6){emitErr("badcmd");return;}
-    if(verb=="EXEC" && f.size()==6) {
+    if((verb=="EXEC" || verb=="EXEC_RTK") && (f.size()>7 || (f.size()==7 && (f[6].size()!=18 || f[6].compare(0,10,"MOTION_V1:")!=0)))){emitErr("badcmd");return;}
+    if((verb=="EXEC" || verb=="EXEC_RTK") && f.size()>=6) {
       char *end=nullptr;speed=strtof(f[5].c_str(),&end);
       if(f[5].empty() || *end || !std::isfinite(speed) || speed<0.3f || speed>3.0f){emitErr("badspeed");return;}
     }
+    settings.motionSequence=(verb=="EXEC" || verb=="EXEC_RTK") && f.size()==7;
+    if(settings.motionSequence)settings.motionFingerprint=f[6].substr(10);
     std::string name = TrackStore::DecodeName(f[3]);
+    if(settings.motionSequence) {
+      S_Track checked;
+      if(track_->LoadTrack(name,checked) || (!MotionSequenceValid(checked,f.size()>4?atoi(f[4].c_str()):0) || TrackStore::Fingerprint(checked)!=settings.motionFingerprint)){emitErr("motion_track_required");return;}
+    }
+    if(verb=="EXEC_RTK") {
+      S_Track checked;
+      if(track_->LoadTrack(name,checked) || checked.pts.empty() ||
+         std::any_of(checked.pts.begin(),checked.pts.end(),[](const S_TrackPoint &p){return p.heightReference!=TrackHeightReference::RtkNative && p.heightReference!=TrackHeightReference::Simulator;})) {
+        emitErr("rtk_track_required");return;
+      }
+    }
     int startIdx = (f.size() > 4) ? atoi(f[4].c_str()) : 0; // <=0 自动取最近点
     S_TrackRunPlan plan;
     const char *errTok = "notfound";
@@ -1477,7 +1558,7 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       return;
     }
     flight_->PersistTrackTrace();
-    if(verb=="EXEC")settings.horizontal=speed;
+    if(verb=="EXEC" || verb=="EXEC_RTK")settings.horizontal=speed;
     if (!flight_->RequestTrackRun(plan.name, plan.startIdx,settings)) { emitErr("stop_pending"); return; }
     snprintf(buf,sizeof(buf),"OK,%d,%d,%.1f,%.3f,%.3f,%.3f,%.3f,%.3f",plan.startIdx,plan.total,
       plan.nearestDist,(double)speed,(double)settings.up,(double)settings.down,
@@ -1507,7 +1588,8 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       TrackStateName(st.state),TrackStore::EncodeName(st.name).c_str(),st.curIdx,st.total,st.rtkSol,
       st.detail.c_str(),st.returnReady?1:0,nav.telemetryFresh?1:0,v.rtkSolutionFresh?1:0,
       v.position.satelliteNum,(unsigned)v.status,nav.relativeHeightValid?1:0,(double)nav.relativeHeight,
-      v.position.latitude,v.position.longitude,(double)v.altitude,(double)v.yawDeg,v.displayMode,
+      // f[18] 保留旧版 POSITION_FUSED 含义；海拔及同帧相对高度在 ALTMSL1 扩展回传。
+      v.position.latitude,v.position.longitude,(double)v.position.altitude,(double)v.yawDeg,v.displayMode,
       v.rtkAgeMs,v.positionAgeMs,v.attitudeAgeMs,nav.networkState,(double)st.replaySpeed,st.runId.c_str());
     const auto &m=st.mission;const auto &settings=m.settings;
     char more[384];
@@ -1515,7 +1597,9 @@ void MopCommandServer::HandleTrackCommand(const std::string &cmd) {
       (double)settings.up,(double)settings.down,(double)settings.rtkTolerance,(double)settings.gpsTolerance,
       m.targetValid?1:0,m.targetLat,m.targetLon,m.targetRelativeHeight,m.distance,m.heightError,
       m.controlReleased?1:0,v.velocityFresh?1:0,(double)v.groundSpeed,(double)v.verticalSpeed);
-    emit(std::string(buf)+more+AttitudeFields(v)+","+FleetNavigation(v,nav.relativeHeightValid,nav.relativeHeight));
+    char gimbal[160];snprintf(gimbal,sizeof(gimbal),",GIMBAL1,%d,%.3f,%.3f,%.3f,%u",v.gimbalValid?1:0,(double)v.gimbalPitch,(double)v.gimbalRoll,(double)v.gimbalYaw,v.gimbalAgeMs);
+    const std::string motion=",MOTION1,"+std::to_string(m.motionSequence?1:0)+","+std::to_string(m.motionCompleted)+","+std::to_string(m.total);
+    emit(std::string(buf)+more+motion+gimbal+",TRKPOL1,status"+SeaLevelFields(v,nav.relativeHeightValid,nav.relativeHeight)+RtkAbsoluteFields(v)+AttitudeFields(v)+","+FleetNavigation(v,nav.relativeHeightValid,nav.relativeHeight));
     static std::atomic<int64_t> lastDiagnostic{0};
     const auto now=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     auto previous=lastDiagnostic.load();
@@ -1894,6 +1978,55 @@ void MopCommandServer::HandleMapCommand(const std::string &cmd) {
   QueueResponse("MAP,ERR,verb\n");
 }
 
+/**
+ * REC,<VERB>[,args] 数据录制(IMU/RTK/姿态/云台/位置/原始雷达点云):
+ *   REC,START[,baseDir]  开始录制, 默认 track/recordings; 点云=机身激光雷达
+ *                        原始点(Perception 订阅), 不联动视觉建图
+ *   REC,STOP             停止; 返回 <rows>,<lidar_points>
+ *   REC,STAT             查询 <running>,<rows>,<elapsed_s>,<dir>
+ * 响应统一 "REC," 前缀, 与飞行指令 ACK 判定隔离。
+ */
+void MopCommandServer::HandleRecordCommand(const std::string &cmd) {
+  if (!recorder_) {
+    QueueResponse("REC,ERR,norec\n");
+    return;
+  }
+  std::vector<std::string> f = SplitComma(cmd);
+  if (f.size() < 2) {
+    QueueResponse("REC,ERR,args\n");
+    return;
+  }
+  const std::string verb = f[1];
+
+  if (verb == "START") {
+    const std::string baseDir = (f.size() > 2 && !f[2].empty())
+                                    ? f[2] : "track/recordings";
+    int rc = recorder_->Start(baseDir);
+    if (rc != 0) {
+      QueueResponse("REC,ERR,start," + std::to_string(rc) + "\n");
+      return;
+    }
+    QueueResponse("REC,OK,START," + recorder_->Dir() + "\n");
+    return;
+  }
+  if (verb == "STOP") {
+    const uint64_t rows = recorder_->RowCount();
+    int n = recorder_->Stop();  // 返回本次雷达原始点数
+    QueueResponse("REC,OK,STOP," + std::to_string(rows) + "," +
+                  std::to_string(n < 0 ? 0 : n) + "\n");
+    return;
+  }
+  if (verb == "STAT") {
+    QueueResponse(std::string("REC,OK,STAT,") +
+                  (recorder_->IsRunning() ? "1" : "0") + "," +
+                  std::to_string(recorder_->RowCount()) + "," +
+                  std::to_string(recorder_->ElapsedSec()) + "," +
+                  recorder_->Dir() + "\n");
+    return;
+  }
+  QueueResponse("REC,ERR,verb\n");
+}
+
 void MopCommandServer::DispatchNetLine(const std::string &line) {
   // 与 MOP 收包一行的处理完全一致(日志 + 同一分发)。
   if (line.compare(0, 9, "UPG,DATA,") != 0) {
@@ -1969,6 +2102,9 @@ void MopCommandServer::NetPushLoop() {
         const bool relativeValid = vehicle_->QueryDroneRelativeHeight(relH) == 0 && std::isfinite(relH);
         VehicleTelemetry sample;
         vehicle_->ReadTelemetry(sample);
+        // Direct websocket clients receive the same explicit MSL tuple as relay clients.
+        net_->Broadcast("ALTMSL"+SeaLevelFields(sample,relativeValid,relH).substr(8)+"\n");
+        net_->Broadcast("RTKABS"+RtkAbsoluteFields(sample).substr(8)+"\n");
         net_->Broadcast(FleetNavigation(sample,relativeValid,relH)+"\n");
         if (relativeValid && vehicle_->QueryDronePosition(pos) == 0 &&
             (fabs(pos.latitude) > 1e-6 || fabs(pos.longitude) > 1e-6)) {

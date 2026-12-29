@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <functional>
 #include "vehicle/VehicleTypes.h"
 
@@ -8,10 +9,17 @@ namespace maicro {
 inline bool TrackRtkUsable(const VehicleTelemetry &v) {
   return v.rtkSolutionFresh && (v.rtkSolution==34 || v.rtkSolution==50);
 }
+// Route admission/monitoring accepts readable, fresh RTK status, including solution 0.
+// Position, altitude, attitude and flight-state validity are checked separately.
+inline bool TrackRtkStatusConnected(const VehicleTelemetry &v) {
+  return v.rtkSolutionFresh;
+}
 // Track-only parameters. Voice flight/formation envelopes are not changed.
 struct TrackFlightSettings {
   float horizontal = 1.0f, up = 1.0f, down = 0.5f;
   float rtkTolerance = 0.3f, gpsTolerance = 0.5f, heightTolerance = 0.2f;
+  std::string motionFingerprint;
+  bool motionSequence = false; // Explicit MOTION_V1; never inferred from a track name.
   bool Valid() const {
     return std::isfinite(horizontal) && horizontal>=0.3f && horizontal<=3.0f &&
       std::isfinite(up) && up>=0.2f && up<=3.0f &&

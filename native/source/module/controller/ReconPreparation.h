@@ -4,23 +4,27 @@
 #include <functional>
 #include "MaicroLogger.inl"
 #include "controller/FlightContext.h"
+#include "controller/VisionTaskSettings.h"
 #include "vision/VisualTrackStore.h"
 
 namespace maicro {
 struct ReconRequest {
   float heading=0;
   bool translate=false;
-  float searchLimitM=20.f,searchSpeed=.3f;
+  float searchLimitM=20.f,searchSpeed=1.f,cameraPitch=0;
+  int targetClass=0;
+  VisionNavigationPolicy navigation=VisionNavigationPolicy::FusedPosition;
+  const LiveVisionSpeed* liveSpeed=nullptr;
   std::function<void()> beginDetection;
   std::function<int()> detectionState; // 0 loading, 1 ready, -1 failed/cancelled
   bool Valid()const{return std::isfinite(heading)&&heading>=0&&heading<360&&
     std::isfinite(searchLimitM)&&searchLimitM>=5&&searchLimitM<=100&&
-    std::isfinite(searchSpeed)&&searchSpeed>=.2f&&searchSpeed<=2.f&&beginDetection&&detectionState;}
+    std::isfinite(searchSpeed)&&searchSpeed>=.2f&&searchSpeed<=2.f&&std::isfinite(cameraPitch)&&cameraPitch>=-70&&cameraPitch<=0&&targetClass>=0&&targetClass<80&&beginDetection&&detectionState;}
 };
 // Person-only, stable identity, fresh distinct frames. No UI box index is used.
 class ReconTargetSelector {
  public:
-  explicit ReconTargetSelector(float confidence=kMinBoxConfidence):minConfidence_(confidence){}
+  explicit ReconTargetSelector(float confidence=kMinBoxConfidence,int klass=0):minConfidence_(confidence),klass_(klass){}
   uint64_t Update(const VisualSnapshot&s,uint64_t now){
     if(s.epoch!=epoch_){Reset();epoch_=s.epoch;}
     if(!s.stamp||now<s.stamp||now-s.stamp>400){Reset();return 0;}
@@ -28,7 +32,7 @@ class ReconTargetSelector {
     stamp_=s.stamp;
     const VisualBox*best=nullptr;float score=-1;
     for(const auto&b:s.boxes){
-      if(b.seen!=s.stamp||b.klass!=0||!std::isfinite(b.confidence)||!std::isfinite(b.x)||!std::isfinite(b.y)||!std::isfinite(b.w)||!std::isfinite(b.h)||
+      if(b.seen!=s.stamp||b.klass!=klass_||!std::isfinite(b.confidence)||!std::isfinite(b.x)||!std::isfinite(b.y)||!std::isfinite(b.w)||!std::isfinite(b.h)||
          b.w<=0||b.h<=0||b.confidence<minConfidence_||std::abs(b.x-0.5f)>0.4f||std::abs(b.y-0.5f)>0.4f)continue;
       const float rank=0.70f*(1-std::min(1.f,std::hypot(b.x-0.5f,b.y-0.5f)/0.57f))+
                        0.30f*std::min(1.f,std::sqrt(b.w*b.h)/0.5f);
@@ -40,7 +44,7 @@ class ReconTargetSelector {
     return frames_>=3&&s.stamp-since_>=600?id_:0;
   }
  private:
-  float minConfidence_;
+  float minConfidence_;int klass_;
   void Reset(){id_=since_=stamp_=last_=0;frames_=0;}
   uint64_t epoch_=0,id_=0,since_=0,stamp_=0,last_=0;unsigned frames_=0;
 };
@@ -64,10 +68,8 @@ class ReconSweep {
  private:
   float center_=0;int side_=0;bool started_=false;uint64_t at_=0;
 };
-inline bool PersonSearchNavigation(FlightContext*ctx,const VehicleTelemetry&t){
-  return std::isfinite(t.yawDeg)&&ctx->IsPositionSane(t.position)&&std::isfinite(t.position.latitude)&&std::isfinite(t.position.longitude)&&
-    std::isfinite(t.altitude)&&t.rtkSolutionFresh&&(t.rtkSolution==34||t.rtkSolution==50)&&
-    t.velocityFresh&&std::isfinite(t.groundSpeed)&&t.groundSpeed>=0;
+inline bool PersonSearchNavigation(FlightContext*ctx,const VehicleTelemetry&t,VisionNavigationPolicy policy=VisionNavigationPolicy::FusedPosition){
+  return !VisionNavigationError(ctx,t,policy);
 }
 inline double PersonSearchDistance(const S_MaicroPosition&a,const S_MaicroPosition&b){
   return std::hypot((a.latitude-b.latitude)*111320.,(a.longitude-b.longitude)*111320.*std::cos(a.latitude*3.141592653589793/180.));
@@ -78,7 +80,8 @@ inline ReconTarget AdvancePersonSearch(FlightContext*ctx,VisualTrackStore*tracks
   using Clock=std::chrono::steady_clock;
   auto nowMs=[](){return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();};
   auto*v=ctx->Vehicle();auto&worker=ctx->Worker();VehicleTelemetry origin{};
-  if(!v->ReadTelemetry(origin)||!PersonSearchNavigation(ctx,origin))return {0,0,"navigation_invalid"};
+  if(!v->ReadTelemetry(origin))return {0,0,"telemetry"};
+  if(const char*e=VisionNavigationError(ctx,origin,r.navigation))return {0,0,e};
   publish("RECON_VIDEO_WAIT");
   {const auto deadline=nowMs()+20000;bool ready=false;
     while(nowMs()<deadline){
@@ -91,11 +94,13 @@ inline ReconTarget AdvancePersonSearch(FlightContext*ctx,VisualTrackStore*tracks
     }
     if(!ready)return {0,0,"video_not_ready"};
   }
-  publish("RECON_ADVANCE");ReconTargetSelector selector(.3f);
+  publish("RECON_ADVANCE");ReconTargetSelector selector(.3f,r.targetClass);
+  VisionMotionRamp ramp;
   uint64_t last=nowMs();const auto deadline=last+120000;float travelled=0,previousSpeed=0;
   while(nowMs()<deadline){
     if(const char*e=check())return {0,0,e};
-    VehicleTelemetry t{};if(!v->ReadTelemetry(t)||!PersonSearchNavigation(ctx,t))return {0,0,"navigation_invalid"};
+    VehicleTelemetry t{};if(!v->ReadTelemetry(t))return {0,0,"telemetry"};
+    if(const char*e=VisionNavigationError(ctx,t,r.navigation))return {0,0,e};
     const auto now=nowMs();const float dt=std::min(.2f,(now-last)/1000.f);last=now;
     travelled+=std::max(previousSpeed,t.groundSpeed)*dt;
     if(travelled>=r.searchLimitM||PersonSearchDistance(origin.position,t.position)>=r.searchLimitM)return {0,0,"recon_search_limit"};
@@ -108,15 +113,16 @@ inline ReconTarget AdvancePersonSearch(FlightContext*ctx,VisualTrackStore*tracks
       return {snap.epoch,id,nullptr};
     }
     bool candidate=false;
-    for(const auto&b:snap.boxes)if(b.klass==0&&b.seen==snap.stamp&&std::isfinite(b.confidence)&&b.confidence>=.3f&&
+    for(const auto&b:snap.boxes)if(b.klass==r.targetClass&&b.seen==snap.stamp&&std::isfinite(b.confidence)&&b.confidence>=.3f&&
       std::isfinite(b.x)&&std::isfinite(b.y)&&std::abs(b.x-.5f)<=.4f&&std::abs(b.y-.5f)<=.4f)candidate=true;
     // Pause forward motion while confirming a visible person; never blindly creep towards them.
-    VelocityVector out{};previousSpeed=candidate?0:r.searchSpeed;
+    VelocityVector out{};previousSpeed=candidate?0:VisionSpeed(r.liveSpeed,r.searchSpeed);
     const float rad=r.heading*3.14159265358979323846f/180.f;
     out.x=previousSpeed*std::cos(rad);out.y=previousSpeed*std::sin(rad);
     const float err=std::remainder(r.heading-t.yawDeg,360.f);
     if(std::abs(err)>3.f)out.yaw=std::max(-12.f,std::min(12.f,err*.8f));
     if(std::abs(err)>10.f){out.x=out.y=0;previousSpeed=0;}
+    out=ramp.Apply(out,dt);previousSpeed=std::hypot(out.x,out.y);
     if(v->FeedVelocity(out,ScriptVelocityLimits()))return {0,0,"joystick"};
     if(!worker.SleepMs(50))return {0,0,"STOPPED"};
   }
@@ -166,7 +172,7 @@ inline ReconTarget PrepareRecon(FlightContext*ctx,VisualTrackStore*tracks,const 
     if(const char*e=check())return {0,0,e};
     // Relative yaw preserves the compass heading; absolute yaw=0 would point north
     // even when another direction was requested.
-    const auto aim=v->RotateGimbal(mount,-angle.pitch,0,
+    const auto aim=v->RotateGimbal(mount,request.cameraPitch-angle.pitch,0,
         std::remainder(request.heading-angle.yaw,360.f),1.0,true);
     MAICRO_INFO("VOICE_RECON_SWEEP_V2 heading=%.1f pitch=0 initial_search_ms=10000 sweep_half_angle=30 yaw_limit=12",request.heading);
     if(request.translate&&aim)return {0,0,"gimbal_authority"};
@@ -182,7 +188,7 @@ inline ReconTarget PrepareRecon(FlightContext*ctx,VisualTrackStore*tracks,const 
   if(const char*e=check())return {0,0,e};
   if(request.translate&&hasGimbal){
     if(v->QueryTrackGimbalAngles(angle)||!std::isfinite(angle.pitch)||!std::isfinite(angle.yaw)||
-       std::abs(angle.pitch)>5.f||std::abs(std::remainder(request.heading-angle.yaw,360.f))>5.f)return {0,0,"recon_camera_alignment"};
+       std::abs(angle.pitch-request.cameraPitch)>5.f||std::abs(std::remainder(request.heading-angle.yaw,360.f))>5.f)return {0,0,"recon_camera_alignment"};
   }
   request.beginDetection();
   if(request.translate)return AdvancePersonSearch(ctx,tracks,request,check,publish);

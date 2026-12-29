@@ -71,7 +71,7 @@ typedef struct {
   uint32_t trackPointTimeoutS = 120;     // 单点飞行基础超时(秒)
   float32_t trackArriveTolerance = 2.0f; // 到位判定容差(m), 超 3 倍则中止整条航迹
   uint32_t trackGimbalSettleMs = 3000;   // 云台转到目标俯仰的等待上限(ms)
-  float32_t trackAltCrossCheckM = 10.0f; // 椭球高交叉校验容差(m)
+  float32_t trackAltCrossCheckM = 10.0f; // 海拔高度交叉校验容差(m)
   bool trackRequireNetworkRtk = false;   // 是否额外要求负载网络RTK处于传输态
   bool trackStopOnRtkLoss = false;       // 掉解时是否用最后可信坐标强制停住
   bool simMode = false;                  // 模拟模式: 豁免RTK/新鲜度门槛(仅模拟器)

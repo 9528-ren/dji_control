@@ -1121,7 +1121,7 @@ S_TrackNavigation FlightController::ReadTrackNavigation(bool diagnose) {
   nav.telemetryFresh=vehicle_->ReadTelemetry(nav.frame);
   const auto &pos=nav.frame.position;
   nav.positionValid=nav.telemetryFresh && std::isfinite(pos.latitude) &&
-    std::isfinite(pos.longitude) && std::isfinite(pos.altitude) &&
+    std::isfinite(pos.longitude) && nav.frame.seaLevelAltitudeFresh && std::isfinite(nav.frame.altitude) &&
     std::abs(pos.latitude)<=90 && std::abs(pos.longitude)<=180 &&
     !(std::abs(pos.latitude)<1e-6 && std::abs(pos.longitude)<1e-6);
   nav.fixed=nav.telemetryFresh && nav.frame.rtkSolutionFresh && nav.frame.rtkSolution==50;
@@ -1164,6 +1164,7 @@ int FlightController::RecordTrackPoint(S_TrackPoint &out,
   if (!nav.positionValid) { if(errToken)*errToken="pos";return -2; }
   if (!IsHomePositionSane(nav.frame.position)) { if(errToken)*errToken="satellites";return -3; }
   if (!nav.relativeHeightValid) { if(errToken)*errToken="height";return -4; }
+  if (!nav.frame.seaLevelAltitudeFresh) { if(errToken)*errToken="msl_height_unavailable";return -4; }
   const auto pos=nav.frame.position;
   const auto sol=nav.frame.rtkSolutionFresh ? nav.frame.rtkSolution : 0;
   const auto relH=nav.relativeHeight;
@@ -1172,7 +1173,8 @@ int FlightController::RecordTrackPoint(S_TrackPoint &out,
   memset(&p, 0, sizeof(p));
   p.lat = pos.latitude;
   p.lon = pos.longitude;
-  p.altEll = pos.altitude;
+  p.absoluteHeight = nav.frame.altitude;
+  p.heightReference = TrackHeightReference::SeaLevel;
   p.relH = relH;
   p.satNum = pos.satelliteNum;
   p.rtkSol = sol;
@@ -1222,12 +1224,7 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "busy";
     return -2;
   }
-  const auto nav=ReadTrackNavigation(true);
-  if (!nav.telemetryFresh && !conf_.simMode) {if(errToken)*errToken="telemetry";return -8;}
-  if (nav.frame.status != MAICRO_FLIGHT_STATUS_IN_AIR) {
-    if (errToken) *errToken = "notinair";
-    return -3;
-  }
+  auto nav=ReadTrackNavigation(true);
 
   S_Track t;
   int lr = track_->LoadTrack(name, t);
@@ -1243,15 +1240,28 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
     if (errToken) *errToken = "corrupt";
     return -6;
   }
-  if (!conf_.simMode && (!TrackRtkUsable(nav.frame) ||
-      (name.compare(0, 3, "ud_") == 0 && (!nav.fixed || !nav.frame.rtkPositionFresh)))) {
-    MAICRO_WARN("TRACK_START_BLOCKED rtk=%u fresh=%d fleet_height=%d",
-                nav.frame.rtkSolution, nav.frame.rtkSolutionFresh, nav.frame.rtkPositionFresh);
-    if (errToken) *errToken = "rtk_not_fixed_or_height_unavailable";
+  const bool appReported=t.pts.front().heightReference==TrackHeightReference::AppReported;
+  const bool rtkSimulator=t.pts.front().heightReference==TrackHeightReference::Simulator;
+  const bool rtkNative=appReported || rtkSimulator || t.pts.front().heightReference==TrackHeightReference::RtkNative;
+  if(rtkNative) {
+    VehicleTelemetry raw{};
+    if(!(appReported ? vehicle_->ReadAppTelemetry(raw):vehicle_->ReadRtkTelemetry(raw))){if(errToken)*errToken="rtk_absolute_unavailable";return -8;}
+    if(!appReported && raw.rtkSimulatorNavigation!=rtkSimulator){if(errToken)*errToken="navigation_source_mismatch";return -8;}
+    nav.frame=raw;nav.frame.position=raw.rtkPosition;nav.frame.altitude=raw.rtkPosition.altitude;
+    nav.telemetryFresh=nav.positionValid=true;
+  }
+  if(!nav.telemetryFresh && !conf_.simMode){if(errToken)*errToken="telemetry";return -8;}
+  if(nav.frame.status!=MAICRO_FLIGHT_STATUS_IN_AIR){if(errToken)*errToken="notinair";return -3;}
+  // Route RTK policy matches upload: fresh status is sufficient, even solution 0.
+  // Position, height, distance and fleet-start checks below remain independent.
+  if (!conf_.simMode && !TrackRtkStatusConnected(nav.frame)) {
+    MAICRO_WARN("TRACK_START_BLOCKED reason=rtk_status_unavailable rtk=%u fresh=%d",
+                nav.frame.rtkSolution, nav.frame.rtkSolutionFresh);
+    if (errToken) *errToken = "rtk_status_unavailable";
     return -8;
   }
   if (!nav.positionValid) {if(errToken)*errToken="pos";return -10;}
-  if (!IsHomePositionSane(nav.frame.position)) {if(errToken)*errToken="satellites";return -10;}
+  if (!rtkNative && !IsHomePositionSane(nav.frame.position)) {if(errToken)*errToken="satellites";return -10;}
   const auto cur=nav.frame.position;
 
   // 求最近点
@@ -1275,7 +1285,7 @@ int FlightController::PreCheckTrackRun(const std::string &name, int reqStartIdx,
   int start = (reqStartIdx > 0) ? reqStartIdx - 1 : argmin;
   if (name.compare(0, 3, "ud_") == 0) {
     const auto &first = t.pts.front();
-    if (!nav.relativeHeightValid || std::abs(nav.relativeHeight - first.relH) > 1.0 ||
+    if ((!rtkNative && !nav.relativeHeightValid) || std::abs(rtkNative ? nav.frame.altitude-first.absoluteHeight:nav.relativeHeight-first.relH) > 1.0 ||
         HorizontalDistance(cur.latitude, cur.longitude, first.lat, first.lon) > 1.0) {
       if (errToken) *errToken = "formation_start_changed";
       return -10;

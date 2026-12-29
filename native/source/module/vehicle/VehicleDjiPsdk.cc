@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include "VehicleDjiPsdk.h"
 #include "GroundTakeoffTracker.h"
@@ -12,6 +13,8 @@
 #include <mutex>
 #include <atomic>
 #include <thread>
+#include <cstdarg>
+#include <cstdio>
 
 #include "MaicroLogger.inl"
 #include "conf/ConfM3Gimbal.h"
@@ -21,6 +24,7 @@
 #include "dji_fc_subscription.h"
 #include "dji_gimbal_manager.h"
 #include "dji_liveview.h"
+#include "dji_perception.h"
 #include "dji_high_speed_data_channel.h"
 #include "dji_psdk/dji_psdk_api.h"
 
@@ -54,6 +58,27 @@ TelemetrySlot<T_DjiFcSubscriptionAltitudeFused> slotAltitude;
 TelemetrySlot<T_DjiFcSubscriptionQuaternion> slotAttitude;
 TelemetrySlot<T_DjiFcSubscriptionRtkPositionInfo> slotRtkSolution;
 TelemetrySlot<T_DjiFcSubscriptionRtkPosition> slotFleetRtkPosition;
+// RTK_POSITION_INFO 话题偶发垃圾字节(外场实测 sol=192/26/139/246 等非法值, 伴随 fixed=0),
+// 直接透传会让 App/网页 RTK 指示在黄绿之间狂跳。只放行协议合法解值;
+// 非法帧在 2s 内保持上一合法值去抖, 超时归 0(无解), 避免瞬时垃圾造成指示跳变。
+// telemetryMutex 由调用方持有(ReadTelemetry/QueryRtkSolution)。
+bool RtkSolutionLegal(uint8_t value) {
+  return value == 0 || value == 1 || value == 2 || value == 4 || value == 5 ||
+         value == 16 || value == 34 || value == 50;
+}
+uint8_t lastLegalRtkSolution = 0;
+TelemetryClock::time_point lastLegalRtkAt{};
+uint8_t SanitizeRtkSolution(uint8_t value, TelemetryClock::time_point now) {
+  if (RtkSolutionLegal(value)) {
+    lastLegalRtkSolution = value;
+    lastLegalRtkAt = now;
+    return value;
+  }
+  if (lastLegalRtkAt != TelemetryClock::time_point{} &&
+      now - lastLegalRtkAt <= std::chrono::milliseconds(2000))
+    return lastLegalRtkSolution;
+  return 0;
+}
 TelemetrySlot<T_DjiFcSubscriptionGimbalAngles> slotTrackGimbalAngles;
 // Optional, observational only: unsupported diagnostics never alter flight admission.
 TelemetrySlot<T_DjiFcSubscriptionControlDevice> slotDiagControl;
@@ -92,12 +117,230 @@ bool StoreTelemetrySlot(TelemetrySlot<T> &slot, const uint8_t *data, uint16_t by
   return true;
 }
 
+// ---- 数据录制钩子(RecorderService) ----
+// 录制关闭时 recordSink 为空, 回调只多一次原子读, 热路径语义不变。
+// 行格式统一: pc_ms,pc_us,wall_us,<通道字段...>
+//   pc_ms/pc_us = PSDK 飞控时钟(跨通道对齐主键);
+//   wall_us     = 本机单调钟微秒(采样时刻, 供外推 GPS 周/外接雷达对齐)。
+std::atomic<VehicleBase::RecordLineFn> recordSink{nullptr};
+std::atomic<void *> recordCtx{nullptr};
+
+int64_t RecordWallUs() {
+  return std::chrono::duration_cast<std::chrono::microseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+// 通道编号与 record/RecorderService.h 的 RecChannel 一一对应。
+enum {
+  kRecImu = 0, kRecQuat, kRecGimbal, kRecPos,
+  kRecRtkPos, kRecRtkInfo, kRecGps, kRecFrames, kRecChCount
+};
+
+void EmitRecordLine(int channel, const char *line) {
+  auto fn = recordSink.load(std::memory_order_relaxed);
+  if (fn) fn(recordCtx.load(std::memory_order_relaxed), channel, line);
+}
+
+void RecordFormatted(int channel, const T_DjiDataTimestamp *ts, int64_t wallUs,
+                     const char *fmt, ...) {
+  // 通用前缀 + 通道字段一次成型, 避免两次 fputs。
+  char prefix[64];
+  snprintf(prefix, sizeof(prefix), "%u,%u,%lld,", ts->millisecond,
+           ts->microsecond, (long long)wallUs);
+  char body[320];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(body, sizeof(body), fmt, ap);
+  va_end(ap);
+  char line[400];
+  snprintf(line, sizeof(line), "%s%s\n", prefix, body);
+  EmitRecordLine(channel, line);
+}
+
 template <class T, TelemetrySlot<T> *Slot>
 T_DjiReturnCode OnTelemetryTopic(const uint8_t *data, uint16_t bytes,
                              const T_DjiDataTimestamp *timestamp) {
   std::lock_guard<std::mutex> lock(telemetryMutex);
   StoreTelemetrySlot(*Slot, data, bytes, timestamp);
   ObserveGroundPosition();
+  return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+}
+
+// 录制版回调: 先按原语义存槽, 再把同一样本格式化成 CSV 行落盘。
+// 存槽失败(重复帧/字节不足)时不落盘, 保证文件与遥测槽一致。
+template <class T, TelemetrySlot<T> *Slot, int Channel,
+          void (*Fmt)(const T &, const T_DjiDataTimestamp *, int64_t)>
+T_DjiReturnCode OnRecordedTopic(const uint8_t *data, uint16_t bytes,
+                                const T_DjiDataTimestamp *timestamp) {
+  const int64_t wallUs = RecordWallUs();
+  bool stored = false;
+  {
+    std::lock_guard<std::mutex> lock(telemetryMutex);
+    stored = StoreTelemetrySlot(*Slot, data, bytes, timestamp);
+    ObserveGroundPosition();
+  }
+  if (stored && recordSink.load(std::memory_order_relaxed) && data &&
+      timestamp && bytes >= sizeof(T)) {
+    T v{};
+    memcpy(&v, data, sizeof(T));
+    Fmt(v, timestamp, wallUs);
+  }
+  return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+}
+
+void FmtQuat(const T_DjiFcSubscriptionQuaternion &v,
+             const T_DjiDataTimestamp *ts, int64_t wall) {
+  RecordFormatted(kRecQuat, ts, wall, "%.6f,%.6f,%.6f,%.6f", v.q0, v.q1,
+                  v.q2, v.q3);
+}
+void FmtGimbal(const T_DjiFcSubscriptionGimbalAngles &v,
+               const T_DjiDataTimestamp *ts, int64_t wall) {
+  RecordFormatted(kRecGimbal, ts, wall, "%.4f,%.4f,%.4f", v.x, v.y, v.z);
+}
+void FmtPos(const T_DjiFcSubscriptionPositionFused &v,
+            const T_DjiDataTimestamp *ts, int64_t wall) {
+  // 融合位置原始单位是弧度, 落盘统一转成度, 与 RTK 通道一致。
+  RecordFormatted(kRecPos, ts, wall, "%.9f,%.9f,%.3f,%u",
+                  v.longitude * 180.0 / M_PI, v.latitude * 180.0 / M_PI,
+                  v.altitude, (unsigned)v.visibleSatelliteNumber);
+}
+void FmtRtkPos(const T_DjiFcSubscriptionRtkPosition &v,
+               const T_DjiDataTimestamp *ts, int64_t wall) {
+  RecordFormatted(kRecRtkPos, ts, wall, "%.9f,%.9f,%.3f", v.longitude,
+                  v.latitude, v.hfsl);
+}
+void FmtRtkInfo(const T_DjiFcSubscriptionRtkPositionInfo &v,
+                const T_DjiDataTimestamp *ts, int64_t wall) {
+  // 原始解值照录(不去抖): 重建后处理需要真实观测, 去抖只用于 UI 指示。
+  RecordFormatted(kRecRtkInfo, ts, wall, "%u", (unsigned)v);
+}
+void FmtGps(const T_DjiFcSubscriptionGpsDetails &v,
+            const T_DjiDataTimestamp *ts, int64_t wall) {
+  RecordFormatted(kRecGps, ts, wall, "%.2f,%.2f,%.0f,%.1f,%.1f,%.1f,%u,%u,%u",
+                  v.hdop, v.pdop, v.fixState, v.vacc, v.hacc, v.sacc,
+                  (unsigned)v.gpsSatelliteNumberUsed,
+                  (unsigned)v.glonassSatelliteNumberUsed,
+                  (unsigned)v.totalSatelliteNumberUsed);
+}
+
+// GPS_DETAILS 独立回调: 不进遥测槽(飞控不消费), 只落盘。
+T_DjiReturnCode OnGpsDetailsTopic(const uint8_t *data, uint16_t bytes,
+                                  const T_DjiDataTimestamp *timestamp) {
+  if (!recordSink.load(std::memory_order_relaxed) || !data || !timestamp ||
+      bytes < sizeof(T_DjiFcSubscriptionGpsDetails))
+    return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  T_DjiFcSubscriptionGpsDetails v{};
+  memcpy(&v, data, sizeof(v));
+  FmtGps(v, timestamp, RecordWallUs());
+  return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+}
+
+// HARD_SYNC 独立回调: 不进遥测槽(飞控决策不消费它), 只落盘。
+// ts.time2p5ms*2.5ms + time1ns 即 400Hz 硬件同步脉冲时标, 供外接雷达对齐。
+T_DjiReturnCode OnHardSyncTopic(const uint8_t *data, uint16_t bytes,
+                                const T_DjiDataTimestamp *timestamp) {
+  if (!recordSink.load(std::memory_order_relaxed) || !data || !timestamp ||
+      bytes < sizeof(T_DjiFcSubscriptionHardSync))
+    return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  T_DjiFcSubscriptionHardSync v{};
+  memcpy(&v, data, sizeof(v));
+  const int64_t wallUs = RecordWallUs();
+  RecordFormatted(kRecImu, timestamp, wallUs,
+                  "%u,%u,%u,%u,%u,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
+                  "%.6f,%.6f",
+                  (unsigned)v.ts.time2p5ms, (unsigned)v.ts.time1ns,
+                  (unsigned)v.ts.resetTime2p5ms, (unsigned)v.ts.index,
+                  (unsigned)v.ts.flag, v.q.q0, v.q.q1, v.q.q2, v.q.q3, v.a.x,
+                  v.a.y, v.a.z, v.w.x, v.w.y, v.w.z);
+  return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+}
+
+// ---- M400 IMU 替代通道 ----
+// M400 固件不提供 HARD_SYNC(订阅返回 0xE0=UNSUPPORTED_COMMAND, 官方数据订阅
+// 表 M400 列为不支持)。改用 ACCELERATION_RAW + ANGULAR_RATE_RAW(各最大50Hz,
+// IMU 中心机体系 FRD, 单位 m/s^2 与 rad/s), 两话题同频同拍, 按 PSDK 时间戳
+// 配对后合成一行 IMU。姿态四元数复用既有 QUATERNION 50Hz 订阅的最新样本
+// (slotAttitude, 同为机体系 NED), 与两路 raw 同拍。
+// 行格式(与 HARD_SYNC 行区分: 首字段 -1 表示无硬件同步时标):
+//   pc_ms,pc_us,wall_us,-1,0,0,0,0,q0,q1,q2,q3,ax_g,ay_g,az_g,gx,gy,gz
+// ax_g = 原始加速度 / 9.80665, 与 HARD_SYNC 行同单位, 下游 bag 换算逻辑复用。
+namespace {
+std::mutex imuRawMutex;
+bool imuRawAccelValid = false, imuRawGyroValid = false;
+uint32_t imuRawAccelMs = 0, imuRawAccelUs = 0;
+uint32_t imuRawGyroMs = 0, imuRawGyroUs = 0;
+T_DjiVector3f imuRawAccel{}, imuRawGyro{};
+uint64_t imuRawAccelCount = 0, imuRawGyroCount = 0, imuRawPairedCount = 0;
+
+// M400 回调时间戳是 PSDK 本地时间(各话题独立打戳, 非飞控同拍时钟),
+// 两路同拍时间戳不会完全相等: 按半周期(10ms)容差配对, 取较晚样本时标。
+// 超差视为不同拍, 保留缓存等下一样本覆盖。
+void EmitImuRawIfPairedLocked() {
+  if (!imuRawAccelValid || !imuRawGyroValid) return;
+  const int64_t aUs = (int64_t)imuRawAccelMs * 1000 + imuRawAccelUs;
+  const int64_t gUs = (int64_t)imuRawGyroMs * 1000 + imuRawGyroUs;
+  const int64_t d = aUs - gUs;
+  if (d > 10000 || d < -10000) return;
+  if (!recordSink.load(std::memory_order_relaxed)) return;
+  T_DjiDataTimestamp ts{};
+  if (aUs >= gUs) {
+    ts.millisecond = imuRawAccelMs;
+    ts.microsecond = imuRawAccelUs;
+  } else {
+    ts.millisecond = imuRawGyroMs;
+    ts.microsecond = imuRawGyroUs;
+  }
+  float q0 = 1.f, q1 = 0.f, q2 = 0.f, q3 = 0.f;
+  {
+    std::lock_guard<std::mutex> lock(telemetryMutex);
+    if (slotAttitude.received != TelemetryClock::time_point{}) {
+      q0 = slotAttitude.data.q0; q1 = slotAttitude.data.q1;
+      q2 = slotAttitude.data.q2; q3 = slotAttitude.data.q3;
+    }
+  }
+  const double g = 9.80665;
+  RecordFormatted(kRecImu, &ts, RecordWallUs(),
+                  "-1,0,0,0,0,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
+                  "%.6f",
+                  q0, q1, q2, q3, imuRawAccel.x / g, imuRawAccel.y / g,
+                  imuRawAccel.z / g, imuRawGyro.x, imuRawGyro.y, imuRawGyro.z);
+  ++imuRawPairedCount;
+  imuRawAccelValid = imuRawGyroValid = false;
+}
+}  // namespace
+
+T_DjiReturnCode OnImuRawAccelTopic(const uint8_t *data, uint16_t bytes,
+                                   const T_DjiDataTimestamp *timestamp) {
+  if (!recordSink.load(std::memory_order_relaxed) || !data || !timestamp ||
+      bytes < sizeof(T_DjiFcSubscriptionAccelerationRaw))
+    return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  T_DjiFcSubscriptionAccelerationRaw v{};
+  memcpy(&v, data, sizeof(v));
+  std::lock_guard<std::mutex> lock(imuRawMutex);
+  imuRawAccel = v;
+  imuRawAccelMs = timestamp->millisecond;
+  imuRawAccelUs = timestamp->microsecond;
+  imuRawAccelValid = true;
+  ++imuRawAccelCount;
+  EmitImuRawIfPairedLocked();
+  return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+}
+
+T_DjiReturnCode OnImuRawGyroTopic(const uint8_t *data, uint16_t bytes,
+                                  const T_DjiDataTimestamp *timestamp) {
+  if (!recordSink.load(std::memory_order_relaxed) || !data || !timestamp ||
+      bytes < sizeof(T_DjiFcSubscriptionAngularRateRaw))
+    return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
+  T_DjiFcSubscriptionAngularRateRaw v{};
+  memcpy(&v, data, sizeof(v));
+  std::lock_guard<std::mutex> lock(imuRawMutex);
+  imuRawGyro = v;
+  imuRawGyroMs = timestamp->millisecond;
+  imuRawGyroUs = timestamp->microsecond;
+  imuRawGyroValid = true;
+  ++imuRawGyroCount;
+  EmitImuRawIfPairedLocked();
   return DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS;
 }
 
@@ -700,6 +943,8 @@ bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
   const auto now = TelemetryClock::now();
   const bool complete=slotFlightStatus.Fresh(now) && slotDisplayMode.Fresh(now) &&
       slotPosition.Fresh(now) && slotAltitude.Fresh(now) && slotAttitude.Fresh(now);
+  out.flightStatusFresh=slotFlightStatus.Fresh(now);
+  out.displayModeFresh=slotDisplayMode.Fresh(now);
   out.positionAgeMs=slotPosition.AgeMs(now);
   out.attitudeAgeMs=slotAttitude.AgeMs(now);
   out.rtkAgeMs=slotRtkSolution.AgeMs(now);
@@ -725,12 +970,18 @@ bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
   out.position = {RAD2DEG(pos.longitude), RAD2DEG(pos.latitude), pos.altitude,
                   pos.visibleSatelliteNumber};
   out.altitude = slotAltitude.data;
+  out.seaLevelAltitudeAgeMs = slotAltitude.AgeMs(now);
+  out.seaLevelAltitudeFresh = slotAltitude.Fresh(now) && std::isfinite(out.altitude);
+  out.gimbalAgeMs=slotTrackGimbalAngles.AgeMs(now);
+  out.gimbalPitch=slotTrackGimbalAngles.data.x;out.gimbalRoll=slotTrackGimbalAngles.data.y;out.gimbalYaw=slotTrackGimbalAngles.data.z;
+  out.gimbalValid=slotTrackGimbalAngles.Fresh(now)&&std::isfinite(out.gimbalPitch)&&std::isfinite(out.gimbalRoll)&&std::isfinite(out.gimbalYaw);
   out.landingCount = landingCount;
   out.rtkSolutionFresh = slotRtkSolution.Fresh(now);
-  out.rtkSolution = slotRtkSolution.data;
+  out.rtkSolution = SanitizeRtkSolution(slotRtkSolution.data, now);
   out.rtkPositionAgeMs = slotFleetRtkPosition.AgeMs(now);
   const auto raw = slotFleetRtkPosition.data;
-  out.rtkPositionFresh = out.rtkSolutionFresh && out.rtkSolution == 50 &&
+  // 浮点解(34)也提供可用RTK修正位置(分米级); 固定解(50)厘米级。编队闸门据此放行浮点。
+  out.rtkPositionFresh = out.rtkSolutionFresh &&
       slotFleetRtkPosition.Fresh(now) &&
       std::isfinite(raw.latitude) && std::abs(raw.latitude) <= 90 &&
       std::isfinite(raw.longitude) && std::abs(raw.longitude) <= 180 &&
@@ -738,6 +989,15 @@ bool VehicleDjiPsdk::ReadTelemetry(VehicleTelemetry &out) {
       std::isfinite(raw.hfsl);
   if (out.rtkPositionFresh)
     out.rtkPosition = {raw.longitude, raw.latitude, raw.hfsl, 0};
+  const char *simNav=std::getenv("M3_RTK_SIM_NAV");
+  out.rtkSimulatorNavigation=simNav && std::string(simNav)=="1";
+  if(out.rtkSimulatorNavigation) {
+    out.rtkPosition=out.position;out.rtkPosition.altitude=out.altitude;
+    out.rtkPositionAgeMs=std::max(out.positionAgeMs,out.seaLevelAltitudeAgeMs);
+    out.rtkPositionFresh=slotPosition.Fresh(now) && out.seaLevelAltitudeFresh && out.rtkSolutionFresh &&
+      std::isfinite(out.position.latitude) && std::isfinite(out.position.longitude) &&
+      (std::abs(out.position.latitude)>1e-6 || std::abs(out.position.longitude)>1e-6);
+  }
   const auto velocity=slotDiagVelocity.data;
   out.velocityFresh=slotDiagVelocity.Fresh(now) && velocity.health &&
     std::isfinite(velocity.data.x) && std::isfinite(velocity.data.y) && std::isfinite(velocity.data.z);
@@ -764,7 +1024,8 @@ int64_t VehicleDjiPsdk::QueryRtkSolution(uint8_t &solution) {
   if (GetTopicValue(DJI_FC_SUBSCRIPTION_TOPIC_RTK_POSITION_INFO, info)) {
     return -1;
   }
-  solution = info;
+  std::lock_guard<std::mutex> lock(telemetryMutex);
+  solution = SanitizeRtkSolution(info, TelemetryClock::now());
   return 0;
 }
 
@@ -966,7 +1227,8 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "height fusion", true},
       {DJI_FC_SUBSCRIPTION_TOPIC_POSITION_FUSED,
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "position fused", true,
-       OnTelemetryTopic<T_DjiFcSubscriptionPositionFused, &slotPosition>},
+       OnRecordedTopic<T_DjiFcSubscriptionPositionFused, &slotPosition,
+                       kRecPos, FmtPos>},
       {DJI_FC_SUBSCRIPTION_TOPIC_ALTITUDE_FUSED,
        DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ, "altitude fused", true,
        OnTelemetryTopic<T_DjiFcSubscriptionAltitudeFused, &slotAltitude>},
@@ -980,15 +1242,22 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
          mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO2 &&
          mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO3 &&
          mainCameraMountPos_!=MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO4)) ?
-         OnTelemetryTopic<T_DjiFcSubscriptionGimbalAngles, &slotTrackGimbalAngles> : nullptr},
+         OnRecordedTopic<T_DjiFcSubscriptionGimbalAngles,
+                         &slotTrackGimbalAngles, kRecGimbal, FmtGimbal> : nullptr},
       // 机头航向(四元数), 方向平移按键计算目标点用; 订阅失败时按键会提示重试
       {DJI_FC_SUBSCRIPTION_TOPIC_QUATERNION, DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
        "quaternion", false,
-       OnTelemetryTopic<T_DjiFcSubscriptionQuaternion, &slotAttitude>},
+       OnRecordedTopic<T_DjiFcSubscriptionQuaternion, &slotAttitude, kRecQuat,
+                       FmtQuat>},
       // RTK 定位解状态, RTK返航按键校验用; 无RTK的机型订阅失败不影响其他功能
       {DJI_FC_SUBSCRIPTION_TOPIC_RTK_POSITION_INFO,
        DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ, "rtk position info", false,
-       OnTelemetryTopic<T_DjiFcSubscriptionRtkPositionInfo, &slotRtkSolution>},
+       OnRecordedTopic<T_DjiFcSubscriptionRtkPositionInfo, &slotRtkSolution,
+                       kRecRtkInfo, FmtRtkInfo>},
+      // GPS 详情仅供录制(GPS 周/质量), 不影响飞控; 机型不支持时忽略。
+      {DJI_FC_SUBSCRIPTION_TOPIC_GPS_DETAILS,
+       DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ, "gps details (record)", false,
+       OnGpsDetailsTopic},
       // FLEET_FUSED_NAV_V2: fleet navigation shares POSITION_FUSED with PREPARE.
       // Do not add the R7 raw RTK_POSITION subscription back into this group.
       {DJI_FC_SUBSCRIPTION_TOPIC_CONTROL_DEVICE,DJI_DATA_SUBSCRIPTION_TOPIC_10_HZ,"diagnostic control device",false,
@@ -1014,7 +1283,8 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
     else if (mainCameraMountPos_==MAICRO_MOUNT_POSITION_PAYLOAD_PORT_NO4)
       topic=DJI_FC_SUBSCRIPTION_TOPIC_GIMBAL_ANGLES_ON_POS_NO4;
     const auto code=DjiFcSubscription_SubscribeTopic(topic,DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ,
-      OnTelemetryTopic<T_DjiFcSubscriptionGimbalAngles, &slotTrackGimbalAngles>);
+      OnRecordedTopic<T_DjiFcSubscriptionGimbalAngles, &slotTrackGimbalAngles,
+                      kRecGimbal, FmtGimbal>);
     MAICRO_INFO("TRACK_PHOTO_RETURN_V1 port gimbal subscription mount=%d result=0x%llX",(int)mainCameraMountPos_,(unsigned long long)code);
   }
   for (auto &t : topics) {
@@ -1042,12 +1312,165 @@ int64_t VehicleDjiPsdk::InitVehicleSubscription(void) {
   // without this optional feed cannot provide a common fleet altitude.
   const auto rtkPositionCode = DjiFcSubscription_SubscribeTopic(
       DJI_FC_SUBSCRIPTION_TOPIC_RTK_POSITION, DJI_DATA_SUBSCRIPTION_TOPIC_5_HZ,
-      OnTelemetryTopic<T_DjiFcSubscriptionRtkPosition, &slotFleetRtkPosition>);
+      OnRecordedTopic<T_DjiFcSubscriptionRtkPosition, &slotFleetRtkPosition,
+                      kRecRtkPos, FmtRtkPos>);
   if (rtkPositionCode != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
     MAICRO_WARN("Fleet RTK height subscription unavailable: 0x%llX",
                 (unsigned long long)rtkPositionCode);
   }
   return ret;
+}
+
+// ---- 录制启停(RecorderService 经 App REC,START/STOP 触发) ----
+// HARD_SYNC 400Hz 是录制期临时订阅: 不录时不占带宽; 机型不支持只丢 IMU 通道,
+// 其余通道(姿态/位置/RTK/云台)沿用既有订阅照常落盘。
+int64_t VehicleDjiPsdk::StartRecordTap(RecordLineFn sink, void *ctx) {
+  if (!sink) return -1;
+  if (recordSink.load(std::memory_order_relaxed)) return 0; // 已在录制
+  recordCtx.store(ctx, std::memory_order_relaxed);
+  recordSink.store(sink, std::memory_order_relaxed);
+  const auto rc = DjiFcSubscription_SubscribeTopic(
+      DJI_FC_SUBSCRIPTION_TOPIC_HARD_SYNC, DJI_DATA_SUBSCRIPTION_TOPIC_400_HZ,
+      OnHardSyncTopic);
+  if (rc == DJI_ERROR_SUBSCRIPTION_MODULE_CODE_TOPIC_DUPLICATE) {
+    MAICRO_WARN("REC hard sync already subscribed, reuse");
+    hardSyncSubscribed_ = false; // 非本实例持有, Stop 不退订
+    MAICRO_INFO("REC tap started (hard sync 400Hz reused)");
+    return 0;
+  }
+  if (rc == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    hardSyncSubscribed_ = true;
+    MAICRO_INFO("REC tap started (hard sync 400Hz ok)");
+    return 0;
+  }
+  // M400 等机型不支持 HARD_SYNC(0xE0): 降级订阅原始加速度+角速度(各50Hz),
+  // 按时间戳配对合成 IMU 行; 两路都失败才真正丢 IMU 通道。
+  MAICRO_WARN("REC hard sync subscribe failed 0x%llX, fallback to raw "
+              "accel+gyro 50Hz", (unsigned long long)rc);
+  hardSyncSubscribed_ = false;
+  {
+    std::lock_guard<std::mutex> lock(imuRawMutex);
+    imuRawAccelValid = imuRawGyroValid = false;
+    imuRawAccelCount = imuRawGyroCount = imuRawPairedCount = 0;
+  }
+  const auto ra = DjiFcSubscription_SubscribeTopic(
+      DJI_FC_SUBSCRIPTION_TOPIC_ACCELERATION_RAW,
+      DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, OnImuRawAccelTopic);
+  if (ra == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS ||
+      ra == DJI_ERROR_SUBSCRIPTION_MODULE_CODE_TOPIC_DUPLICATE) {
+    imuRawAccelSubscribed_ =
+        (ra == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS);
+  } else {
+    MAICRO_WARN("REC raw accel subscribe failed 0x%llX",
+                (unsigned long long)ra);
+  }
+  const auto rg = DjiFcSubscription_SubscribeTopic(
+      DJI_FC_SUBSCRIPTION_TOPIC_ANGULAR_RATE_RAW,
+      DJI_DATA_SUBSCRIPTION_TOPIC_50_HZ, OnImuRawGyroTopic);
+  if (rg == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS ||
+      rg == DJI_ERROR_SUBSCRIPTION_MODULE_CODE_TOPIC_DUPLICATE) {
+    imuRawGyroSubscribed_ =
+        (rg == DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS);
+  } else {
+    MAICRO_WARN("REC raw gyro subscribe failed 0x%llX",
+                (unsigned long long)rg);
+  }
+  if (!imuRawAccelSubscribed_ && !imuRawGyroSubscribed_) {
+    MAICRO_WARN("REC imu channel disabled (hard sync and raw both "
+                "unavailable), other channels still record");
+  } else {
+    MAICRO_INFO("REC tap started (raw accel+gyro 50Hz fallback)");
+  }
+  return 0; // 降级: 其余通道始终可用
+}
+
+void VehicleDjiPsdk::StopRecordTap() {
+  recordSink.store(nullptr, std::memory_order_relaxed);
+  recordCtx.store(nullptr, std::memory_order_relaxed);
+  if (hardSyncSubscribed_) {
+    const auto rc =
+        DjiFcSubscription_UnSubscribeTopic(DJI_FC_SUBSCRIPTION_TOPIC_HARD_SYNC);
+    if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+      MAICRO_WARN("REC hard sync unsubscribe rc=0x%llX",
+                  (unsigned long long)rc);
+    hardSyncSubscribed_ = false;
+  }
+  if (imuRawAccelSubscribed_) {
+    const auto rc = DjiFcSubscription_UnSubscribeTopic(
+        DJI_FC_SUBSCRIPTION_TOPIC_ACCELERATION_RAW);
+    if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+      MAICRO_WARN("REC raw accel unsubscribe rc=0x%llX",
+                  (unsigned long long)rc);
+    imuRawAccelSubscribed_ = false;
+  }
+  if (imuRawGyroSubscribed_) {
+    const auto rc = DjiFcSubscription_UnSubscribeTopic(
+        DJI_FC_SUBSCRIPTION_TOPIC_ANGULAR_RATE_RAW);
+    if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+      MAICRO_WARN("REC raw gyro unsubscribe rc=0x%llX",
+                  (unsigned long long)rc);
+    imuRawGyroSubscribed_ = false;
+  }
+  {
+    std::lock_guard<std::mutex> lock(imuRawMutex);
+    imuRawAccelValid = imuRawGyroValid = false;
+    MAICRO_INFO("REC imu raw stats: accel=%llu gyro=%llu paired=%llu",
+                (unsigned long long)imuRawAccelCount,
+                (unsigned long long)imuRawGyroCount,
+                (unsigned long long)imuRawPairedCount);
+    imuRawAccelCount = imuRawGyroCount = imuRawPairedCount = 0;
+  }
+  MAICRO_INFO("REC tap stopped");
+}
+
+// ---- 原始雷达点云录制(M400 机身激光雷达, Perception 模块) ----
+// 回调运行在 PSDK 感知线程: 只转发解码帧, 不做解析/IO(解析与落盘在
+// RecorderService, 与其余通道同一把 recMtx)。机型不支持时订阅失败即降级,
+// 其余通道照常录制。
+namespace {
+std::atomic<VehicleBase::RecordLidarFn> lidarSink{nullptr};
+std::atomic<void *> lidarCtx{nullptr};
+
+void OnLidarDataTopic(uint8_t *buf, uint32_t len) {
+  auto sink = lidarSink.load(std::memory_order_relaxed);
+  if (!sink || !buf || len < sizeof(T_DjiLidarFrame)) return;
+  sink(lidarCtx.load(std::memory_order_relaxed), buf, len, RecordWallUs());
+}
+}  // namespace
+
+int64_t VehicleDjiPsdk::StartLidarTap(RecordLidarFn sink, void *ctx) {
+  if (!sink) return -1;
+  if (lidarSubscribed_) return 0;
+  lidarCtx.store(ctx, std::memory_order_relaxed);
+  lidarSink.store(sink, std::memory_order_relaxed);
+  // Perception 模块要求先 Init(须在 DjiCore_Init 之后, 此处必然满足)。
+  const auto ic = DjiPerception_Init();
+  if (ic != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+    MAICRO_WARN("REC perception init rc=0x%llX (try subscribe anyway)",
+                (unsigned long long)ic);
+  const auto rc = DjiPerception_SubscribeLidarData(OnLidarDataTopic);
+  if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS) {
+    MAICRO_WARN("REC lidar subscribe failed 0x%llX (lidar channel disabled, "
+                "other channels still record)", (unsigned long long)rc);
+    lidarSink.store(nullptr, std::memory_order_relaxed);
+    lidarCtx.store(nullptr, std::memory_order_relaxed);
+    return (int64_t)rc;
+  }
+  lidarSubscribed_ = true;
+  MAICRO_INFO("REC lidar tap started (perception raw point cloud)");
+  return 0;
+}
+
+void VehicleDjiPsdk::StopLidarTap() {
+  lidarSink.store(nullptr, std::memory_order_relaxed);
+  lidarCtx.store(nullptr, std::memory_order_relaxed);
+  if (lidarSubscribed_) {
+    const auto rc = DjiPerception_UnsubscribeLidarData();
+    if (rc != DJI_ERROR_SYSTEM_MODULE_CODE_SUCCESS)
+      MAICRO_WARN("REC lidar unsubscribe rc=0x%llX", (unsigned long long)rc);
+    lidarSubscribed_ = false;
+  }
+  MAICRO_INFO("REC lidar tap stopped");
 }
 
 /*******************************************************

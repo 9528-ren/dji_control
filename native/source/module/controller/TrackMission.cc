@@ -1,4 +1,5 @@
 #include "TrackMission.h"
+#include "MotionSequence.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -73,14 +74,19 @@ TrackMissionStatus TrackMission::Status() {
 }
 const char *TrackMission::Sample(VehicleTelemetry &sample) {
   if (Cancelled()) return "interrupted";
-  if (!ctx_->Vehicle()->ReadTelemetry(sample) || !std::isfinite(sample.position.latitude) ||
-      !std::isfinite(sample.position.longitude) || !std::isfinite(sample.position.altitude) ||
-      !ctx_->IsPositionSane(sample.position) ||
+  const bool fresh=appReported_ ? ctx_->Vehicle()->ReadAppTelemetry(sample):(rtkNative_ ? ctx_->Vehicle()->ReadRtkTelemetry(sample):ctx_->Vehicle()->ReadTelemetry(sample));
+  if(rtkNative_) {
+    if(!fresh)return "rtk_absolute_unavailable";
+    if(!appReported_ && sample.rtkSimulatorNavigation!=rtkSimulator_)return "navigation_source_mismatch";
+    sample.position=sample.rtkPosition;sample.altitude=sample.rtkPosition.altitude;
+  }
+  if (!fresh || !std::isfinite(sample.position.latitude) ||
+      !std::isfinite(sample.position.longitude) ||
+      (!rtkNative_ && !ctx_->IsPositionSane(sample.position)) ||
       !std::isfinite(sample.altitude) || !std::isfinite(sample.yawDeg)) return "telemetry";
-  if (!conf_.simMode && requireTrackFix_ && (!TrackRtkUsable(sample) || (requireFleetHeight_ && sample.rtkSolution != 50)))
-    return "rtk_not_float_or_fixed";
-  if (!conf_.simMode && requireFleetHeight_ && !sample.rtkPositionFresh)
-    return "rtk_height_unavailable";
+  // Route execution requires fresh RTK status, without requiring a particular solution.
+  if (!conf_.simMode && requireTrackFix_ && !TrackRtkStatusConnected(sample))
+    return "rtk_status_unavailable";
   if (sample.status!=MAICRO_FLIGHT_STATUS_IN_AIR || sample.landingCount!=landings_) return "landed";
   if (acquired_ && ctx_->Vehicle()->ControlLossCount()!=loss_) return "authority";
   std::string phase;int target;
@@ -89,7 +95,7 @@ const char *TrackMission::Sample(VehicleTelemetry &sample) {
   return nullptr;
 }
 const char *TrackMission::Move(const S_MaicroPosition &target, double altitude,
-                              float speed, bool photograph) {
+                              float speed, bool photograph, bool holdHeading, float heading) {
   VehicleTelemetry first{};
   if (const char *err=Sample(first)) return err;
   double n,e; Offset(first.position,target,n,e);
@@ -107,7 +113,7 @@ const char *TrackMission::Move(const S_MaicroPosition &target, double altitude,
     Offset(now.position,target,n,e);
     const double z=altitude-now.altitude,horizontal=std::hypot(n,e);
     const double horizontalTolerance=settings_.HorizontalTolerance(now);
-    float relative=0;const bool heightValid=ctx_->Vehicle()->QueryDroneRelativeHeight(relative)==0;
+    float relative=0;const bool heightValid=!rtkNative_ && ctx_->Vehicle()->QueryDroneRelativeHeight(relative)==0;
     {std::lock_guard<std::mutex> lock(mutex_);
       status_.targetValid=true;status_.targetLat=target.latitude;status_.targetLon=target.longitude;
       status_.distance=horizontal;status_.heightError=z;
@@ -120,7 +126,8 @@ const char *TrackMission::Move(const S_MaicroPosition &target, double altitude,
       settled={};
       if(horizontal>horizontalTolerance) {
         if(horizontal>std::max(1.0,2*horizontalTolerance))bearing=std::atan2(e,n)/kRad;
-        const double yawError=horizontalLeg ? std::remainder(bearing-now.yawDeg,360.0):0;
+        const double yawError=holdHeading ? MotionHeadingError(heading,now.yawDeg) :
+            (horizontalLeg ? std::remainder(bearing-now.yawDeg,360.0):0);
         v.yaw=std::max(-25.0,std::min(25.0,yawError*0.8));
         if(std::abs(yawError)<=10.0) {
           const double scale=std::min(0.7,static_cast<double>(speed)/horizontal);
@@ -132,7 +139,7 @@ const char *TrackMission::Move(const S_MaicroPosition &target, double altitude,
     }
     if (Cancelled()) return "interrupted";
     if (ctx_->Vehicle()->FeedVelocity(v,ScriptVelocityLimits())) return "joystick";
-    if (settled!=Clock::time_point{} && Clock::now()-settled>=std::chrono::milliseconds(photograph ? std::max(1000u,conf_.settleMs):conf_.settleMs)) return nullptr;
+    if (settled!=Clock::time_point{} && Clock::now()-settled>=std::chrono::milliseconds(photograph ? std::max(1000u,conf_.settleMs):(holdHeading ? 150u : conf_.settleMs))) return nullptr;
     if (Clock::now()-progress>=std::chrono::seconds(1)) {
       auto s=Status(); Publish(s.state.c_str(),s.detail.c_str()); progress=Clock::now();
     }
@@ -142,8 +149,27 @@ const char *TrackMission::Move(const S_MaicroPosition &target, double altitude,
 }
 const char *TrackMission::PlayGimbal(const S_TrackPoint &wp) {
   auto *v=ctx_->Vehicle();const auto mount=v->QueryGimbalMountPos();
+  const bool strict=wp.gYawAct||wp.gRollAct;
+  auto read=[&](S_MaicroGimbalAngles &angles){return strict?v->QueryTrackGimbalAngles(angles):v->QueryGimbalAngles(angles);};
   S_MaicroGimbalAngles now{};
-  if (v->QueryGimbalAngles(now)) return nullptr;  // 读不到角度就跳过回放, 不中止
+  if (read(now)) return strict?"gimbal_telemetry":nullptr;  // 读不到角度就跳过回放, 不中止
+  if(strict) {
+    const auto limit=Clock::now()+std::chrono::milliseconds(std::max(8000u,conf_.gimbalSettleMs));
+    auto next=Clock::time_point{};
+    while(Clock::now()<limit){
+      if(const char *err=HoldWait(100))return err;
+      if(read(now))return "gimbal_telemetry";
+      const float pitch=wp.gPitch-now.pitch,roll=wp.gRollAct?wp.gRoll-now.roll:0;
+      const float yaw=wp.gYawAct?std::remainder(wp.gYaw-now.yaw,360.0f):0;
+      if(std::abs(pitch)<1.5f && std::abs(roll)<1.5f && std::abs(yaw)<2.0f)return nullptr;
+      if(Clock::now()>=next){
+        auto clip=[](float x,float max){return std::max(-max,std::min(max,x));};
+        if(v->RotateGimbal(mount,clip(pitch,90),clip(roll,45),clip(yaw,90),.5f,true))return "gimbal_command";
+        next=Clock::now()+std::chrono::milliseconds(600);
+      }
+    }
+    return Cancelled()?"interrupted":"gimbal_align_timeout";
+  }
   float dPitch=wp.gPitch-now.pitch;
   if(dPitch>90.0f)dPitch=90.0f; if(dPitch<-90.0f)dPitch=-90.0f;
   float dRoll=0,dGyaw=0;
@@ -151,27 +177,28 @@ const char *TrackMission::PlayGimbal(const S_TrackPoint &wp) {
   if(wp.gYawAct){dGyaw=wp.gYaw-now.yaw;while(dGyaw>180.0f)dGyaw-=360.0f;while(dGyaw<-180.0f)dGyaw+=360.0f;if(dGyaw>90.0f)dGyaw=90.0f;if(dGyaw<-90.0f)dGyaw=-90.0f;}
   float rotateTime=conf_.gimbalSettleMs/3000.0f;
   if(rotateTime>2.0f)rotateTime=2.0f; if(rotateTime<0.3f)rotateTime=0.3f;
-  v->RotateGimbal(mount,dPitch,dRoll,dGyaw,rotateTime,true);
+  if(v->RotateGimbal(mount,dPitch,dRoll,dGyaw,rotateTime,true)&&strict)return "gimbal_command";
   auto deadline=Clock::now()+std::chrono::milliseconds(conf_.gimbalSettleMs);
   while(Clock::now()<deadline){
     if(const char *err=HoldWait(200))return err;
     S_MaicroGimbalAngles chk{};
-    if(!v->QueryGimbalAngles(chk) &&
+    if(!read(chk) &&
        std::abs(chk.pitch-wp.gPitch)<1.5f &&
        (!wp.gRollAct||std::abs(chk.roll-wp.gRoll)<1.5f) &&
-       (!wp.gYawAct||std::abs(chk.yaw-wp.gYaw)<2.0f))break;
+       (!wp.gYawAct||std::abs(std::remainder(chk.yaw-wp.gYaw,360.0f))<2.0f))return Cancelled()?"interrupted":nullptr;
   }
-  return Cancelled()?"interrupted":nullptr;
+  return Cancelled()?"interrupted":strict?"gimbal_align_timeout":nullptr;
 }
 // 绝对机头朝向(北0顺时针), 角速率闭环, 与返航转向同参数。
 const char *TrackMission::YawAbsolute(float targetYawDeg) {
   while(targetYawDeg<0)targetYawDeg+=360.0f;
   while(targetYawDeg>=360.0f)targetYawDeg-=360.0f;
+  bool aligned=false;
   auto deadline=Clock::now()+std::chrono::seconds(10);
   while(Clock::now()<deadline){
     VehicleTelemetry now{};if(const char *err=Sample(now))return err;
     double err=std::remainder(targetYawDeg-now.yawDeg,360.0);
-    if(std::abs(err)<=5.0)break;
+    if(std::abs(err)<=5.0){aligned=true;break;}
     float rate=(float)(err*1.5);
     if(rate>30.0f)rate=30.0f; else if(rate<-30.0f)rate=-30.0f;
     if(rate>0&&rate<10.0f)rate=10.0f; else if(rate<0&&rate>-10.0f)rate=-10.0f;
@@ -181,7 +208,7 @@ const char *TrackMission::YawAbsolute(float targetYawDeg) {
   }
   VelocityVector z{};
   if(ctx_->Vehicle()->FeedVelocity(z,ScriptVelocityLimits()))return "joystick";
-  return Cancelled()?"interrupted":nullptr;
+  return Cancelled()?"interrupted":aligned?nullptr:"heading_timeout";
 }
 // Continue sending zero velocity while a camera operation waits. The ordinary
 // task worker remains the only writer; STOP/takeover are checked every period.
@@ -309,7 +336,8 @@ bool TrackMission::Finish(const char *failure, bool landed) {
   const char *detail=failure ? failure : (landed ? "landed" : "hover_at_end");
   if (traceOwned_) {
     VehicleTelemetry last{};
-    if (v->ReadTelemetry(last) && ctx_->IsPositionSane(last.position)) {
+    if ((appReported_ ? v->ReadAppTelemetry(last):(rtkNative_ ? v->ReadRtkTelemetry(last):v->ReadTelemetry(last))) && (rtkNative_ || ctx_->IsPositionSane(last.position))) {
+      if(rtkNative_){last.position=last.rtkPosition;last.altitude=last.rtkPosition.altitude;}
       std::string phase;int target;
       {std::lock_guard<std::mutex> lock(mutex_);phase=status_.state=="RETURN" ? "return_"+status_.detail : status_.detail;target=status_.index;}
       trace_.Append(last,phase,target,true);
@@ -326,6 +354,11 @@ bool TrackMission::Run(const S_Track &track, int startIndex, float speed) {
 }
 bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSettings &settings) {
   if(!settings.Valid() || !ctx_ || track.pts.empty() || startIndex<1 || startIndex>static_cast<int>(track.pts.size()))return false;
+  if(settings.motionSequence && (!MotionSequenceValid(track,startIndex) || TrackStore::Fingerprint(track)!=settings.motionFingerprint))return Finish("motion_track_required");
+  appReported_=track.pts.front().heightReference==TrackHeightReference::AppReported;
+  rtkSimulator_=track.pts.front().heightReference==TrackHeightReference::Simulator;
+  rtkNative_=appReported_ || rtkSimulator_ || track.pts.front().heightReference==TrackHeightReference::RtkNative;
+  if(std::any_of(track.pts.begin(),track.pts.end(),[&](const S_TrackPoint &p){return p.heightReference!=track.pts.front().heightReference;}))return Finish("height_reference");
   requireTrackFix_ = true;
   requireFleetHeight_ = track.name.compare(0, 3, "ud_") == 0;
   if (requireFleetHeight_ && startIndex != 1) return false;
@@ -337,11 +370,11 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
   if(!retryConfirmed)photoReceiptIndex_=0;
   photoReceiptFingerprint_=fingerprint;
   settings_=settings;const float speed=settings.horizontal;
-  {std::lock_guard<std::mutex> lock(mutex_);status_.state="RUN";status_.detail="acquiring";status_.settings=settings;status_.controlReleased=false;status_.targetValid=false;}
+  {std::lock_guard<std::mutex> lock(mutex_);status_.state="RUN";status_.detail="acquiring";status_.settings=settings;status_.motionSequence=settings.motionSequence;status_.motionCompleted=0;status_.controlReleased=false;status_.targetValid=false;}
   acquired_=false; landing_=false; traceOwned_=false;
   { std::lock_guard<std::mutex> lock(mutex_); status_.name=track.name; status_.total=track.pts.size(); status_.index=startIndex-1; }
   VehicleTelemetry first{};
-  if (!ctx_->Vehicle()->ReadTelemetry(first)) return Finish("telemetry");
+  if (!(appReported_ ? ctx_->Vehicle()->ReadAppTelemetry(first):(rtkNative_ ? ctx_->Vehicle()->ReadRtkTelemetry(first):ctx_->Vehicle()->ReadTelemetry(first)))) return Finish(rtkNative_?"rtk_absolute_unavailable":"telemetry");
   landings_=first.landingCount; acquired_=false; landing_=false;
   if (const char *err=Sample(first)) return Finish(err);
   loss_=ctx_->Vehicle()->ControlLossCount();
@@ -353,47 +386,61 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
   // Commit a new origin only once the replay really has flight control. A
   // rejected attempt must not replace the previous valid return reference.
   if (const char *err=Sample(first)) return Finish(err);
-  { std::lock_guard<std::mutex> lock(mutex_); origin_=first; originValid_=true; }
+  { std::lock_guard<std::mutex> lock(mutex_); origin_=first; originValid_=!rtkNative_; /* Legacy return planner uses relative/fused height. */ }
   float32_t initialRelative=0;
-  if (ctx_->Vehicle()->QueryDroneRelativeHeight(initialRelative) || !std::isfinite(initialRelative)) return Finish("height");
+  if(!rtkNative_ && (ctx_->Vehicle()->QueryDroneRelativeHeight(initialRelative) || !std::isfinite(initialRelative))) return Finish("height");
   if (requireFleetHeight_) {
     const auto &start = track.pts.front();
     S_MaicroPosition target=first.position;
     target.latitude=start.lat; target.longitude=start.lon;
     double north,east; Offset(first.position,target,north,east);
-    if (std::hypot(north,east)>1.0 || std::abs(initialRelative-start.relH)>1.0)
+    if (std::hypot(north,east)>1.0 || std::abs(rtkNative_ ? first.altitude-start.absoluteHeight:initialRelative-start.relH)>1.0)
       return Finish("formation_start_changed");
   }
   trace_.Begin(track,first,initialRelative);traceOwned_=true;
-  const auto follow=ctx_->Vehicle()->SetGimbalMode(ctx_->Vehicle()->QueryGimbalMountPos(),MAICRO_GIMBAL_MODE_YAW_FOLLOW);
-  MAICRO_INFO("TRACK_PHOTO_SIMPLE_V1 action=yaw_follow sdk_rc=0x%llx angle_gate=0",(unsigned long long)follow);
+  const auto follow=settings.motionSequence ? 0 : ctx_->Vehicle()->SetGimbalMode(ctx_->Vehicle()->QueryGimbalMountPos(),MAICRO_GIMBAL_MODE_YAW_FOLLOW);
+  if(settings.motionSequence)MAICRO_INFO("MOTION_SEQUENCE_V1 begin points=%d gimbal_untouched=1",(int)track.pts.size());
+  else MAICRO_INFO("TRACK_PHOTO_SIMPLE_V1 action=yaw_follow sdk_rc=0x%llx angle_gate=0",(unsigned long long)follow);
   MAICRO_INFO("TRACK_ROUTE_SPEED_V1 run speed=%.3f m/s",(double)speed);
   MAICRO_INFO("TRACK_GPS_PREPARE_POLICY_V1 replay started solution=%u fresh=%d satellites=%u",first.rtkSolution,first.rtkSolutionFresh,first.position.satelliteNum);
   for (int i=startIndex-1;i<static_cast<int>(track.pts.size());++i) {
     Publish("RUN","flying",i+1);
     VehicleTelemetry now{}; if (const char *err=Sample(now)) return Finish(err);
     float32_t height=0;
-    if (ctx_->Vehicle()->QueryDroneRelativeHeight(height) || !std::isfinite(height)) return Finish("height");
+    if(!rtkNative_ && (ctx_->Vehicle()->QueryDroneRelativeHeight(height) || !std::isfinite(height))) return Finish("height");
     const auto &wp=track.pts[i];
     const double delta=wp.relH-height;
-    if (!track.imported &&
-        std::abs(now.position.altitude+delta-wp.altEll)>conf_.altitudeCrossCheck) return Finish("height_reference");
+    if (!track.imported && wp.heightReference==TrackHeightReference::SeaLevel &&
+        (!now.seaLevelAltitudeFresh || std::abs(now.altitude+delta-wp.absoluteHeight)>conf_.altitudeCrossCheck))
+      return Finish("height_reference");
+    if(i==startIndex-1 && !track.imported && wp.heightReference==TrackHeightReference::LegacyEllipsoid)
+      MAICRO_WARN("TRACK_HEIGHT_LEGACY relative-only replay; historical ellipsoid is not MSL");
     S_MaicroPosition target=now.position; target.latitude=wp.lat; target.longitude=wp.lon;
-    if(const char *err=YawTo(target))return Finish(err);
+    if(settings.motionSequence) {
+      Publish("RUN","motion_heading",i+1);
+      if(const char *err=YawAbsolute(wp.dYaw))return Finish(err);
+    } else if(const char *err=YawTo(target))return Finish(err);
     // Keep the existing forward/level operation between legs. There is no
     // angle-confirmation wait and no angle-based failure path.
-    Publish("RUN","heading_gimbal",i+1);
-    if(!conf_.simMode){
+    Publish("RUN",settings.motionSequence?"motion_move":"heading_gimbal",i+1);
+    if(!conf_.simMode && !settings.motionSequence){
       if(const char *err=LevelGimbal("heading",std::min(1500u,conf_.gimbalTimeoutMs)))return Finish(err);
     }
     Publish("RUN","flying",i+1);
     float legSpeed=speed;
     if(wp.speed>0){legSpeed=wp.speed;if(legSpeed<0.3f)legSpeed=0.3f;if(legSpeed>3.0f)legSpeed=3.0f;}
-    if (const char *err=Move(target,now.altitude+delta,legSpeed,wp.takePhoto)) return Finish(err);
-    if(const char *err=PlayGimbal(wp))return Finish(err);
-    if(wp.yawAct){
+    if(rtkNative_ && std::abs(wp.absoluteHeight-now.altitude)>conf_.maxDistance)return Finish("toofar");
+    if (const char *err=Move(target,rtkNative_ ? wp.absoluteHeight:now.altitude+delta,legSpeed,wp.takePhoto,settings.motionSequence,wp.dYaw)) return Finish(err);
+    if(wp.yawAct && !settings.motionSequence){
       Publish("RUN","yaw_turn",i+1);
       if(const char *err=YawAbsolute(wp.dYaw))return Finish(err);
+    }
+    if(!settings.motionSequence) {
+      if(const char *err=PlayGimbal(wp))return Finish(err);
+    } else {
+      {std::lock_guard<std::mutex> lock(mutex_);status_.motionCompleted=i+1;}
+      Publish("RUN","motion_point_done",i+1);
+      MAICRO_INFO("MOTION_SEQUENCE_V1 completed=%d/%d yaw=%.2f speed=%.2f",i+1,(int)track.pts.size(),(double)wp.dYaw,(double)legSpeed);
     }
     if (wp.takePhoto) {
       Publish("RUN","photo_aim",i+1);
@@ -411,6 +458,7 @@ bool TrackMission::Run(const S_Track &track,int startIndex,const TrackFlightSett
   return Finish(nullptr);
 }
 bool TrackMission::ReturnToStart(const TrackHomeReturn &request) {
+  rtkNative_=false;
   if(request.aircraftId<1 || request.aircraftId>3 || !request.settings.Valid() ||
      !request.home.valid || !std::isfinite(request.baseAltitude) ||
      !std::isfinite(request.baseRelativeHeight)) return false;

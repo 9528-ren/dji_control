@@ -11,6 +11,7 @@
 #include <vector>
 #include "dji_liveview.h"
 #include "vision/VisionDetectorBase.h"
+#include "vision/ManualRegion.h"
 namespace maicro {
 using VisionResultCallback=std::function<void(const VisionFrameResult&)>;
 using VisionFrameCallback=std::function<void(const uint8_t*,int,int,uint32_t)>;
@@ -23,6 +24,8 @@ struct VisionConfig {
 class VisionService {
  public:
  VisionService();~VisionService();
+ ManualRegion& Region(){return region_;}
+ void SetRegionCallback(std::function<void(const M3RoiSnapshot&)> c){std::lock_guard<std::mutex>l(callbackMutex_);regionCallback_=std::move(c);}
  void SetDetector(std::unique_ptr<VisionDetectorBase>);
  int Init(const VisionConfig&); // Configuration only: no GPU work on app startup.
  int Start(E_DjiLiveViewCameraPosition,E_DjiLiveViewCameraSource);
@@ -39,6 +42,7 @@ class VisionService {
  void SetFollowResultCallback(VisionResultCallback);
  uint64_t FramesReceived()const{return received_;}uint64_t FramesDetected()const{return detected_;}
  uint64_t FramesDropped()const{return dropped_;}uint64_t BoxesSent()const{return boxes_;}
+ E_DjiLiveViewCameraPosition CurrentPosition()const{return pos_;}
  bool UsingH264()const{return h264_;}uint64_t H264Bytes()const{return h264Bytes_;}uint64_t H264Callbacks()const{return h264Count_;}
  static void OnImageFrame(E_DjiLiveViewCameraPosition,const uint8_t*,uint32_t,T_DjiLiveviewImageInfo);
  static void OnH264Frame(E_DjiLiveViewCameraPosition,const uint8_t*,uint32_t);
@@ -56,6 +60,7 @@ class VisionService {
  std::string error_;std::thread worker_;std::condition_variable frameCv_;
  std::vector<uint8_t>latest_;int width_=0,height_=0;uint32_t frame_=0;uint64_t stamp_=0;
  bool fresh_=false,resetDecoder_=false;std::deque<Packet>packets_;size_t queued_=0;
+ ManualRegion region_;std::function<void(const M3RoiSnapshot&)>regionCallback_;
  VisionResultCallback result_,followResult_;VisionFrameCallback frameCallback_;
  std::atomic<uint64_t>received_{0},detected_{0},dropped_{0},boxes_{0},h264Bytes_{0},h264Count_{0};
 };

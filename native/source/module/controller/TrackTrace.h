@@ -19,6 +19,7 @@ struct TrackTracePage {
   std::string runId="-",name,fingerprint,state="IDLE",detail="-";
   uint32_t offset=0,total=0;
   bool finished=false,truncated=false,persisted=false;
+  bool rtkNative=false,simulator=false,appReported=false;
   std::vector<TrackTracePoint> points;
 };
 // Only actual, valid telemetry is appended. No fabricated/interpolated positions.

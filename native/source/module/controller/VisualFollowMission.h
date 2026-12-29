@@ -13,6 +13,8 @@ inline uint64_t FollowNowMs(){return std::chrono::duration_cast<std::chrono::mil
 struct FollowSettings {
   float speed=1.0f,heightFraction=0.35f;
   unsigned lossMs=3000;
+  const LiveVisionSpeed* liveSpeed=nullptr;
+  bool requireNavigation=false;int targetClass=0;float limitM=100;VisionNavigationPolicy navigation=VisionNavigationPolicy::FusedPosition;
   bool Valid()const{return std::isfinite(speed)&&std::isfinite(heightFraction)&&speed>=0.2f&&speed<=2.f&&heightFraction>=0.15f&&heightFraction<=0.65f&&lossMs<=3000;}
 };
 struct AutoFollowRequest {
@@ -85,6 +87,7 @@ class VisualFollowMission {
     VehicleTelemetry t{};
     if(!ctx_->Vehicle()->ReadTelemetry(t))return "telemetry";
     if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
+    if(s.requireNavigation)if(const char*e=VisionNavigationError(ctx_,t,s.navigation))return e;
     if(!tracks_->Select(epoch,id,FollowNowMs()))return "target_stale";
     {std::lock_guard<std::mutex> l(m_);id_=id;epoch_=epoch;settings_=s;recon_=false;autoAcquire_=false;}
     ++request_;lease_=FollowNowMs()+10000;active_=true;return nullptr;
@@ -93,7 +96,7 @@ class VisualFollowMission {
     if(!ctx_||!tracks_||!r.Valid()||!s.Valid())return "follow_args";
     VehicleTelemetry t{};if(!ctx_->Vehicle()->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return "telemetry";
     if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return "notinair";
-    if(r.translate&&!PersonSearchNavigation(ctx_,t))return "navigation_invalid";
+    if(r.translate)if(const char*e=VisionNavigationError(ctx_,t,r.navigation))return e;
     tracks_->ClearSelection();
     {std::lock_guard<std::mutex>l(m_);id_=epoch_=0;settings_=s;recon_=true;autoAcquire_=false;reconRequest_=r;}
     ++request_;lease_=FollowNowMs()+10000;active_=true;return nullptr;
@@ -123,7 +126,7 @@ class VisualFollowMission {
     };
     VehicleTelemetry first{};
     if(!v->ReadTelemetry(first)||first.status!=MAICRO_FLIGHT_STATUS_IN_AIR)return done("telemetry",false);
-    if(recon&&reconRequest.translate&&!PersonSearchNavigation(ctx_,first))return done("navigation_invalid",false);
+    if(recon&&reconRequest.translate)if(const char*e=VisionNavigationError(ctx_,first,reconRequest.navigation))return done(e,false);
     const auto loss=v->ControlLossCount();
     if(v->StartFlightControl())return done("authority",false);
     if(const char*err=WaitForTrackControl(v,&ctx_->Worker()))return done(err,true);
@@ -133,7 +136,7 @@ class VisualFollowMission {
         if(!active_||request_.load()!=token||ctx_->Worker().HasPending())return "STOPPED";
         if(FollowNowMs()>lease_.load())return "link_lost";
         VehicleTelemetry t{};if(!v->ReadTelemetry(t))return "telemetry";
-        if(reconRequest.translate&&!PersonSearchNavigation(ctx_,t))return "navigation_invalid";
+        if(reconRequest.translate)if(const char*e=VisionNavigationError(ctx_,t,reconRequest.navigation))return e;
         if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return "landed";
         if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return "authority";
         return nullptr;
@@ -176,6 +179,7 @@ class VisualFollowMission {
       if(!locked)return done("STOPPED",true);
     }
     float previousSpeed=0,lastBearing=first.yawDeg;uint64_t lastGimbal=0,lastLog=0;unsigned rejected=0;
+    VisionMotionRamp ramp;uint64_t motionTick=FollowNowMs();float travelled=0;
     FollowOverheadGuard overhead;
     bool loggedOverhead=false;
     while(active_&&request_.load()==token&&!ctx_->Worker().HasPending()){
@@ -184,13 +188,13 @@ class VisualFollowMission {
       if(!v->ReadTelemetry(t)||!std::isfinite(t.yawDeg))return done("telemetry",true);
       if(t.status!=MAICRO_FLIGHT_STATUS_IN_AIR||t.landingCount!=first.landingCount)return done("landed",true);
       if(v->ControlLossCount()!=loss||v->ControlOwnerSnapshot()!=FlightControlOwner::PSDK)return done("authority",false);
-      if(recon&&reconRequest.translate){
-        if(!PersonSearchNavigation(ctx_,t))return done("navigation_invalid",true);
-        if(PersonSearchDistance(first.position,t.position)>100)return done("follow_range_limit",true);
+      if((recon&&reconRequest.translate)||settings.requireNavigation){
+        if(const char*e=VisionNavigationError(ctx_,t,settings.requireNavigation?settings.navigation:reconRequest.navigation))return done(e,true);
+        if(PersonSearchDistance(first.position,t.position)>settings.limitM)return done("follow_range_limit",true);
       }
       if(tracks_->Epoch()!=epoch)return done("stream_changed",true);
       if(!tracks_->Target(id,target))return done("target_lost",true);
-      if(recon&&reconRequest.translate&&(target.klass!=0||now<target.seen||now-target.seen>400||
+      if(((recon&&reconRequest.translate)||settings.requireNavigation)&&(target.klass!=(settings.requireNavigation?settings.targetClass:reconRequest.targetClass)||now<target.seen||now-target.seen>400||
          !std::isfinite(target.x)||!std::isfinite(target.y)||!std::isfinite(target.confidence)||target.confidence<.3f))return done("target_lost",true);
       S_MaicroGimbalAngles angle{};
       const bool hasGimbal=v->IsGimbalAvailable();
@@ -199,9 +203,10 @@ class VisualFollowMission {
       }else{
         angle.yaw=t.yawDeg;angle.pitch=0.f;angle.roll=0.f;
       }
+      settings.speed=VisionSpeed(settings.liveSpeed,settings.speed);
       auto motion=FollowControl(target,now,settings,angle.yaw,t.yawDeg,previousSpeed,lastBearing);
       // V2 holds as soon as an observation becomes older than 300ms; unlike legacy follow it never coasts.
-      if(recon&&reconRequest.translate&&motion.coast){motion.velocity={};motion.pitchStep=motion.yawStep=0;motion.coast=false;motion.hold=true;}
+      if(((recon&&reconRequest.translate)||settings.requireNavigation)&&motion.coast){motion.velocity={};motion.pitchStep=motion.yawStep=0;motion.coast=false;motion.hold=true;}
       overhead.Apply(motion,target,now,angle.pitch);
       if(overhead.Held()!=loggedOverhead){
         loggedOverhead=overhead.Held();
@@ -209,6 +214,9 @@ class VisualFollowMission {
             loggedOverhead?"HOLD":"RESUME",(unsigned long long)id,angle.pitch,target.x,target.y,target.h,(unsigned long long)(now-target.seen));
       }
       if(motion.expired)return done("target_lost",true);
+      const float dt=std::min(.2f,(now-motionTick)/1000.f);motionTick=now;
+      if(settings.requireNavigation){travelled+=std::max(previousSpeed,t.groundSpeed)*dt;if(travelled>=settings.limitM)return done("follow_range_limit",true);}
+      motion.velocity=ramp.Apply(motion.velocity,dt);
       if(v->FeedVelocity(motion.velocity,ScriptVelocityLimits()))return done("joystick",true);
       if(!motion.coast){previousSpeed=std::hypot(motion.velocity.x,motion.velocity.y);lastBearing=angle.yaw+(target.x-0.5f)*65.f;}
       publish(motion.coast?"COAST":motion.hold?"HOLD":"TRACKING");

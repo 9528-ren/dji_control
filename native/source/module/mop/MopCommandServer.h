@@ -4,6 +4,7 @@
 #include "controller/TrackStore.h"
 #include "vision/VisionService.h"
 #include "recon/ReconService.h"
+#include "record/RecorderService.h"
 #include "mop/NetBridge.h"
 #include "mop/ManualPhotoReceipt.h"
 #include "mop/CameraRangeProbe.h"
@@ -39,6 +40,8 @@ public:
   void SetFollowBridge(VisionFollowBridge*v){followBridge_=v;}
   /// 注入建图服务(可选)。MAP 指令依赖它。
   void SetRecon(ReconService *r) { recon_ = r; }
+  /// 注入录制服务(可选)。REC 指令依赖它。
+  void SetRecorder(RecorderService *r) { recorder_ = r; }
   void DeInit(void);
 
   int StartNetBridge(uint16_t port, const std::string &tlsCert = "",
@@ -106,6 +109,8 @@ private:
   void HandleVisionCommand(const std::string &cmd);
   /** MAP,<VERB>[,args] 建图控制: START/STOP/STAT/SAVE */
   void HandleMapCommand(const std::string &cmd);
+  /** REC,<VERB>[,args] 数据录制: START[,dir]/STOP/STAT */
+  void HandleRecordCommand(const std::string &cmd);
   void CloseUpgradeFile();
 
   GimbalController *gimbal_ = nullptr;
@@ -116,6 +121,8 @@ private:
   std::atomic<VisionFollowBridge*>followBridge_{nullptr};
   /// 建图服务, 可为 nullptr。生命周期由 Pipeline 持有。
   ReconService *recon_ = nullptr;
+  /// 录制服务, 可为 nullptr。生命周期由 Pipeline 持有。
+  RecorderService *recorder_ = nullptr;
   /// 硬件层(POS 上报取数), 可为 nullptr。生命周期由 Pipeline 持有。
   VehicleBase *vehicle_ = nullptr;
   ManualPhotoReceipt manualPhotoReceipt_;
